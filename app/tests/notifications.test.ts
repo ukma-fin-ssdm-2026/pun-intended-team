@@ -156,6 +156,66 @@ describe('notificationText', () => {
     'event_changed',
     'report_received',
   ];
+  // The same cases and lines as the push of event_changed on the server.
+  const moved = { from: '2026-10-22T16:00:00.000Z', to: '2026-10-22T17:00:00.000Z' };
+  const gone = { from: '2026-10-22T16:00:00.000Z', to: null };
+  const eventChanges: [string, Record<string, unknown>, { title: string; text: string }][] = [
+    [
+      'the event is cancelled',
+      { change: 'cancelled', sessions: [gone] },
+      { title: 'Подію скасовано', text: 'Подію з твоєї заявки скасовано.' },
+    ],
+    [
+      'the event is cancelled with a mutual match',
+      { change: 'cancelled', sessions: [gone], match: { id: 'm', cancelled: true } },
+      { title: 'Подію скасовано', text: 'Подію з твоєї заявки скасовано, тож ваша зустріч не відбудеться.' },
+    ],
+    [
+      'the shared day of a mutual match is gone',
+      { change: 'rescheduled', sessions: [gone], match: { id: 'm', cancelled: true } },
+      { title: 'Метч скасовано', text: 'Цього дня подія не відбудеться, тож ваша зустріч скасована.' },
+    ],
+    [
+      'the time moved',
+      { change: 'rescheduled', sessions: [moved] },
+      { title: 'Час події змінився', text: 'Перевір новий час події.' },
+    ],
+    [
+      'the time moved, and the mutual match stands',
+      { change: 'rescheduled', sessions: [moved], match: { id: 'm', cancelled: false } },
+      { title: 'Час події змінився', text: 'Перевір новий час події. Ваш метч у силі.' },
+    ],
+    [
+      'the application is cancelled, since a time change left it no day',
+      { change: 'rescheduled', sessions: [gone], applicationCancelled: true },
+      {
+        title: 'Заявку скасовано',
+        text: 'Розклад події змінився, і в твоїй заявці не лишилося жодного дня. Можеш подати нову.',
+      },
+    ],
+    [
+      'a day is gone',
+      { change: 'rescheduled', sessions: [moved, gone], applicationCancelled: false },
+      { title: 'Розклад події змінився', text: 'Один із днів твоєї заявки скасовано. Перевір заявку.' },
+    ],
+    [
+      'the event changed, for a payload without the change',
+      {},
+      { title: 'Подію змінено', text: 'Перевір нові деталі події.' },
+    ],
+  ];
+  for (const [name, payload, text] of eventChanges) {
+    test(`says for event_changed that ${name}`, () => {
+      const { notificationText } = load();
+
+      expect(
+        notificationText(
+          aNotification({ type: 'event_changed', payload: { eventId: 'e', applicationId: 'a', ...payload } }),
+        ),
+      ).toEqual(text);
+    });
+  }
+
   for (const type of types) {
     test(`gives ${type} a title and a line`, () => {
       const { notificationText } = load();

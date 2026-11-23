@@ -42,6 +42,7 @@ export function unreadCount(notifications: Notification[]): number {
 }
 
 // One line per type, as the push says it (push-content.ts on the server says only the general line for most types).
+// event_changed says what changed, from its payload, below.
 const texts: Record<Notification['type'], { title: string; text: string }> = {
   match_proposed: { title: 'Новий метч', text: 'Знайшли тобі компанію на подію.' },
   match_mutual: { title: 'Це взаємно!', text: 'Метч прийнято з обох боків. Контакти відкрито.' },
@@ -58,6 +59,40 @@ const texts: Record<Notification['type'], { title: string; text: string }> = {
   report_received: { title: 'Скаргу отримано', text: 'Дякуємо. Модератор розгляне її найближчим часом.' },
 };
 
-export function notificationText({ type }: Notification): { title: string; text: string } {
-  return texts[type];
+export function notificationText({ type, payload }: Notification): { title: string; text: string } {
+  return type === 'event_changed' ? eventChangedText(payload) : texts[type];
+}
+
+/**
+ * The same cases and lines as the push (push-content.ts on the server): the event was cancelled, a mutual match was
+ * cancelled, the application was cancelled, every changed day moved, or a day is gone. No `change`: the general line.
+ */
+function eventChangedText(payload: Notification['payload']): { title: string; text: string } {
+  const match = payload.match as { cancelled: boolean } | undefined;
+  if (payload.change === 'cancelled') {
+    return {
+      title: 'Подію скасовано',
+      text: match?.cancelled
+        ? 'Подію з твоєї заявки скасовано, тож ваша зустріч не відбудеться.'
+        : 'Подію з твоєї заявки скасовано.',
+    };
+  }
+  if (payload.change !== 'rescheduled') return texts.event_changed;
+  if (match?.cancelled) {
+    return { title: 'Метч скасовано', text: 'Цього дня подія не відбудеться, тож ваша зустріч скасована.' };
+  }
+  if (payload.applicationCancelled === true) {
+    return {
+      title: 'Заявку скасовано',
+      text: 'Розклад події змінився, і в твоїй заявці не лишилося жодного дня. Можеш подати нову.',
+    };
+  }
+  const sessions = (payload.sessions ?? []) as { to: string | null }[];
+  if (sessions.every(({ to }) => to !== null)) {
+    return {
+      title: 'Час події змінився',
+      text: match ? 'Перевір новий час події. Ваш метч у силі.' : 'Перевір новий час події.',
+    };
+  }
+  return { title: 'Розклад події змінився', text: 'Один із днів твоєї заявки скасовано. Перевір заявку.' };
 }
