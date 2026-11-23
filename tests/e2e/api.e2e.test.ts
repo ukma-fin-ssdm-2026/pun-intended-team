@@ -470,6 +470,17 @@ async function newProfile(): Promise<{
   return { phone, subject, token, refreshToken, accountId: accountIdOf(token), username };
 }
 
+/** Every item of a paginated list, page after page, as `token` sees it. */
+async function allPages(path: string, token: string): Promise<Response['body'][]> {
+  const items: Response['body'][] = [];
+  for (let offset = 0; ; offset += 20) {
+    const res = await call('GET', `${path}${path.includes('?') ? '&' : '?'}limit=20&offset=${offset}`, { token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    items.push(...res.body.items);
+    if (!res.body.page.hasMore) return items;
+  }
+}
+
 /** Reports the user and resolves the case with `action`; returns the case id. */
 async function reportAndResolve(username: string, accountId: string, action: 'ban' | 'dismiss'): Promise<string> {
   await call('POST', '/api/v1/reports', { token: tokens.user, body: { username, reason: 'other' } });
@@ -2042,6 +2053,20 @@ describe('GET /api/v1/listings', () => {
 
   test('rejects a negative offset with 400', async () => {
     assertInvalid(await call('GET', '/api/v1/listings?offset=-1', { token: tokens.user }), 'query', 'offset');
+  });
+
+  // TC-03, US-010 AC1
+  test('shows a listing one user posted to another user', async () => {
+    const posted = await call('POST', '/api/v1/listings', { token: tokens.user, body: newListing });
+    assert.equal(posted.status, 201);
+    const reader = await newProfile();
+
+    const listings = await allPages('/api/v1/listings', reader.token);
+
+    const found = listings.find(({ id }) => id === posted.body.id);
+    assert.ok(found, 'the new listing is on a page of GET /listings');
+    assert.equal(found.title, newListing.title);
+    assert.equal(found.author.username, 'olena_k');
   });
 });
 
@@ -6024,6 +6049,50 @@ describe('Event import', () => {
       assert.equal(res.body.sourceUrl, sourceUrl);
     }
     assert.ok(rows.some(({ source_url: sourceUrl }) => sourceUrl !== null));
+  });
+
+  // TC-29
+  test('lists the imported events next to the organization events in GET /events', async () => {
+    await runImport();
+    // The import runs as of 3 November and the catalog lists from today, so one imported event moves to tomorrow for
+    // the request and back after it; the organization event is posted for tomorrow.
+    const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(
+      Date.now() + 24 * 3600 * 1000,
+    );
+    const [imported] = (
+      await withDatabase((client) =>
+        client.query<{ id: string; starts_at: Date; ends_at: Date }>(
+          `SELECT id, starts_at, ends_at FROM events WHERE source = 'import' AND status = 'published' LIMIT 1`,
+        ),
+      )
+    ).rows;
+    assert.ok(imported);
+    const posted = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${tomorrow}T19:00:00+02:00`, endsAt: `${tomorrow}T21:00:00+02:00` },
+    });
+    assert.equal(posted.status, 201);
+    await withDatabase((client) =>
+      client.query(`UPDATE events SET starts_at = $2, ends_at = $3 WHERE id = $1`, [
+        imported.id,
+        `${tomorrow}T12:00:00+02:00`,
+        `${tomorrow}T14:00:00+02:00`,
+      ]),
+    );
+    try {
+      const events = await allPages(`/api/v1/events?from=${tomorrow}&to=${tomorrow}`, tokens.guest);
+
+      assert.equal(events.find(({ id }) => id === imported.id)?.source, 'import');
+      assert.equal(events.find(({ id }) => id === posted.body.id)?.source, 'organization');
+    } finally {
+      await withDatabase((client) =>
+        client.query(`UPDATE events SET starts_at = $2, ends_at = $3 WHERE id = $1`, [
+          imported.id,
+          imported.starts_at,
+          imported.ends_at,
+        ]),
+      );
+    }
   });
 
   test('says through the API which imported events have no known end', async () => {
