@@ -50,8 +50,6 @@ export function TextField({ label, required = false, error, list, onFocus, onBlu
             accessibilityLabel={label}
             placeholderTextColor={colors.text.secondary}
             className="font-inter text-body text-text-primary"
-            // Hides the browser focus ring; the field draws its own focus border.
-            style={{ outlineWidth: 0 }}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

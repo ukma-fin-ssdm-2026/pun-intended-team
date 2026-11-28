@@ -383,8 +383,6 @@ export function GenderField({
                 setTouched(true);
               }}
               className="font-inter text-body text-text-primary"
-              // Hides the browser focus ring; the field draws its own focus border.
-              style={{ outlineWidth: 0 }}
             />
           </View>
           {error && <Text className="font-inter text-caption text-brand-coral">{error}</Text>}

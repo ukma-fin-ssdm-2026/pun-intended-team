@@ -151,8 +151,6 @@ function ReportSheet({ person, onSent }: { person: ReportedPerson; onSent: () =>
               onChangeText={setComment}
               textAlignVertical="top"
               className="min-h-[88px] rounded-2xl bg-surface-background px-4 py-3.5 font-inter text-body text-text-primary"
-              // Hides the browser focus ring, as in the other fields.
-              style={{ outlineWidth: 0 }}
             />
           </View>
 

@@ -39,7 +39,6 @@ function NameInput({
       onSubmitEditing={onSubmit}
       maxLength={NAME_MAX}
       className="h-10 flex-1 rounded-xl border-[1.5px] border-border-default bg-surface-card px-3 font-inter text-body text-text-primary focus:border-brand-ink"
-      style={{ outlineWidth: 0 }}
     />
   );
 }

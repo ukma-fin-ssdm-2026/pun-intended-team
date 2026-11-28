@@ -149,8 +149,6 @@ export function PostComposer({ onPublished, onAddPlace }: Props) {
           placeholderTextColor={colors.text.secondary}
           textAlignVertical="top"
           className="p-0 font-inter text-[17px] leading-6 text-text-primary"
-          // Hides the browser focus ring, as in the other fields.
-          style={{ outlineWidth: 0 }}
         />
 
         {photo && (
