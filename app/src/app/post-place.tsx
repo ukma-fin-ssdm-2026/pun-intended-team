@@ -1,11 +1,13 @@
 // Written with the help of Claude
 // AI Usage: place picker from the Figma "Д2.1 Новий допис · Місце на мапі" frame; reviewed by Daryna Halytska. The
-// loading and failed lookups have no Figma frame: a spinner in the card, and the name field of the venue form.
+// loading and failed lookups have no Figma frame: a spinner in the card, and the name field of the venue form. The
+// search's suggestions have none either: a white list under the field, as the map's venue card.
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { PlaceSuggestion } from '@/api/places';
 import { DesktopRouteDialog } from '@/components/desktop/route-dialog';
 import { MAP_SEARCH_ICON } from '@/components/map-background';
 import { KYIV_CENTER, type MapPoint } from '@/components/map/kyiv';
@@ -13,8 +15,10 @@ import { PointPickerMap } from '@/components/map/point-picker-map';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { SearchField } from '@/components/ui/search-field';
+import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { TextField } from '@/components/ui/text-field';
 import { usePlaceLookup } from '@/hooks/use-place-lookup';
+import { usePlaceSearch } from '@/hooks/use-place-search';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { pickPlace, usePickedPlace } from '@/state/post-place';
 import { useSession } from '@/state/session';
@@ -33,6 +37,34 @@ const DROP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 const PIN_SIZE = 48;
 // The API's limit.
 const NAME_MAX = 100;
+const SEARCH_HEIGHT = 50;
+// About five suggestions; more scroll.
+const SUGGESTIONS_MAX_HEIGHT = 300;
+// A suggestion stays picked while the map rests within about 10 m of it; a drag further names the new point.
+const STILL_THERE = 0.0001;
+
+const near = (a: MapPoint, b: MapPoint) =>
+  Math.abs(a.lat - b.lat) < STILL_THERE && Math.abs(a.lng - b.lng) < STILL_THERE;
+
+function SuggestionRow({ suggestion, onPress }: { suggestion: PlaceSuggestion; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-2.5">
+      <View className="size-9 items-center justify-center rounded-xl bg-brand-coral-soft">
+        <Icon name={suggestion.venueId ? 'building' : 'pin'} size={18} color={colors.brand.coral} />
+      </View>
+      <View className="flex-1 gap-0.5">
+        <Text numberOfLines={1} className="font-inter-medium text-body text-text-primary">
+          {suggestion.name}
+        </Text>
+        {suggestion.address ? (
+          <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
+            {suggestion.address}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
 
 function PostPlaceScreenContent() {
   const isDesktop = useIsDesktop();
@@ -43,8 +75,21 @@ function PostPlaceScreenContent() {
   const [query, setQuery] = useState('');
   const [point, setPoint] = useState<MapPoint>(picked?.location ?? KYIV_CENTER);
   const [typedName, setTypedName] = useState('');
-  const lookup = usePlaceLookup(point);
-  const loading = lookup.status === 'idle' || lookup.status === 'loading';
+  // A suggestion picked in the search names the place until the map is dragged away from it.
+  const [chosen, setChosen] = useState<PlaceSuggestion>();
+  const [target, setTarget] = useState<MapPoint>();
+  const [listOpen, setListOpen] = useState(false);
+  const search = usePlaceSearch(listOpen ? query : '');
+  const { snackbar, show } = useSnackbar();
+  const [shownFailure, setShownFailure] = useState(false);
+  if (search.status === 'failed' && !shownFailure) {
+    setShownFailure(true);
+    show({ tone: 'error', title: 'Пошук місця не вдався', note: 'Спробуй ще раз або посунь мапу' });
+  } else if (search.status !== 'failed' && shownFailure) {
+    setShownFailure(false);
+  }
+  const lookup = usePlaceLookup(chosen ? undefined : point);
+  const loading = !chosen && (lookup.status === 'idle' || lookup.status === 'loading');
   // Nothing found there, or OpenStreetMap cannot be reached: the user names the place.
   const failed = lookup.status === 'not-found' || lookup.status === 'unavailable';
   useStatusBarStyle('dark');
@@ -55,9 +100,24 @@ function PostPlaceScreenContent() {
   // Opened straight from a link, the screen has no history; it goes to the post editor on Т3, where Д2.1 comes from.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/announcements'));
 
-  const name = lookup.place ? lookup.place.name : typedName.trim();
-  const address = lookup.place ? lookup.place.address : '';
+  const found = chosen ?? lookup.place;
+  const name = found ? found.name : typedName.trim();
+  const address = found ? found.address : '';
   const canPick = !loading && name.length > 0 && name.length <= NAME_MAX;
+
+  const moveTo = (suggestion: PlaceSuggestion) => {
+    Keyboard.dismiss();
+    setListOpen(false);
+    setQuery(suggestion.name);
+    setChosen(suggestion);
+    setPoint(suggestion.location);
+    setTarget({ ...suggestion.location });
+  };
+
+  const onMove = (center: MapPoint) => {
+    if (chosen && !near(center, chosen.location)) setChosen(undefined);
+    setPoint(center);
+  };
 
   const choose = () => {
     pickPlace({ name: name.slice(0, NAME_MAX), address, location: point });
@@ -67,7 +127,7 @@ function PostPlaceScreenContent() {
   return (
     <View className="flex-1 bg-[#ECECE7]">
       {/* "Перетягни мапу, щоб уточнити точку": the map moves under the pin, which stays where it is. */}
-      <PointPickerMap initial={point} onMove={setPoint} />
+      <PointPickerMap initial={point} onMove={onMove} target={target} />
       <View
         className="absolute items-center justify-center rounded-3xl border-[3px] border-surface-card bg-brand-coral"
         pointerEvents="none"
@@ -97,8 +157,16 @@ function PostPlaceScreenContent() {
           <Icon name="arrow-left" size={20} />
         </Pressable>
         <View className="flex-1 rounded-2xl bg-surface-card" style={{ boxShadow: SEARCH_SHADOW }}>
-          {/* Address search is not built yet: the field is shown as in Figma and finds nothing. */}
-          <SearchField placeholder="Пошук адреси" value={query} onChangeText={setQuery} iconColor={MAP_SEARCH_ICON} />
+          <SearchField
+            placeholder="Пошук адреси"
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setListOpen(true);
+            }}
+            iconColor={MAP_SEARCH_ICON}
+            autoCorrect={false}
+          />
         </View>
       </View>
 
@@ -119,14 +187,14 @@ function PostPlaceScreenContent() {
                 color={colors.brand.coral}
                 className="self-start"
               />
-            ) : lookup.place ? (
+            ) : found ? (
               <>
                 <Text numberOfLines={1} className="font-inter-medium text-body text-text-primary">
-                  {lookup.place.name}
+                  {found.name}
                 </Text>
-                {lookup.place.address ? (
+                {found.address ? (
                   <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
-                    {lookup.place.address}
+                    {found.address}
                   </Text>
                 ) : null}
               </>
@@ -137,7 +205,7 @@ function PostPlaceScreenContent() {
             )}
           </View>
         </View>
-        {failed && (
+        {failed && !chosen && (
           <View className="self-stretch">
             <TextField label="Назва місця" value={typedName} onChangeText={setTypedName} maxLength={NAME_MAX} />
           </View>
@@ -150,6 +218,41 @@ function PostPlaceScreenContent() {
           <Button label="Обрати місце" disabled={!canPick} onPress={choose} />
         </View>
       </View>
+
+      {/* Over the map and the card, under the search field. */}
+      {listOpen && search.status !== 'idle' && search.status !== 'failed' && (
+        <View
+          className="absolute left-5 right-5 rounded-[20px] bg-surface-card px-4 py-1"
+          style={{
+            top: Math.max(SEARCH_TOP, insets.top + GAP_BELOW_STATUS_BAR) + SEARCH_HEIGHT + 8,
+            boxShadow: SEARCH_SHADOW,
+          }}
+        >
+          {search.status === 'loading' ? (
+            <ActivityIndicator
+              accessibilityLabel="Шукаємо"
+              size="small"
+              color={colors.brand.coral}
+              className="self-start py-3"
+            />
+          ) : search.status === 'done' && search.items.length === 0 ? (
+            <Text className="py-3 font-inter text-caption text-text-secondary">
+              Нічого не знайшли в Києві. Спробуй іншу назву або посунь мапу.
+            </Text>
+          ) : (
+            <ScrollView style={{ maxHeight: SUGGESTIONS_MAX_HEIGHT }} keyboardShouldPersistTaps="handled">
+              {(search.items ?? []).map((suggestion, index) => (
+                <View key={`${suggestion.venueId ?? 'map'}-${suggestion.location.lat}-${suggestion.location.lng}`}>
+                  {index > 0 && <View className="h-px bg-border-default" />}
+                  <SuggestionRow suggestion={suggestion} onPress={() => moveTo(suggestion)} />
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      {snackbar && <Snackbar {...snackbar} />}
     </View>
   );
 }

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { describePlace } from '@/api/places';
+import { describePlace, searchPlaces, type PlaceSuggestion } from '@/api/places';
 import PostPlaceScreen from '@/app/post-place';
 import { clearPickedPlace, pickedPlace } from '@/state/post-place';
 
@@ -11,12 +11,20 @@ jest.mock('expo-router', () => ({
   Redirect: () => null,
   useRouter: () => ({ back: mockBack, replace: jest.fn(), canGoBack: () => true }),
 }));
-jest.mock('@/api/places', () => ({ describePlace: jest.fn() }));
+jest.mock('@/api/places', () => ({ describePlace: jest.fn(), searchPlaces: jest.fn() }));
 // The native map cannot render in Jest; the test moves it by calling onMove.
 let mockMove: (point: { lat: number; lng: number }) => void = () => {};
+let mockTarget: { lat: number; lng: number } | undefined;
 jest.mock('@/components/map/point-picker-map', () => ({
-  PointPickerMap: ({ onMove }: { onMove: (point: { lat: number; lng: number }) => void }) => {
+  PointPickerMap: ({
+    onMove,
+    target,
+  }: {
+    onMove: (point: { lat: number; lng: number }) => void;
+    target?: { lat: number; lng: number };
+  }) => {
     mockMove = onMove;
+    mockTarget = target;
     return null;
   },
 }));
@@ -73,6 +81,61 @@ describe('PostPlaceScreen', () => {
       name: 'Лавка біля фонтану',
       address: '',
       location: { lat: 50.4501, lng: 30.5234 },
+    });
+  });
+
+  describe('search', () => {
+    const kultMotiv: PlaceSuggestion = {
+      name: 'КультМотив',
+      address: 'вулиця Хорива, 39, Подільський район',
+      location: { lat: 50.4669, lng: 30.5115 },
+      venueId: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b',
+    };
+
+    test('moves the map to a picked suggestion and names the place after it', async () => {
+      jest.mocked(describePlace).mockResolvedValue({ ok: true, data: { name: 'Десь', address: '' } });
+      jest.mocked(searchPlaces).mockResolvedValue({ ok: true, data: { items: [kultMotiv] } });
+      await render(<PostPlaceScreen />);
+
+      await fireEvent.changeText(screen.getByPlaceholderText('Пошук адреси'), 'культ');
+      await fireEvent.press(await screen.findByRole('button', { name: /КультМотив/ }, { timeout: 2000 }));
+
+      expect(searchPlaces).toHaveBeenCalledWith('культ');
+      expect(mockTarget).toEqual(kultMotiv.location);
+      // The map settles on the place; the suggestion keeps naming it.
+      mockMove({ lat: 50.46691, lng: 30.51149 });
+      await fireEvent.press(screen.getByRole('button', { name: 'Обрати місце' }));
+      expect(pickedPlace()).toEqual({ name: kultMotiv.name, address: kultMotiv.address, location: expect.anything() });
+    });
+
+    test('asks nothing for one character', async () => {
+      jest.mocked(describePlace).mockResolvedValue({ ok: true, data: { name: 'Десь', address: '' } });
+      await render(<PostPlaceScreen />);
+
+      await fireEvent.changeText(screen.getByPlaceholderText('Пошук адреси'), 'к');
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      expect(searchPlaces).not.toHaveBeenCalled();
+    });
+
+    test('says when nothing is found', async () => {
+      jest.mocked(describePlace).mockResolvedValue({ ok: true, data: { name: 'Десь', address: '' } });
+      jest.mocked(searchPlaces).mockResolvedValue({ ok: true, data: { items: [] } });
+      await render(<PostPlaceScreen />);
+
+      await fireEvent.changeText(screen.getByPlaceholderText('Пошук адреси'), 'ґґґ');
+
+      expect(await screen.findByText(/Нічого не знайшли в Києві/, {}, { timeout: 2000 })).toBeOnTheScreen();
+    });
+
+    test('shows a snackbar when the search fails', async () => {
+      jest.mocked(describePlace).mockResolvedValue({ ok: true, data: { name: 'Десь', address: '' } });
+      jest.mocked(searchPlaces).mockResolvedValue({ ok: false, status: 503, code: 'PLACE_LOOKUP_UNAVAILABLE' });
+      await render(<PostPlaceScreen />);
+
+      await fireEvent.changeText(screen.getByPlaceholderText('Пошук адреси'), 'культ');
+
+      expect(await screen.findByText('Пошук місця не вдався', {}, { timeout: 2000 })).toBeOnTheScreen();
     });
   });
 });

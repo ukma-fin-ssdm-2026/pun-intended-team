@@ -15,8 +15,9 @@ const STREET_ZOOM = 16;
 
 setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
 
-export function PointPickerMap({ initial = KYIV_CENTER, onMove, readOnly = false }: PointPickerMapProps) {
+export function PointPickerMap({ initial = KYIV_CENTER, onMove, readOnly = false, target }: PointPickerMapProps) {
   const container = useRef<HTMLDivElement | null>(null);
+  const map = useRef<MapLibreMap | null>(null);
   const onMoveRef = useRef(onMove);
   useEffect(() => {
     onMoveRef.current = onMove;
@@ -39,10 +40,18 @@ export function PointPickerMap({ initial = KYIV_CENTER, onMove, readOnly = false
       const { lat, lng } = created.getCenter();
       onMoveRef.current?.({ lat, lng });
     });
-    return () => created.remove();
+    map.current = created;
+    return () => {
+      created.remove();
+      map.current = null;
+    };
     // The map starts at `initial` once; later values would only jump it away from where the user moved it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (target) map.current?.flyTo({ center: [target.lng, target.lat], zoom: STREET_ZOOM });
+  }, [target]);
 
   return (
     <View
