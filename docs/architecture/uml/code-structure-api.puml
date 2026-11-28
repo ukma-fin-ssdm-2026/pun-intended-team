@@ -120,6 +120,7 @@ package "api/listings" as API_listings {
   }
   class PlacesController {
     +reversePlace()
+    +searchPlaces()
   }
 }
 package "api/matching" as API_matching {

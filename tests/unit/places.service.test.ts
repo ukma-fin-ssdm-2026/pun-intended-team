@@ -2,19 +2,44 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import { DomainError } from '../../dist/core/common/domain-error.js';
+import type { VenuesService } from '../../dist/core/catalog/services/venues.service.js';
 import type { PlaceLookup } from '../../dist/core/listings/adapters/place-lookup.js';
 import { PlacesService } from '../../dist/core/listings/services/places.service.js';
-import type { PlaceDescription, Point } from '../../dist/core/listings/types/place.js';
+import type { ListingPlace, PlaceDescription, Point } from '../../dist/core/listings/types/place.js';
 
 const ARSENAL: PlaceDescription = { name: 'Мистецький Арсенал', address: 'вулиця Лаврська, 10-12, Печерський район' };
 const POINT: Point = { lat: 50.4357123, lng: 30.5555456 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const ARSENAL_VENUE = {
+  id: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b',
+  name: 'Мистецький Арсенал',
+  address: 'вул. Лаврська, 10-12',
+  location: { lat: 50.4357, lng: 30.5555 },
+  source: 'import' as const,
+  organizationId: null,
+  organization: null,
+};
+const ARSENALNA: ListingPlace = {
+  name: 'Арсенальна',
+  address: 'вулиця Івана Мазепи, Печерський район',
+  location: { lat: 50.4442, lng: 30.5452 },
+};
+
 function makeService(
   describe: (point: Point) => Promise<PlaceDescription | undefined> = () => Promise.resolve(ARSENAL),
+  search: (text: string) => Promise<ListingPlace[]> = () => Promise.resolve([ARSENALNA]),
+  venues = [ARSENAL_VENUE],
 ) {
-  const placeLookup = { describe: mock.fn(describe) };
-  return { service: new PlacesService(placeLookup as unknown as PlaceLookup), placeLookup };
+  const placeLookup = { describe: mock.fn(describe), search: mock.fn(search) };
+  const venuesService = {
+    search: mock.fn(() => Promise.resolve({ items: venues, page: { limit: 5, offset: 0, hasMore: false } })),
+  };
+  return {
+    service: new PlacesService(placeLookup as unknown as PlaceLookup, venuesService as unknown as VenuesService),
+    placeLookup,
+    venuesService,
+  };
 }
 
 function isDomainError(code: string) {
@@ -68,5 +93,68 @@ describe('PlacesService.describe', () => {
 
     await assert.rejects(service.describe({ lat: 49.8441, lng: 24.0262 }), isDomainError('PLACE_OUTSIDE_CITY'));
     assert.equal(placeLookup.describe.mock.callCount(), 0);
+  });
+});
+
+describe('PlacesService.search', () => {
+  test('offers the matching catalog venues first, then the places from the map', async () => {
+    const { service, venuesService } = makeService();
+
+    assert.deepEqual(await service.search('арсенал'), [
+      {
+        name: 'Мистецький Арсенал',
+        address: 'вул. Лаврська, 10-12',
+        location: { lat: 50.4357, lng: 30.5555 },
+        venueId: ARSENAL_VENUE.id,
+      },
+      { ...ARSENALNA, venueId: null },
+    ]);
+    assert.deepEqual(venuesService.search.mock.calls[0]?.arguments, [{ search: 'арсенал' }, { limit: 5, offset: 0 }]);
+  });
+
+  test('leaves out a place from the map named as a venue', async () => {
+    const twin = { ...ARSENALNA, name: 'мистецький арсенал' };
+    const { service } = makeService(undefined, () => Promise.resolve([twin, ARSENALNA]));
+
+    const names = (await service.search('арсенал')).map((place) => place.name);
+
+    assert.deepEqual(names, ['Мистецький Арсенал', 'Арсенальна']);
+  });
+
+  test('asks nothing for a text shorter than two characters', async () => {
+    const { service, placeLookup, venuesService } = makeService();
+
+    assert.deepEqual(await service.search('  а '), []);
+    assert.equal(placeLookup.search.mock.callCount(), 0);
+    assert.equal(venuesService.search.mock.callCount(), 0);
+  });
+
+  test('answers the same text from memory for an hour, whatever its case and spaces', async () => {
+    const { service, placeLookup } = makeService();
+
+    await service.search('Арсенал', 0);
+    await service.search('  арсенал ', 59 * 60 * 1000);
+    await service.search('арсенал', 61 * 60 * 1000);
+
+    assert.equal(placeLookup.search.mock.callCount(), 2);
+    assert.deepEqual(placeLookup.search.mock.calls[0]?.arguments, ['Арсенал']);
+  });
+
+  test('answers PLACE_LOOKUP_UNAVAILABLE when the map search cannot be reached', async () => {
+    const { service } = makeService(undefined, () => Promise.reject(new Error('timeout')));
+
+    await assert.rejects(service.search('арсенал'), isDomainError('PLACE_LOOKUP_UNAVAILABLE'));
+  });
+
+  test('keeps at most ten suggestions', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...ARSENALNA, name: `Місце ${index}` }));
+    const venues = Array.from({ length: 5 }, (_, index) => ({
+      ...ARSENAL_VENUE,
+      id: `v${index}`,
+      name: `Зал ${index}`,
+    }));
+    const { service } = makeService(undefined, () => Promise.resolve(many), venues);
+
+    assert.equal((await service.search('місце')).length, 10);
   });
 });

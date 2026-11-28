@@ -146,8 +146,54 @@ export const PlaceDescription = PlaceDescriptionFields.meta({
   example: { name: 'Мистецький Арсенал', address: 'вулиця Лаврська, 10-12, Печерський район' },
 });
 
+export const SearchPlacesQuery = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .describe('What the user typed: a place, a venue or an address, 2 characters or more'),
+});
+
+const PlaceSuggestionFields = ListingPlaceFields.extend({
+  venueId: Id.nullable().describe('The catalog venue; null for a place or an address from OpenStreetMap'),
+});
+
+export const PlaceSuggestion = PlaceSuggestionFields.meta({
+  id: 'PlaceSuggestion',
+  description: 'A match for the place picker’s search: a catalog venue, or a place in Kyiv from OpenStreetMap',
+});
+
+export const PlaceSearchResults = z
+  .object({
+    items: z
+      .array(PlaceSuggestion)
+      .max(10)
+      .describe('Catalog venues first, then places and addresses from OpenStreetMap; empty when nothing matches'),
+  })
+  .meta({
+    id: 'PlaceSearchResults',
+    example: {
+      items: [
+        {
+          name: 'Мистецький Арсенал',
+          address: 'вул. Лаврська, 10-12',
+          location: { lat: 50.4357, lng: 30.5555 },
+          venueId: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b',
+        },
+        {
+          name: 'Арсенальна',
+          address: 'вулиця Івана Мазепи, Печерський район',
+          location: { lat: 50.4442, lng: 30.5452 },
+          venueId: null,
+        },
+      ],
+    },
+  });
+
 export type Listing = z.infer<typeof ListingFields>;
 export type PlaceDescription = z.infer<typeof PlaceDescriptionFields>;
+export type PlaceSearchResults = z.infer<typeof PlaceSearchResults>;
 export type ListingsPage = z.infer<typeof ListingsPage>;
 export type ListingLikes = z.infer<typeof ListingLikesFields>;
 export type CreateListingBody = z.input<typeof CreateListingFields>;

@@ -4,9 +4,10 @@ import { PlacesService } from '../../../core/listings/services/places.service.ts
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
-import { PlaceDescription, ReversePlaceQuery } from '../schemas/listings.ts';
+import { PlaceDescription, PlaceSearchResults, ReversePlaceQuery, SearchPlacesQuery } from '../schemas/listings.ts';
 
 const ReversePlaceRequest = { query: ReversePlaceQuery } satisfies RequestSchemas;
+const SearchPlacesRequest = { query: SearchPlacesQuery } satisfies RequestSchemas;
 
 @Controller()
 export class PlacesController {
@@ -36,5 +37,29 @@ export class PlacesController {
   })
   async reversePlace(@Input() { query }: RouteInput<typeof ReversePlaceRequest>): Promise<PlaceDescription> {
     return this.placesService.describe(query);
+  }
+
+  @Endpoint({
+    method: 'get',
+    path: Routes.places.search,
+    operationId: 'searchPlaces',
+    summary: 'Find a place for a listing by name or address',
+    description:
+      'Search the place picker of a listing: catalog venues whose name or address contains the text, then places and ' +
+      'addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked ' +
+      'at most once a second for the whole server, and the same text is answered from memory for an hour.',
+    tags: ['Listings'],
+    access: 'user',
+    request: SearchPlacesRequest,
+    responses: {
+      200: { description: 'The matches, possibly none', schema: PlaceSearchResults },
+      503: {
+        description: '`PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can move the map instead',
+        schema: ErrorResponse,
+      },
+    },
+  })
+  async searchPlaces(@Input() { query }: RouteInput<typeof SearchPlacesRequest>): Promise<PlaceSearchResults> {
+    return { items: await this.placesService.search(query.q) };
   }
 }

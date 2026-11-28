@@ -2653,6 +2653,57 @@ components:
       example:
         name: Мистецький Арсенал
         address: вулиця Лаврська, 10-12, Печерський район
+    PlaceSearchResults:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceSuggestion'
+          maxItems: 10
+          description: >-
+            Catalog venues first, then places and addresses from OpenStreetMap;
+            empty when nothing matches
+      required:
+        - items
+      example:
+        items:
+          - name: Мистецький Арсенал
+            address: вул. Лаврська, 10-12
+            location:
+              lat: 50.4357
+              lng: 30.5555
+            venueId: 3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
+          - name: Арсенальна
+            address: вулиця Івана Мазепи, Печерський район
+            location:
+              lat: 50.4442
+              lng: 30.5452
+            venueId: null
+    PlaceSuggestion:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The place or the building, else the street and the house
+        address:
+          type: string
+          description: Street, house and district; may be empty
+        location:
+          $ref: '#/components/schemas/Point'
+        venueId:
+          type: string
+          nullable: true
+          format: uuid
+          description: The catalog venue; null for a place or an address from OpenStreetMap
+      required:
+        - name
+        - address
+        - location
+        - venueId
+      description: >-
+        A match for the place picker’s search: a catalog venue, or a place in
+        Kyiv from OpenStreetMap
     Application:
       type: object
       properties:
@@ -7036,6 +7087,62 @@ paths:
           description: >-
             `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the
             user can name the place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/places/search:
+    get:
+      operationId: searchPlaces
+      summary: Find a place for a listing by name or address
+      description: >-
+        Search the place picker of a listing: catalog venues whose name or
+        address contains the text, then places and addresses in Kyiv from
+        OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most.
+        OpenStreetMap is asked at most once a second for the whole server, and
+        the same text is answered from memory for an hour. Needs a signed-in
+        account; a guest token gets 401.
+      tags:
+        - Listings
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+            description: >-
+              What the user typed: a place, a venue or an address, 2 characters
+              or more
+          required: true
+          description: >-
+            What the user typed: a place, a venue or an address, 2 characters or
+            more
+          name: q
+          in: query
+      responses:
+        '200':
+          description: The matches, possibly none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceSearchResults'
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the
+            user can move the map instead
           content:
             application/json:
               schema:
