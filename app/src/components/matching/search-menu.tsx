@@ -18,8 +18,7 @@ function MenuItem({
   icon: IconName;
   label: string;
   danger?: boolean;
-  // "Як працює метчинг" has no prototype link and does nothing.
-  onPress?: () => void;
+  onPress: () => void;
 }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3">
@@ -39,11 +38,13 @@ type MenuProps = {
   onClose: () => void;
   // "Змінити побажання" opens 03 Запит на компанію.
   onChangeRequest: () => void;
+  // "Як працює метчинг" has no prototype link; it opens the rounds explanation of the round panel.
+  onExplain: () => void;
   // "Вийти з підбору" opens 04.2.
   onLeave: () => void;
 };
 
-export function SearchMenuSheet({ visible, onClose, onChangeRequest, onLeave }: MenuProps) {
+export function SearchMenuSheet({ visible, onClose, onChangeRequest, onExplain, onLeave }: MenuProps) {
   const entering = useSheetEntering();
   const padding = useSheetPadding();
 
@@ -58,7 +59,7 @@ export function SearchMenuSheet({ visible, onClose, onChangeRequest, onLeave }: 
           <View className="rounded-[20px] bg-surface-card px-4 py-1">
             <MenuItem icon="filter" label="Змінити побажання" onPress={onChangeRequest} />
             <View className="h-px bg-border-default" />
-            <MenuItem icon="matches" label="Як працює метчинг" />
+            <MenuItem icon="matches" label="Як працює метчинг" onPress={onExplain} />
             <View className="h-px bg-border-default" />
             <MenuItem icon="close" label="Вийти з підбору" danger onPress={onLeave} />
           </View>

@@ -10,6 +10,7 @@ import { dismissApplication, withdrawApplication } from '@/api/applications';
 import { failureSnackbar } from '@/auth/messages';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { RoundPanel } from '@/components/matching/round-panel';
+import { RoundsSheet } from '@/components/matching/rounds-sheet';
 import { LeavePoolDialog, SearchMenuSheet } from '@/components/matching/search-menu';
 import { SearchRadar } from '@/components/matching/search-radar';
 import { ACTION_FADE_TOP, actionFadeBottom, BottomActionFade } from '@/components/ui/bottom-action-fade';
@@ -68,7 +69,7 @@ export default function CompanySearchScreen() {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   // "Ще" opens the 04.1 menu, whose "Вийти з підбору" opens the 04.2 dialog.
-  const [overlay, setOverlay] = useState<'menu' | 'leave' | null>(null);
+  const [overlay, setOverlay] = useState<'menu' | 'leave' | 'explain' | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const { snackbar, show } = useSnackbar();
@@ -224,8 +225,10 @@ export default function CompanySearchScreen() {
           setOverlay(null);
           router.dismissTo({ pathname: '/events/[id]', params: { id, request: '1' } });
         }}
+        onExplain={() => setOverlay('explain')}
         onLeave={() => setOverlay('leave')}
       />
+      <RoundsSheet visible={overlay === 'explain'} onClose={() => setOverlay('menu')} />
       <LeavePoolDialog
         visible={overlay === 'leave'}
         onClose={() => setOverlay('menu')}
