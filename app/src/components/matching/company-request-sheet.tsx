@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { actionFadeBottom, BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { Overlay } from '@/components/ui/overlay';
+import { Overlay, useDialogMaxHeight } from '@/components/ui/overlay';
 import { useSheetEntering } from '@/components/ui/sheet';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { RadioOption } from '@/components/ui/radio-option';
@@ -119,6 +119,7 @@ export function CompanyRequestSheet({
   const entering = useSheetEntering();
   const isDesktop = useIsDesktop();
   const { height } = useWindowDimensions();
+  const dialogMaxHeight = useDialogMaxHeight();
   const [companyType, setCompanyType] = useState<CompanyType>(initial.desiredCompany);
   const [afterEvent, setAfterEvent] = useState(
     initial.afterEventPlans.length > 0 ? initial.afterEventPlans.map((plan) => planLabels[plan]) : [EVENT_ONLY],
@@ -144,7 +145,8 @@ export function CompanyRequestSheet({
         <Animated.View
           entering={entering}
           accessibilityViewIsModal
-          style={{ maxHeight: height - Math.max(TOP_CLOSE_ZONE, insets.top) }}
+          // On a desktop the dialog keeps a margin of the window; its content scrolls under the pinned button.
+          style={{ maxHeight: isDesktop ? dialogMaxHeight : height - Math.max(TOP_CLOSE_ZONE, insets.top) }}
         >
           {/* A tall sheet scrolls under its button, which stays pinned over a white fade. */}
           <View className={`shrink rounded-t-[28px] bg-surface-card ${isDesktop ? 'pt-6' : 'pt-3'}`}>

@@ -62,6 +62,8 @@ export const desktop = {
   // Sheets become centered dialogs this wide; the small "01 Вікно" dialogs are narrower.
   sheetWidth: 520,
   dialogWidth: 440,
+  // A centered dialog keeps this much of the window above and below it; a taller one scrolls inside.
+  dialogMargin: 40,
 };
 
 // CSS box-shadow strings; React Native supports them on iOS, Android and web (New Architecture).
