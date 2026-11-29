@@ -55,7 +55,7 @@ Push receipts (Expo's delivery check about 15 minutes later), so a token whose r
 | Event reminder | 3 h before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h) | Inbox + push |
 | Event changed / cancelled | Organization edit or import (FR-011) | Inbox + push |
 | Report received | Report filed on a user or a listing (SAFE-003); also on a user already banned, so the reporter cannot tell the ban from it | Inbox + push |
-| Verification code | Registration, password reset (FR-005) | Telegram Gateway API → SMS fallback, paused for now ([authentication](authentication.md), rule 6); not an inbox row (stored as VerificationCode) |
+| Verification code | Registration, password reset (FR-005) | SMS through TurboSMS ([authentication](authentication.md), rule 6); not an inbox row (stored as VerificationCode) |
 
 ## AI Usage Note
 

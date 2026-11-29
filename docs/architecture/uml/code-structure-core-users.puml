@@ -21,7 +21,6 @@ package "core (business logic)" as CORE {
     class AuthService {
       +register(phone)
       +verify(phone, code)
-      +registerWithGoogle(idToken)
       +completeRegistration(accountId, dateOfBirth)
       +setPassword(accountId, sessionId, password, currentPassword)
       +requestPasswordReset(phone)
@@ -54,7 +53,6 @@ package "core (business logic)" as CORE {
       +findByPhone(phone)
       +findPasswordCredential(phone)
       +create(account)
-      +createWithGoogle(subject)
       +activate(accountId, dateOfBirth)
       +delete(accountId)
       +findPasswordHash(accountId)

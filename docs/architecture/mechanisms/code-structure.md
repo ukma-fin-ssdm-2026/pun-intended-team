@@ -61,7 +61,7 @@ src/
     stubs/                      the import's in-memory repository (imported-events) and data.ts, only for the unit test of the import catalog
     auth/                       adapters for the identity module: access tokens, Google ID tokens, password and code hashing, key files
     jobs/                       PgBossJobQueue: the job queue on pg-boss ([job queue](job-queue.md))
-    messaging/                  MessagingProvider implementations: Telegram Gateway with the TurboSMS fallback, console, disabled
+    messaging/                  MessagingProvider implementations: TurboSMS, console, disabled
     push/                       PushProvider implementation (expo-push-provider.ts)
     images/                     ImageProcessor implementation (sharp-image-processor.ts)
     providers/                  one adapter per external event provider (artwizard-, karabas-event-provider.ts), the polite HTTP client they share, import-settings.ts
