@@ -149,7 +149,7 @@ export class ProfilesController {
     summary: 'Set your networks',
     description:
       'Replace the whole set of networks (Telegram, Instagram, …) a mutual match sees, at most one per app. ' +
-      'At least one is required, since sign-in is Google-only and there is no phone number to share.',
+      'At least one is required, since the phone number can be hidden or missing.',
     tags: ['Profiles'],
     access: 'user',
     request: ReplaceLinkedAccountsRequest,
