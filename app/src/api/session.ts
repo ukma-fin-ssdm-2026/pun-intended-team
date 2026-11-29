@@ -5,6 +5,7 @@ import { clearMatches } from '@/state/matches';
 import { clearNotifications } from '@/state/notifications';
 import { clearOwnOrganization } from '@/state/organization';
 import { clearProfile } from '@/state/profile';
+import { clearProfileDrafts } from '@/state/profile-drafts';
 import { setRole, setSignedIn } from '@/state/session';
 
 import { publicClient } from './public-client';
@@ -75,6 +76,7 @@ async function endSession() {
   clearOwnOrganization();
   await storage.remove(REFRESH_TOKEN_KEY).catch(() => undefined);
   setSignedIn(false);
+  await clearProfileDrafts();
 }
 
 // Signed out locally even when the API cannot be reached; the session then expires on its own.

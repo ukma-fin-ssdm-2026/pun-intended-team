@@ -34,6 +34,7 @@ const store = createStore<Session>({
 });
 
 export const useSession = store.use;
+export const isSignedIn = () => store.get().signedIn;
 
 // Changing a switch replays the loading, so the catalog can be checked in the new mode from its first frame.
 export function setGuest(isGuest: boolean) {
