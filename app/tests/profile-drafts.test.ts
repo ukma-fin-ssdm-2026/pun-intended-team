@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { clearProfileDrafts, loadProfileDraft, useProfileDraft, useStoredProfileDraft } from '@/state/profile-drafts';
+import { setSignedIn } from '@/state/session';
 
 const mockFiles = new Map<string, string>();
 jest.mock('expo-file-system', () => ({
@@ -33,6 +34,7 @@ type Draft = { name: string };
 describe('useProfileDraft', () => {
   beforeEach(() => {
     mockFiles.clear();
+    setSignedIn(true);
     jest.useFakeTimers();
   });
   afterEach(() => {
@@ -78,6 +80,30 @@ describe('useProfileDraft', () => {
     await act(async () => unmount());
 
     expect(await loadProfileDraft<Draft>('setup')).toBeUndefined();
+  });
+
+  test('a form still open when the session ends does not write its draft again', async () => {
+    const { unmount } = await renderHook(() => useProfileDraft<Draft>('edit', { name: 'Олена' }, false));
+    setSignedIn(false);
+    await clearProfileDrafts();
+
+    await act(async () => unmount());
+
+    expect(await loadProfileDraft<Draft>('edit')).toBeUndefined();
+  });
+
+  test('a change saved after the session ends is not written either', async () => {
+    const { rerender } = await renderHook(({ name }: Draft) => useProfileDraft<Draft>('contacts', { name }, false), {
+      initialProps: { name: 'Оле' },
+    });
+    await rerender({ name: 'Олена' });
+    setSignedIn(false);
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    expect(await loadProfileDraft<Draft>('contacts')).toBeUndefined();
   });
 });
 

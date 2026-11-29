@@ -3,6 +3,8 @@ import { File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { isSignedIn } from '@/state/session';
+
 // What the user entered and has not saved yet, per form (FR-004): profile setup, its contacts step, and the editor.
 export type ProfileDraftKind = 'setup' | 'contacts' | 'edit';
 
@@ -91,7 +93,8 @@ export function useProfileDraft<T>(kind: ProfileDraftKind, values: T, unchanged:
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
-    if (discarded.current) return;
+    // A form still open when the session ends must not bring the draft back for the next account.
+    if (discarded.current || !isSignedIn()) return;
     const { values: draft, unchanged: empty } = latest.current;
     void (empty ? clearProfileDraft(kind) : storage.write(nameOf(kind), JSON.stringify(draft)).catch(() => undefined));
   }, [kind]);

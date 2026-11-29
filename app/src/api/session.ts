@@ -78,9 +78,9 @@ async function endSession() {
   clearMatches();
   clearOwnEvents();
   clearNotifications();
-  await clearProfileDrafts();
   await storage.remove(REFRESH_TOKEN_KEY).catch(() => undefined);
   setSignedIn(false);
+  await clearProfileDrafts();
 }
 
 // Signed out locally even when the API cannot be reached; the session then expires on its own.
