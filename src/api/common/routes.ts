@@ -4,6 +4,7 @@
 export const Routes = {
   system: {
     health: '/health',
+    appVersion: '/api/v1/app-version',
   },
   auth: {
     completeRegistration: '/api/v1/auth/complete-registration',

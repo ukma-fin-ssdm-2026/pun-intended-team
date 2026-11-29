@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-11-28T11:22:14.949Z
+ * Generated on: 2026-11-29T15:17:05.351Z
  */
 
 import { existsSync } from 'node:fs';
@@ -1011,6 +1011,21 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     inputSchema: {"type":"object","properties":{}},
     method: "get",
     pathTemplate: "/health",
+    executionParameters: [],
+    requestBodyContentType: undefined,
+    securityRequirements: [],
+    tags: ["System"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
+  ["getAppVersion", {
+    name: "getAppVersion",
+    title: "Get the oldest app version still served",
+    description: `The phone app asks this at launch and, when its own version is older, shows the update screen instead of loading (FR-033). Set by \`MIN_APP_VERSION\`. No access token needed.
+(Tags: System)`,
+    inputSchema: {"type":"object","properties":{}},
+    method: "get",
+    pathTemplate: "/api/v1/app-version",
     executionParameters: [],
     requestBodyContentType: undefined,
     securityRequirements: [],
