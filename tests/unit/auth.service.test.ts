@@ -81,7 +81,7 @@ function aCode(overrides: Partial<VerificationCode> = {}): VerificationCode {
     phone: PHONE,
     purpose: 'registration',
     codeHash: `${PHONE}:${CODE}`,
-    channel: 'telegram',
+    channel: 'sms',
     providerRequestId: null,
     sentAt,
     expiresAt: new Date(sentAt.getTime() + CODE_LIFETIME_MS),
