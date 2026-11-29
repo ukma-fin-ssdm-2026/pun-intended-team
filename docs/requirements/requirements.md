@@ -83,7 +83,7 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - FR-032: On each of a user's matches the system shall show a safety notice — meet in a public place, tell someone where you are going, how to report — with an acknowledgment control and a "don't show again" option; after the user picks it, the notice is no longer shown on their matches. The notice remains reachable from the profile.
 
 **Platform Support**
-- FR-033: On a device or browser outside the supported set, the app shall display an unsupported-version notice instead of loading normally.
+- FR-033: In a browser too old to run the app, or on an app build older than the oldest one the server still serves, the app shall display an unsupported-version notice instead of loading normally.
 
 ## 4. Non-Functional Requirements (NFR)
 
@@ -226,7 +226,7 @@ Adding or replacing an external event provider shall be confined to a single ada
 
 **COMP-001**
 The system shall support a stated set of devices and browsers.
-- *Fit criterion:* iOS 15+, Android 10+, and the last two major versions of Chrome, Safari, Firefox and Edge; all core flows pass on every listed target; anything outside it is handled by FR-033.
+- *Fit criterion:* iOS 15+, Android 10+, and the last two major versions of Chrome, Safari, Firefox and Edge; all core flows pass on every listed target. Older versions are not tested but not blocked; only a browser too old to run the app is, by FR-033.
 - *Verification:* manual smoke pass of the core flows on one device or browser per listed target before the final demo.
 
 ### 4.8 Functional Suitability
