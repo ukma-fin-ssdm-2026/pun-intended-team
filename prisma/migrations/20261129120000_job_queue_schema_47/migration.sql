@@ -9,4 +9,4 @@
 -- Fails with a division by zero if the schema is already at version 47.
 SELECT version::int/(version::int-47) from pgboss.version;
 ALTER TABLE pgboss.schedule ADD COLUMN IF NOT EXISTS sent_on timestamp with time zone;
-UPDATE pgboss.version SET version = '47';
+UPDATE pgboss.version SET version = '47' WHERE version = 46;
