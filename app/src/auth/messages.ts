@@ -49,5 +49,17 @@ export const googleSnackbars = {
   unavailable: { tone: 'error', title: 'Вхід через Google недоступний', note: 'Ця збірка не налаштована для Google' },
   'play-services': { tone: 'error', title: 'Не вдалося відкрити Google', note: 'Онови Google Play Services' },
   other: { tone: 'error', title: 'Не вдалося увійти через Google', note: 'Спробуй ще раз' },
-  expired: { tone: 'error', title: 'Вхід через Google застарів', note: 'Продовж з Google ще раз' },
+  // The API answers an unlinked Google account and an invalid token alike.
+  notLinked: {
+    tone: 'error',
+    title: 'Не вдалося увійти через Google',
+    note: 'Увійди з номером і прив’яжи Google у профілі',
+  },
 } satisfies Record<string, SnackbarContent>;
+
+// Registration and password reset while the API sends no codes.
+export const codesUnavailableSnackbar: SnackbarContent = {
+  tone: 'error',
+  title: 'Коди зараз не надсилаються',
+  note: 'Спробуй трохи пізніше',
+};

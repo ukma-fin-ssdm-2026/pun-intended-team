@@ -15,7 +15,7 @@ export default function TooManyAttemptsScreen() {
       title="Забагато спроб"
       description="Ми тимчасово обмежили вхід, щоб захистити твій акаунт."
       note="Спробуй ще раз через 14:52"
-      // Back to the screen with the Google button; support has no screen yet, so the link does nothing.
+      // Back to the sign-in or sign-up screen; support has no screen yet, so the link does nothing.
       action={{
         label: 'Зрозуміло',
         onPress: () => (router.canGoBack() ? router.back() : router.replace('/onboarding')),

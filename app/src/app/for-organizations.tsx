@@ -1,15 +1,13 @@
 // Written with the help of Claude
 // "Для організацій" has no Figma frame: В3 "Безпечний простір" with the organization's text, opened from the web
-// onboarding. Its Google button signs in an organization, or signs one up and opens its request (DО4) after В5.
+// onboarding. "Зареєструватися" signs an organization up and opens its request (DО4) after В5; "Увійти" signs one in.
 import { Stack, useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GoogleButton } from '@/components/auth/google-button';
 import { CoralGradient } from '@/components/ui/coral-gradient';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { Snackbar } from '@/components/ui/snackbar';
-import { useGoogleAuth } from '@/hooks/use-google-auth';
+import { Button } from '@/components/ui/button';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { colors } from '@/styles/tokens';
 
@@ -19,13 +17,12 @@ const ACTIONS_BOTTOM = 34;
 const rules: { icon: IconName; text: string }[] = [
   { icon: 'calendar', text: 'Публікуй події свого закладу чи спільноти' },
   { icon: 'status-check', text: 'Адміністратор перевірить організацію, перш ніж її події зʼявляться в каталозі' },
-  { icon: 'user', text: 'Це окремий акаунт: увійди Google-акаунтом організації, а не особистим' },
+  { icon: 'user', text: 'Це окремий акаунт: зареєструй його на номер організації, а не на особистий' },
 ];
 
 export default function ForOrganizationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const google = useGoogleAuth(undefined, true);
   useStatusBarStyle('light');
 
   return (
@@ -65,21 +62,27 @@ export default function ForOrganizationsScreen() {
         style={{ paddingBottom: Math.max(ACTIONS_BOTTOM, insets.bottom) }}
       >
         <View className="w-full">
-          <GoogleButton
-            variant="light"
-            loading={google.loading}
-            onIdToken={google.continueWithGoogle}
-            onFailure={google.showSnackbar}
+          <Button
+            label="Зареєструватися"
+            onPress={() => router.push({ pathname: '/sign-up', params: { account: 'organization' } })}
           />
         </View>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/onboarding'))}
-        >
-          <Text className="font-inter-medium text-label text-text-on-dark-muted">Назад</Text>
-        </Pressable>
+        <View className="flex-row items-center gap-3.5">
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push({ pathname: '/sign-in', params: { account: 'organization' } })}
+          >
+            <Text className="font-inter-medium text-label text-text-on-dark">Увійти</Text>
+          </Pressable>
+          <View className="size-1 rounded-full bg-white/[0.35]" />
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/onboarding'))}
+          >
+            <Text className="font-inter-medium text-label text-text-on-dark-muted">Назад</Text>
+          </Pressable>
+        </View>
       </View>
-      {google.snackbar && <Snackbar {...google.snackbar} />}
     </View>
   );
 }
