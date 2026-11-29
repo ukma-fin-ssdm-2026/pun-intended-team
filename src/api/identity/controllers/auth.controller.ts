@@ -6,6 +6,7 @@ import { SessionsService } from '../../../core/identity/services/sessions.servic
 import type { AccessToken, SessionTokens } from '../../../core/identity/types/auth.ts';
 import type { AccountCaller, RegistrantCaller } from '../../../core/identity/types/caller.ts';
 import { CurrentAccount, CurrentRegistrant } from '../../common/auth.ts';
+import { ClientIp } from '../../common/client-ip.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
@@ -105,8 +106,11 @@ export class AuthController {
       },
     },
   })
-  async signInWithGoogle(@Input() { body }: RouteInput<typeof GoogleIdTokenRequest>): Promise<SessionTokensResponse> {
-    return withType(await this.authService.signInWithGoogle(body.idToken));
+  async signInWithGoogle(
+    @Input() { body }: RouteInput<typeof GoogleIdTokenRequest>,
+    @ClientIp() ip: string | undefined,
+  ): Promise<SessionTokensResponse> {
+    return withType(await this.authService.signInWithGoogle(body.idToken, ip));
   }
 
   @Endpoint({

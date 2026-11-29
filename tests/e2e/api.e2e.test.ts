@@ -616,6 +616,40 @@ async function withDatabase<T>(query: (client: pg.Client) => Promise<T>): Promis
   }
 }
 
+/** Polls `check` until it returns something, as for the work of a job; fails after 30 s. */
+async function eventually<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
+  const until = Date.now() + 30_000;
+  for (;;) {
+    const value = await check();
+    if (value !== undefined) {
+      return value;
+    }
+    assert.ok(Date.now() < until, `${what} did not happen`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+interface AuditRecord {
+  actor_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  result: string;
+  ip_address: string | null;
+}
+
+/** The audit log's records that match `where`, oldest first. */
+function auditRecords(where: string, values: unknown[]): Promise<AuditRecord[]> {
+  return withDatabase(async (client) => {
+    const { rows } = await client.query<AuditRecord>(
+      `SELECT actor_id, action, target_type, target_id, result, host(ip_address) AS ip_address
+       FROM audit_logs WHERE ${where} ORDER BY id`,
+      values,
+    );
+    return rows;
+  });
+}
+
 /** A good night a day ago and a failed one now, as deploy/backup-db.sh writes them. */
 async function insertBackupNights(): Promise<{ finished_at: Date }[]> {
   const { rows } = await withDatabase((client) =>
@@ -1052,6 +1086,26 @@ describe('Per-IP limit behind a reverse proxy', () => {
     }
 
     assert.ok(!statuses.includes(429), String(statuses));
+  });
+
+  // SEC-004
+  test('records the address the proxy forwarded on a failed sign-in', async () => {
+    await signInFrom(trusting, '203.0.113.4');
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords('ip_address = $1', ['203.0.113.4']);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(records, [
+      {
+        actor_id: null,
+        action: 'account.google_sign_in',
+        target_type: null,
+        target_id: null,
+        result: 'failed: invalid Google token',
+        ip_address: '203.0.113.4',
+      },
+    ]);
   });
 
   test('still limits one client behind a trusted proxy', async () => {
@@ -2280,6 +2334,41 @@ describe('Applications', () => {
     assertRejected(await contactsOf(newcomer.token), 422, 'SAFETY_NOTICE_REQUIRED');
   });
 
+  // SEC-004: the first reveal to each participant, however often they open the contacts.
+  test('records the first contact reveal to each participant in the audit log', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    await answer(waiting.token, match.id, 'accept');
+    await answer(newcomer.token, match.id, 'accept');
+    await acknowledgeSafetyNotice(waiting.token);
+    const contactsOf = (token: string) => call('GET', `/api/v1/matches/${match.id}/contacts`, { token });
+    const revealsOf = () => auditRecords(`action = 'match.contacts_reveal' AND target_id = $1`, [match.id]);
+    const finishedJobs = () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ finished: number }>(
+          `SELECT count(*)::int AS finished FROM pgboss.job
+           WHERE name = 'audit.record' AND data->>'targetId' = $1 AND state::text = 'completed'`,
+          [match.id],
+        );
+        return rows[0]?.finished ?? 0;
+      });
+
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('Recording the reveal', async () => ((await revealsOf()).length > 0 ? true : undefined));
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('The second job', async () => ((await finishedJobs()) >= 2 ? true : undefined));
+
+    assert.deepEqual(await revealsOf(), [
+      {
+        actor_id: waiting.accountId,
+        action: 'match.contacts_reveal',
+        target_type: 'match',
+        target_id: match.id,
+        result: 'revealed',
+        ip_address: null,
+      },
+    ]);
+  });
+
   // UC-001 A3, matching.md rule 5, FR-020
   test('returns both users to the pool on decline and never proposes them to each other again', async () => {
     const { waiting, newcomer, waited, applied, match } = await aProposal();
@@ -2465,20 +2554,6 @@ describe('Applications', () => {
 
   // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
   describe('after the event changes (event.changed)', () => {
-    const JOB_WAIT_MS = 30_000;
-
-    async function eventually<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
-      const until = Date.now() + JOB_WAIT_MS;
-      for (;;) {
-        const value = await check();
-        if (value !== undefined) {
-          return value;
-        }
-        assert.ok(Date.now() < until, `${what} did not happen`);
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-    }
-
     // Without push_status: notifications.deliver may change it while a test reads the inbox.
     const inboxOf = (accountId: string) =>
       withDatabase(async (client) => {
@@ -5727,6 +5802,98 @@ describe('Event import', () => {
   });
 });
 
+// SEC-004
+describe('Audit log', () => {
+  test('records a sign-in with Google with the account and the address it came from', async () => {
+    const { subject, accountId } = await newProfile();
+    await newSession(subject);
+
+    const [record] = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND actor_id = $1`, [accountId]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.equal(record?.result, 'signed in');
+    assert.equal(record?.target_type, 'account');
+    assert.equal(record?.target_id, accountId);
+    assert.ok(record?.ip_address, 'no IP address recorded');
+  });
+
+  test('records a failed sign-in of a banned account', async () => {
+    const { subject, accountId, username } = await newProfile();
+    await reportAndResolve(username, accountId, 'ban');
+
+    assertRejected(
+      await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } }),
+      401,
+      'INVALID_CREDENTIALS',
+    );
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND target_id = $1 AND actor_id IS NULL`, [
+        accountId,
+      ]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ result }) => result),
+      ['failed: account banned'],
+    );
+  });
+
+  test('records who added, changed and deleted a category', async () => {
+    const { id } = await newCategory();
+    const patched = await call('PATCH', `/api/v1/admin/categories/${id}`, {
+      token: tokens.admin,
+      body: { name: `E2E ${randomUUID().slice(0, 8)}` },
+    });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.equal((await call('DELETE', `/api/v1/admin/categories/${id}`, { token: tokens.admin })).status, 204);
+
+    const records = await eventually('Recording the changes', async () => {
+      const found = await auditRecords('target_id = $1', [id]);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ action, result }) => [action, result]),
+      [
+        ['category.create', 'created'],
+        ['category.update', 'updated'],
+        ['category.delete', 'deleted'],
+      ],
+    );
+    for (const record of records) {
+      assert.equal(record.actor_id, stubAccounts.admin.id);
+      assert.equal(record.target_type, 'category');
+    }
+  });
+
+  // OQ-002
+  test('deletes the records older than 90 days on the retention job', async () => {
+    const marker = randomUUID();
+    await withDatabase((client) =>
+      client.query(
+        `INSERT INTO audit_logs (created_at, action, target_id, result) VALUES
+           (now() - interval '91 days', 'e2e.retention', $1, 'old'),
+           (now() - interval '89 days', 'e2e.retention', $1, 'recent')`,
+        [marker],
+      ),
+    );
+    const queue = new PgBossJobQueue(mainDatabaseUrl(), { sendOnly: true });
+    queue.onApplicationBootstrap();
+    try {
+      await queue.enqueue('moderation.retention', {});
+    } finally {
+      await queue.onModuleDestroy();
+    }
+
+    const kept = await eventually('Deleting the old record', async () => {
+      const found = await auditRecords('target_id = $1', [marker]);
+      return found.length === 1 ? found : undefined;
+    });
+    assert.equal(kept[0]?.result, 'recent');
+  });
+});
+
 // SEC-002, SEC-004: last, so the log holds what every test above did.
 describe('Server log', () => {
   test('contains no access token', () => {
@@ -5734,6 +5901,17 @@ describe('Server log', () => {
 
     for (const secret of secrets) {
       assert.equal(serverOutput.includes(secret), false, `the log contains ${secret.slice(0, 12)}…`);
+    }
+  });
+
+  test('has no audit record with a password, a token or contact details', async () => {
+    const contacts = [...stubProfiles.map(({ telegram }) => telegram), 'nearby_e2e'];
+    const forbidden = ['a long passphrase', ...Object.values(tokens), ...contacts];
+    const records = JSON.stringify(await auditRecords('true', []));
+
+    assert.ok(records.length > 2, 'the audit log is empty');
+    for (const value of forbidden) {
+      assert.equal(records.includes(value), false, `the audit log contains ${value.slice(0, 12)}…`);
     }
   });
 });
