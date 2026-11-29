@@ -84,7 +84,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 |---|---|---|
 | **ReportCase** | PK `id` | `target_type` (account / listing), `target_account_id` or `target_listing_id` FK (exactly one set), `status` (open / resolved), `resolution` (banned / removed / dismissed), `resolved_by` FK → Account (admin), `resolved_at`. At most one open case per target (FR-026). |
 | **Report** | PK `id` | `case_id` FK, `reporter_id` FK, `reason`, `comment` (P) |
-| **AuditLog** | PK `id` | `created_at`, `actor_id`, `action`, `target_type`, `target_id`, `result`, `ip_address` (P). Append-only; `actor_id` has no FK so records outlive accounts (SEC-004). Other modules write it through an `audit.record` job enqueued once the action succeeded. The actions and their results are listed in [`audit-record.ts`](../../src/core/jobs/types/audit-record.ts). Deleted after 90 days by `moderation.retention`. |
+| **AuditLog** | PK `id` | `created_at`, `actor_id`, `action`, `target_type`, `target_id`, `result`, `ip_address` (P), `job_id` (unique). Append-only; `actor_id` has no FK so records outlive accounts (SEC-004). Other modules write it through an `audit.record` job enqueued once the action succeeded; `job_id` keeps a retried job from writing its record twice. The actions and their results are listed in [`audit-record.ts`](../../src/core/jobs/types/audit-record.ts). Deleted after 90 days by `moderation.retention`. |
 
 ### notifications
 

@@ -22,6 +22,7 @@ import { NotificationsService } from '../../dist/core/notifications/services/not
 import { PgBossJobQueue } from '../../dist/infra/jobs/pg-boss-job-queue.js';
 import { ImportPrismaService } from '../../dist/infra/prisma/import-prisma.service.js';
 import { PersonalDataCipher } from '../../dist/infra/prisma/personal-data-cipher.js';
+import { PrismaAuditLogRepository } from '../../dist/infra/prisma/prisma-audit-log.repository.js';
 import { PrismaDeviceTokensRepository } from '../../dist/infra/prisma/prisma-device-tokens.repository.js';
 import { PrismaImportedEventsRepository } from '../../dist/infra/prisma/prisma-imported-events.repository.js';
 import { PrismaNotificationsRepository } from '../../dist/infra/prisma/prisma-notifications.repository.js';
@@ -5865,6 +5866,32 @@ describe('Audit log', () => {
       assert.equal(record.actor_id, stubAccounts.admin.id);
       assert.equal(record.target_type, 'category');
     }
+  });
+
+  test('writes the record of a retried job once', async () => {
+    const ownUrl = process.env.MAIN_DATABASE_URL;
+    process.env.MAIN_DATABASE_URL = mainDatabaseUrl();
+    const prisma = new PrismaService();
+    process.env.MAIN_DATABASE_URL = ownUrl;
+    const jobId = randomUUID();
+    const categoryId = randomUUID();
+    try {
+      const repository = new PrismaAuditLogRepository(prisma);
+      const entry = {
+        actorId: stubAccounts.admin.id,
+        action: 'category.delete' as const,
+        targetType: 'category' as const,
+        targetId: categoryId,
+        result: 'deleted' as const,
+      };
+
+      await repository.record(entry, jobId);
+      await repository.record(entry, jobId);
+    } finally {
+      await prisma.$disconnect();
+    }
+
+    assert.equal((await auditRecords('target_id = $1', [categoryId])).length, 1);
   });
 
   // OQ-002

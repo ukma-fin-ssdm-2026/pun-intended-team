@@ -686,7 +686,10 @@ model AuditLog {
   targetId   String?  @map("target_id")
   result     String
   ipAddress  String?  @map("ip_address") @db.Inet
+  jobId      String?  @unique @map("job_id") @db.Uuid
 
+  @@index([targetId, action])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 
