@@ -15,36 +15,40 @@ Both server processes are built from **one codebase and one image**, started in 
 
 ## 2. Components
 
-| ID | Component | Responsibility |
-|---|---|---|
-| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. |
-| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). |
-| CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). |
-| CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). |
-| EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). |
-| EXT-02 | Expo Push | Push delivery for the notifications module. |
-| EXT-03 | Telegram Gateway API / SMS provider | Verification codes (FR-005, SEC-008). Telegram Gateway first, SMS as fallback. Paused for now: see [authentication](mechanisms/authentication.md), rule 6. |
-| EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). |
+This section and the next describe the target design. The **Status** column says how much of it is built: **built**, **partial** (what is missing is named, with its issue) or **not built**.
+
+| ID | Component | Responsibility | Status |
+|---|---|---|---|
+| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map built; no profile draft (#493), no unsupported-version notice (#507); the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (no issue yet); some screens still read mock data (#486) |
+| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | built — runs as 1 instance; the check with 2 instances has not been run (no issue yet) |
+| CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
+| CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
+| EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
+| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (no issue yet) |
+| EXT-03 | Telegram Gateway API / SMS provider | Verification codes (FR-005, SEC-008). Telegram Gateway first, SMS as fallback. Paused for now: see [authentication](mechanisms/authentication.md), rule 6. | not built — the senders are in the code but not connected while sign-in is Google-only (#508) |
+| EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). | built |
 
 ### 2.1 Main Server Modules
 
-| Module | Responsibility | Requirements |
-|---|---|---|
-| identity | Registration by code, password and Google sign-in (Google-only for now, [ADR-004](decisions/ADR-004.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 |
-| profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 |
-| catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 |
-| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 |
-| images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 |
-| moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 |
-| listings | "Looking for company" posts | FR-021, FR-022 |
-| admin | Platform statistics | FR-030 |
+| Module | Responsibility | Requirements | Status |
+|---|---|---|---|
+| identity | Registration by code, password and Google sign-in (Google-only for now, [ADR-004](decisions/ADR-004.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | partial — Google sign-in, tokens and the age check built; registration by code not connected (#508) |
+| profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built — the draft of FR-004 is kept by the client (#493) |
+| catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
+| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | built — but it sends no match notifications, see notifications |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent only for a report received, an event change and no match found. No new-match or "respond soon" notifications (FR-023, no issue yet), no reminders (FR-024, #506); code dispatch not connected (#508) |
+| images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
+| moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | partial — the audit log records moderation actions only and is never cleaned up (#510) |
+| listings | "Looking for company" posts | FR-021, FR-022 | built |
+| admin | Platform statistics | FR-030 | built |
 
 Mechanism details: [matching](mechanisms/matching.md) · [notifications](mechanisms/notifications.md) · [authentication](mechanisms/authentication.md) · [catalog access](mechanisms/catalog-access.md) · [database access](mechanisms/database-access.md) · [job queue](mechanisms/job-queue.md) · [code structure](mechanisms/code-structure.md) · [testing](mechanisms/testing.md).
 
 ### 2.2 Module Dependencies
 
 Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
+
+Of the jobs in the last column, only `event.changed` is built; for `user.banned` and `audit.record` see I3.
 
 | Module | Depends on | Reacts to (job) |
 |---|---|---|
@@ -60,6 +64,8 @@ Modules sit in three tiers, defined by dependency direction rather than importan
 
 ### 2.3 Uploaded Pictures
 
+Status: built.
+
 Pictures are stored in **PostgreSQL** (CMP-04), in the `images` table owned by the images module, not on the app host's disk or in an object store. CMP-02 stays stateless, the daily backups already cover them, and there is no second store to secure.
 
 - The client sends the original picture and the area picked in the crop preview; CMP-02 checks that it is a JPEG, PNG or WebP (up to 10 MB and 60 megapixels), turns it by its EXIF orientation, drops its metadata and stores it as WebP.
@@ -74,24 +80,24 @@ If the pictures make the database or its backups too large, their content moves 
 
 REST over HTTPS (TLS 1.2+), described by an **OpenAPI** spec generated from the NestJS controllers; the Expo client uses a typed client generated from it. Bearer access token (≤ 60 min) plus refresh token (≤ 30 days) (SEC-005).
 
-| Resource group | Access | Covers |
-|---|---|---|
-| `/auth` | public, rate-limited | register, verify code, sign in, refresh, reset, guest token; Google registration and sign-in only for now ([ADR-004](decisions/ADR-004.md)) |
-| `/me`, `/profiles` | user | FR-002, FR-004, FR-032 |
-| `/events`, `/venues`, `/categories` | guest or user read; verified organization write (events, venues) | FR-006–FR-013 |
-| `/events/{id}/applications`, `/me/applications`, `/applications` | user | FR-016, FR-031 |
-| `/matches` | user, participant only | FR-017–FR-019 |
-| `/listings` | user | FR-021, FR-022 |
-| `/images` | user; guest for event covers and logos | pictures by id (§2.3) |
-| `/reports` | user | FR-025 |
-| `/notifications` | user | inbox, polled on app open and every 30–60 s while open |
-| `/admin/*` | administrator | FR-003 (organization verification), FR-026–FR-030 |
+| Resource group | Access | Covers | Status |
+|---|---|---|---|
+| `/auth` | public, rate-limited | register, verify code, sign in, refresh, reset, guest token; Google registration and sign-in only for now ([ADR-004](decisions/ADR-004.md)) | partial — Google registration and sign-in, refresh, sign-out and guest token built; registration by code (#508) |
+| `/me`, `/profiles` | user | FR-002, FR-004, FR-032 | built under `/me`; there is no `/profiles`, the other participant's profile comes with the match |
+| `/events`, `/venues`, `/categories` | guest or user read; verified organization write (events, venues) | FR-006–FR-013 | partial — venues have no public read, they come with the events; no filter by location (#494) |
+| `/events/{id}/applications`, `/me/applications`, `/applications` | user | FR-016, FR-031 | built |
+| `/matches` | user, participant only | FR-017–FR-019 | built, as `/me/matches` and `/matches/{id}` |
+| `/listings` | user | FR-021, FR-022 | built |
+| `/images` | user; guest for event covers and logos | pictures by id (§2.3) | built |
+| `/reports` | user | FR-025 | built |
+| `/notifications` | user | inbox, polled on app open and every 30–60 s while open | built, as `/me/notifications`; the app does not poll (see CMP-01) |
+| `/admin/*` | administrator | FR-003 (organization verification), FR-026–FR-030 | built |
 
-Catalog reads require a guest or user token (`/auth/guest`); responses are paginated at ≤ 20 items and cover the coming weeks only — see [catalog access](mechanisms/catalog-access.md).
+Catalog reads require a guest or user token (`/auth/guest`); responses are paginated at ≤ 20 items and cover the coming weeks only — see [catalog access](mechanisms/catalog-access.md). Only `/auth` is rate-limited so far; the per-token limit of the catalog and the other endpoints is #509.
 
 ### I2 — Module Interfaces (inside CMP-02)
 
-Modules call each other only through their exported NestJS services and never read another module's tables. Examples:
+Modules call each other only through their exported NestJS services and never read another module's tables. Examples, all built (`sendCode` is not called while sign-in is Google-only, #508):
 
 - `notifications.notify(userId, type, payload, dedupeKey, tx)` — writes the inbox row in the caller's transaction and enqueues delivery; a repeated `dedupeKey` writes and enqueues nothing
 - `notifications.sendCode(contact, code)` — synchronous, the only direct send (SEC-008)
@@ -102,18 +108,18 @@ Modules call each other only through their exported NestJS services and never re
 
 A job is enqueued in the same transaction as the change that causes it. Every handler checks current state first, since delivery is at-least-once.
 
-| Job | Producer | Consumer | Payload | When |
-|---|---|---|---|---|
-| `matching.round` | matching | matching | `sessionId` | delayed, at each round offset |
-| `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool with no match |
-| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes |
-| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") |
-| `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) |
-| `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches |
-| `audit.record` | identity and the other modules below moderation | moderation | actor, action, target, result, IP address (not recorded yet) | immediate — moderation writes the AuditLog row (SEC-004) |
-| `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) |
-| `moderation.retention` | schedule | moderation | — | daily — audit log past retention (SEC-004) |
-| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) |
+| Job | Producer | Consumer | Payload | When | Status |
+|---|---|---|---|---|---|
+| `matching.round` | matching | matching | `sessionId` | delayed, at each round offset | built |
+| `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool with no match | built |
+| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | built |
+| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") | partial — immediate only; reminders (#506), "respond soon" (no issue yet) |
+| `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
+| `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (no issue yet) |
+| `audit.record` | identity and the other modules below moderation | moderation | actor, action, target, result, IP address (not recorded yet) | immediate — moderation writes the AuditLog row (SEC-004) | not built — moderation writes its own rows directly; the other modules record nothing (#510) |
+| `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
+| `moderation.retention` | schedule | moderation | — | daily — audit log past retention (SEC-004) | not built (#510) |
+| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built (no issue yet) |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
 
@@ -125,17 +131,17 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | organization-created `events` and `venues` | CMP-02 | CMP-02 |
 | everything else | CMP-02 | CMP-02 |
 
-Each process connects with its own database role; the import role can write only the tables above — see [database access](mechanisms/database-access.md).
+Each process connects with its own database role; the import role can write only the tables above — see [database access](mechanisms/database-access.md). Status: built.
 
 ### I5 — Adapters (FLEX-003)
 
-| Adapter | Used by | Implementations |
-|---|---|---|
-| `EventProvider.fetch()` → raw records; `normalize(raw)` → event or skip | CMP-03 | one per provider |
-| `PushProvider.send(batch)` — up to 100 messages | notifications | Expo Push |
-| `MessagingProvider.sendCode(contact, code)` | notifications | Telegram Gateway API → SMS fallback chain |
-| `GoogleIdTokens.verify(idToken)` → the Google subject id, or none for an invalid token | identity | Google |
-| `ImageProcessor.measure(content)`, `encode(content, options)` — reads, crops and re-encodes a picture | images | sharp (libvips), in process |
+| Adapter | Used by | Implementations | Status |
+|---|---|---|---|
+| `EventProvider.fetch()` → raw records; `normalize(raw)` → event or skip | CMP-03 | one per provider | built — ArtWizard and Karabas |
+| `PushProvider.send(batch)` — up to 100 messages | notifications | Expo Push | built |
+| `MessagingProvider.sendCode(contact, code)` | notifications | Telegram Gateway API → SMS fallback chain | partial — Telegram Gateway and TurboSMS are implemented but not connected (#508) |
+| `GoogleIdTokens.verify(idToken)` → the Google subject id, or none for an invalid token | identity | Google | built |
+| `ImageProcessor.measure(content)`, `encode(content, options)` — reads, crops and re-encodes a picture | images | sharp (libvips), in process | built |
 
 ## 4. How Components Communicate
 
