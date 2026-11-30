@@ -1,6 +1,7 @@
 // Written with the help of Claude
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../common/domain-error.ts';
+import { kyivDate } from '../../common/kyiv-time.ts';
 import type { Page, PageRequest } from '../../common/page.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
 import { NotificationsService } from '../../notifications/services/notifications.service.ts';
@@ -23,13 +24,13 @@ export class ListingRequestsService {
   ) {}
 
   /**
-   * Asks to join someone else's active listing, once. The requester needs a complete profile, as for matching, so the
-   * author sees who asks and gets a way to reach them on accepting. The author gets a `listing_request` notification
-   * in the same transaction (notifications.md, rule 1).
+   * Asks to join someone else's active listing, once. A listing whose date has passed is missing, as the feed hides it.
+   * The requester needs a complete profile, as for matching, so the author sees who asks and gets a way to reach them on
+   * accepting. The author gets a `listing_request` notification in the same transaction (notifications.md, rule 1).
    */
   async create(requesterId: string, listingId: string): Promise<ListingRequestView> {
     const listing = await this.listingsRepository.findActiveById(listingId);
-    if (!listing) {
+    if (!listing || listing.date < kyivDate()) {
       throw new DomainError('NOT_FOUND', 'Listing not found');
     }
     if (listing.authorId === requesterId) {

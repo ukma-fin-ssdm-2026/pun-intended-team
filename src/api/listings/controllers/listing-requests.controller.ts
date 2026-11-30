@@ -53,7 +53,7 @@ export class ListingRequestsController {
     request: CreateListingRequestRequest,
     responses: {
       201: { description: 'The caller’s request, `pending`', schema: ListingRequest },
-      404: { description: 'No active listing with this id', schema: ErrorResponse },
+      404: { description: 'No active listing with this id, or its date has passed', schema: ErrorResponse },
       409: { description: '`ALREADY_REQUESTED`: the caller has already asked to join it.', schema: ErrorResponse },
       422: {
         description:

@@ -1994,6 +1994,16 @@ describe('Listing requests', () => {
     assert.deepEqual(mine.body.items, []);
   });
 
+  test('answers 404 for a listing whose date has passed', async () => {
+    const { listingId } = await newAuthorListing();
+    await withDatabase((client) =>
+      client.query(`UPDATE listings SET date = $2 WHERE id = $1`, [listingId, addDays(kyivDate(), -1)]),
+    );
+    const { token } = await newCompleteProfile();
+
+    assertRejected(await request(token, listingId), 404, 'NOT_FOUND');
+  });
+
   test('accepted: the contacts wait for each side’s safety notice, then both see the other’s', async () => {
     const { author, requester, requestId } = await requested();
     const contacts = (token: string) => call('GET', `/api/v1/listing-requests/${requestId}/contacts`, { token });

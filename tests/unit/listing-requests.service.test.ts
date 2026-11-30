@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import { DomainError } from '../../dist/core/common/domain-error.js';
+import { addDays, kyivDate } from '../../dist/core/common/kyiv-time.js';
 import { ListingRequestsService } from '../../dist/core/listings/services/listing-requests.service.js';
 import type { Page, PageRequest } from '../../dist/core/common/page.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
@@ -33,7 +34,7 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
     eventId: null,
     title: 'Looking for company for an exhibition',
     description: 'Evening, coffee after.',
-    date: '2026-10-22',
+    date: addDays(kyivDate(), 7),
     status: 'active',
     photoId: null,
     place: null,
@@ -183,6 +184,22 @@ describe('ListingRequestsService.create', () => {
 
     await assert.rejects(service.create(REQUESTER_ID, LISTING_ID), isDomainError('NOT_FOUND'));
     assert.equal(requestsRepository.create.mock.callCount(), 0);
+  });
+
+  test('reports a listing whose date has passed as missing', async () => {
+    const { service, requestsRepository, notificationsService } = makeService({
+      listing: aListing({ date: addDays(kyivDate(), -1) }),
+    });
+
+    await assert.rejects(service.create(REQUESTER_ID, LISTING_ID), isDomainError('NOT_FOUND'));
+    assert.equal(requestsRepository.create.mock.callCount(), 0);
+    assert.equal(notificationsService.notify.mock.callCount(), 0);
+  });
+
+  test('accepts a request on a listing for today', async () => {
+    const { service } = makeService({ listing: aListing({ date: kyivDate() }) });
+
+    assert.equal((await service.create(REQUESTER_ID, LISTING_ID)).status, 'pending');
   });
 
   test("rejects a request on the caller's own listing", async () => {

@@ -6187,7 +6187,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: No active listing with this id
+          description: No active listing with this id, or its date has passed
           content:
             application/json:
               schema:
