@@ -142,7 +142,7 @@ export default function AnnouncementsScreen() {
   };
 
   const onPublished = (listing: Listing, photoFailure?: Parameters<typeof pictureFailureSnackbar>[0]) => {
-    listings.setData(withListing(listings.data ?? [], listing));
+    listings.updateData((current) => withListing(current, listing));
     closeEditor();
     if (photoFailure) show({ ...pictureFailureSnackbar(photoFailure), title: 'Допис опубліковано без фото' });
     else show({ title: 'Допис опубліковано', note: 'Його вже видно в стрічці' });
@@ -158,7 +158,7 @@ export default function AnnouncementsScreen() {
     const { id } = deleting;
     setDeleting(undefined);
     if (result.ok || result.status === 404) {
-      listings.setData((listings.data ?? []).filter((listing) => listing.id !== id));
+      listings.updateData((current) => current.filter((listing) => listing.id !== id));
       show(
         result.ok
           ? { title: 'Допис видалено', note: 'Його більше не видно в стрічці' }
@@ -176,8 +176,8 @@ export default function AnnouncementsScreen() {
     const result = await requestToJoinListing(post.id);
     if (result.ok) {
       const myRequest = { id: result.data.id, status: result.data.status };
-      listings.setData(
-        (listings.data ?? []).map((listing) => (listing.id === post.id ? { ...listing, myRequest } : listing)),
+      listings.updateData((current) =>
+        current.map((listing) => (listing.id === post.id ? { ...listing, myRequest } : listing)),
       );
       show({ title: 'Запит надіслано', note: `Дамо знати, щойно ${post.author.name} відповість.` });
     } else if (result.code === 'ALREADY_REQUESTED') {
