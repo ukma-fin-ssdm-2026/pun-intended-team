@@ -865,7 +865,7 @@ export interface paths {
         };
         /**
          * Name a point on the map
-         * @description Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), at most one request a second for the whole server; recent points are answered from memory. Needs a signed-in account; a guest token gets 401.
+         * @description Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
          */
         get: operations["reversePlace"];
         put?: never;
@@ -7147,7 +7147,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can name the place */
+            /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached, or too many lookups are waiting for it; the user can name the place */
             503: {
                 headers: {
                     [name: string]: unknown;
