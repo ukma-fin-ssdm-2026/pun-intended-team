@@ -38,19 +38,21 @@ Both server processes are built from **one codebase and one image**, started in 
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 |
 | listings | "Looking for company" posts | FR-021, FR-022 |
+| listing-requests | "Хочу піти" on a post: requests, the author's answer, contact reveal | FR-020, FR-021, SEC-001, SAFE-002 |
 | admin | Platform statistics | FR-030 |
 
 Mechanism details: [matching](mechanisms/matching.md) · [notifications](mechanisms/notifications.md) · [authentication](mechanisms/authentication.md) · [catalog access](mechanisms/catalog-access.md) · [database access](mechanisms/database-access.md) · [job queue](mechanisms/job-queue.md) · [code structure](mechanisms/code-structure.md) · [testing](mechanisms/testing.md).
 
 ### 2.2 Module Dependencies
 
-Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
+Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, listing-requests, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
 
 | Module | Depends on | Reacts to (job) |
 |---|---|---|
 | matching | profiles (interests, contacts, safety acknowledgment), catalog (sessions), identity (phone number for the contact reveal), moderation (exclusions), notifications | `event.changed`, `user.banned` |
 | moderation | listings (remove), identity (revoke on ban), profiles (find the reported user by username, names in cases), notifications | `audit.record` |
 | admin | `stats()` of every other module | — |
+| listing-requests | listings (the listing asked about, the author's listings), moderation (exclusions), profiles (complete profile, public profiles, contacts, safety acknowledgment), notifications | — |
 | listings | catalog (event and category references), profiles (author's name and photo), images (photos) | — |
 | profiles | images (photo and cover) | — |
 | catalog | — | — |
@@ -95,7 +97,7 @@ Modules call each other only through their exported NestJS services and never re
 
 - `notifications.notify(userId, type, payload, dedupeKey, tx)` — writes the inbox row in the caller's transaction and enqueues delivery; a repeated `dedupeKey` writes and enqueues nothing
 - `notifications.sendCode(contact, code)` — synchronous, the only direct send (SEC-008)
-- `moderation.exclusionsFor(userIds)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020
+- `moderation.exclusionsFor(userIds, tx)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020: matching leaves them out of its pool, and listing-requests hides a request between them
 - `catalog.getByIds(sessionIds)` — start, cutoff and status of sessions, for rounds and proposals
 
 ### I3 — Job Catalogue (pg-boss, in CMP-04)

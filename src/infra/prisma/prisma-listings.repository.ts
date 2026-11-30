@@ -22,6 +22,10 @@ export class PrismaListingsRepository implements ListingsRepository {
     return (await this.prisma.listing.findMany({ where: { id: { in: ids } } })).map(toListing);
   }
 
+  async findByAuthor(authorId: string): Promise<Listing[]> {
+    return (await this.prisma.listing.findMany({ where: { authorId } })).map(toListing);
+  }
+
   async findActive(fromDate: string, { limit, offset }: PageRequest): Promise<Page<Listing>> {
     const rows = await this.prisma.listing.findMany({
       where: { status: 'active', date: { gte: toDateColumn(fromDate) } },

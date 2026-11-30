@@ -2048,6 +2048,61 @@ describe('Listing requests', () => {
     assertRejected(await request(token, listingId), 404, 'NOT_FOUND');
   });
 
+  describe('between a reported pair (FR-020)', () => {
+    const report = (token: string, username: string) =>
+      call('POST', '/api/v1/reports', { token, body: { username, reason: 'other' } });
+    const usernameOf = async (token: string): Promise<string> =>
+      (await call('GET', '/api/v1/me/profile', { token })).body.username;
+
+    test('A reports B: B’s request is 404, A is not told, and A’s contacts never reach B', async () => {
+      const { token: author } = await newCompleteProfile();
+      const listing = await call('POST', '/api/v1/listings', { token: author, body: newListing });
+      const { token: requester, username: requesterName } = await newCompleteProfile();
+      assert.equal((await report(author, requesterName)).status, 204);
+
+      assertRejected(await request(requester, listing.body.id), 404, 'NOT_FOUND');
+
+      assert.equal(
+        (await inboxOf(author)).some(({ type }) => type === 'listing_request'),
+        false,
+      );
+      assert.deepEqual((await call('GET', '/api/v1/me/listing-requests', { token: author })).body.items, []);
+    });
+
+    test('a report after the request: accepting is 404 and leaves it pending', async () => {
+      const { author, requester, requestId } = await requested();
+      assert.equal((await report(author, await usernameOf(requester))).status, 204);
+
+      assertRejected(
+        await call('POST', `/api/v1/listing-requests/${requestId}/accept`, { token: author }),
+        404,
+        'NOT_FOUND',
+      );
+      const status = await withDatabase((client) =>
+        client.query(`SELECT status FROM listing_requests WHERE id = $1`, [requestId]),
+      );
+      assert.equal(status.rows[0]?.status, 'pending');
+      assert.deepEqual((await call('GET', '/api/v1/me/listing-requests', { token: author })).body.items, []);
+    });
+
+    test('a report after accepting: the contacts are 404 for both sides from then on', async () => {
+      const { author, requester, requestId } = await requested();
+      assert.equal((await call('POST', `/api/v1/listing-requests/${requestId}/accept`, { token: author })).status, 200);
+      const contacts = (token: string) => call('GET', `/api/v1/listing-requests/${requestId}/contacts`, { token });
+      for (const token of [author, requester]) {
+        assert.equal((await acknowledge(token)).status, 200);
+      }
+      assert.equal((await contacts(requester)).status, 200);
+
+      assert.equal((await report(requester, await usernameOf(author))).status, 204);
+
+      for (const token of [author, requester]) {
+        assertRejected(await contacts(token), 404, 'NOT_FOUND');
+        assertRejected(await call('GET', `/api/v1/listing-requests/${requestId}`, { token }), 404, 'NOT_FOUND');
+      }
+    });
+  });
+
   test('accepted: the contacts wait for each side’s safety notice, then both see the other’s', async () => {
     const { author, requester, requestId } = await requested();
     const contacts = (token: string) => call('GET', `/api/v1/listing-requests/${requestId}/contacts`, { token });

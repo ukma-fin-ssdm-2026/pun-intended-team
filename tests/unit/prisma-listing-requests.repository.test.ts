@@ -5,7 +5,7 @@ import { DomainError } from '../../dist/core/common/domain-error.js';
 import { Prisma, type ListingRequest as ListingRequestRow } from '../../dist/infra/prisma/generated/client.js';
 import { PrismaListingRequestsRepository } from '../../dist/infra/prisma/prisma-listing-requests.repository.js';
 import type { PrismaService } from '../../dist/infra/prisma/prisma.service.js';
-import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
+import { OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
 
 const LISTING_ID = 'd0000000-0000-4000-8000-000000000001';
 const REQUEST_ID = 'e0000000-0000-4000-8000-000000000001';
@@ -100,24 +100,36 @@ describe('PrismaListingRequestsRepository.findOwn', () => {
   });
 });
 
-describe('PrismaListingRequestsRepository.findOnListingsOf', () => {
-  test("asks for the author's requests, pending first and newest first, without pending ones on removed listings", async () => {
+describe('PrismaListingRequestsRepository.findOnListings', () => {
+  const REMOVED_ID = 'd0000000-0000-4000-8000-000000000002';
+
+  test('asks for the requests on the listings, pending first and newest first, without pending ones on removed listings', async () => {
     const { repository, listingRequest } = makeRepository();
 
-    await repository.findOnListingsOf(ACCOUNT_ID, { limit: 20, offset: 0 });
+    await repository.findOnListings([LISTING_ID, REMOVED_ID], [REMOVED_ID], { limit: 20, offset: 0 });
 
     const args = listingRequest.findMany.mock.calls[0]?.arguments[0] as { where: unknown; orderBy: unknown };
     assert.deepEqual(args.where, {
-      listing: { authorId: ACCOUNT_ID },
-      NOT: { status: 'pending', listing: { status: 'removed' } },
+      listingId: { in: [LISTING_ID, REMOVED_ID] },
+      NOT: { status: 'pending', listingId: { in: [REMOVED_ID] } },
     });
     assert.deepEqual(args.orderBy, [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
+  });
+
+  test('asks nothing for an author without listings', async () => {
+    const { repository, listingRequest } = makeRepository();
+
+    const { items, page } = await repository.findOnListings([], [], { limit: 20, offset: 0 });
+
+    assert.deepEqual(items, []);
+    assert.equal(page.hasMore, false);
+    assert.equal(listingRequest.findMany.mock.callCount(), 0);
   });
 
   test('reports whether another page follows', async () => {
     const { repository } = makeRepository([aRow({ id: 'a' }), aRow({ id: 'b' })]);
 
-    const { items, page } = await repository.findOnListingsOf(ACCOUNT_ID, { limit: 1, offset: 0 });
+    const { items, page } = await repository.findOnListings([LISTING_ID], [], { limit: 1, offset: 0 });
 
     assert.deepEqual(
       items.map(({ id }) => id),

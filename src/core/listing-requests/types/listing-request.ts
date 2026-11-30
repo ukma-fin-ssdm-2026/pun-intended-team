@@ -1,6 +1,6 @@
 // Written with the help of Claude
+import type { Listing, ListingDetails } from '../../listings/types/listing.ts';
 import type { PublicProfile } from '../../profiles/types/profile.ts';
-import type { Listing } from './listing.ts';
 
 /** `pending` until the listing's author accepts or declines; a decision is final. */
 export type ListingRequestStatus = 'pending' | 'accepted' | 'declined';
@@ -18,6 +18,11 @@ export interface ListingRequest {
 
 /** What a reader of a listing sees of their own request on it. */
 export type OwnListingRequest = Pick<ListingRequest, 'id' | 'status'>;
+
+/** A listing with the viewer's own request to join it; null when they have none, and always on their own listing. */
+export type ListingWithMyRequest<T extends ListingDetails = ListingDetails> = T & {
+  myRequest: OwnListingRequest | null;
+};
 
 /** Which side of a request the caller is on. */
 export type ListingRequestRole = 'author' | 'requester';

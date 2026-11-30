@@ -21,7 +21,7 @@ import { PasswordHasher } from '../core/identity/adapters/password-hasher.ts';
 import { SessionsRepository } from '../core/identity/repositories/sessions.repository.ts';
 import { VerificationCodesRepository } from '../core/identity/repositories/verification-codes.repository.ts';
 import { ListingLikesRepository } from '../core/listings/repositories/listing-likes.repository.ts';
-import { ListingRequestsRepository } from '../core/listings/repositories/listing-requests.repository.ts';
+import { ListingRequestsRepository } from '../core/listing-requests/repositories/listing-requests.repository.ts';
 import { ListingsRepository } from '../core/listings/repositories/listings.repository.ts';
 import { ApplicationsRepository } from '../core/matching/repositories/applications.repository.ts';
 import { MatchesRepository } from '../core/matching/repositories/matches.repository.ts';
