@@ -87,12 +87,10 @@ describe('AnnouncementsScreen', () => {
   });
 
   test('a like made while the own post is being deleted stays after it is gone', async () => {
-    jest
-      .mocked(loadAllListings)
-      .mockResolvedValue({
-        ok: true,
-        data: [aListing('l1', { author: { username: 'olena_k', displayName: 'Олена', photo: null } }), aListing('l2')],
-      });
+    jest.mocked(loadAllListings).mockResolvedValue({
+      ok: true,
+      data: [aListing('l1', { author: { username: 'olena_k', displayName: 'Олена', photo: null } }), aListing('l2')],
+    });
     const removal = deferred<Awaited<ReturnType<typeof deleteListing>>>();
     jest.mocked(deleteListing).mockReturnValue(removal.promise);
     await render(<AnnouncementsScreen />);
