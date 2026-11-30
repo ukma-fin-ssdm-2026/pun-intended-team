@@ -64,7 +64,12 @@ function toApiException(exception: unknown): ApiException | undefined {
   }
   if (exception instanceof DomainError) {
     const { code, message, field } = exception;
-    return new ApiException(code, message, field ? [{ location: 'body', field, message }] : undefined);
+    const fields = [field ?? []].flat().filter((name) => name !== '');
+    return new ApiException(
+      code,
+      message,
+      fields.length > 0 ? fields.map((name) => ({ location: 'body', field: name, message })) : undefined,
+    );
   }
   if (exception instanceof HttpException) {
     const error = errorByStatus[exception.getStatus()];

@@ -27,7 +27,10 @@ export class PlacesController {
     responses: {
       200: { description: 'What is at the point', schema: PlaceDescription },
       404: { description: 'Nothing found at the point', schema: ErrorResponse },
-      422: { description: '`PLACE_OUTSIDE_CITY`: the point is not in Kyiv', schema: ErrorResponse },
+      422: {
+        description: '`PLACE_OUTSIDE_CITY`: the point is not in Kyiv; `details` names `lat`, `lng` or both',
+        schema: ErrorResponse,
+      },
       503: {
         description: '`PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can name the place',
         schema: ErrorResponse,

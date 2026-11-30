@@ -69,4 +69,17 @@ describe('PlacesService.describe', () => {
     await assert.rejects(service.describe({ lat: 49.8441, lng: 24.0262 }), isDomainError('PLACE_OUTSIDE_CITY'));
     assert.equal(placeLookup.describe.mock.callCount(), 0);
   });
+
+  test('names the coordinate that is outside the city', async () => {
+    const { service } = makeService();
+    const fieldOf = async (point: Point) => {
+      const error = await service.describe(point).catch((caught: unknown) => caught);
+      assert.ok(error instanceof DomainError && error.code === 'PLACE_OUTSIDE_CITY');
+      return error.field;
+    };
+
+    assert.deepEqual(await fieldOf({ lat: 49.8441, lng: 30.5555 }), ['lat']);
+    assert.deepEqual(await fieldOf({ lat: 50.4357, lng: 24.0262 }), ['lng']);
+    assert.deepEqual(await fieldOf({ lat: 49.8441, lng: 24.0262 }), ['lat', 'lng']);
+  });
 });

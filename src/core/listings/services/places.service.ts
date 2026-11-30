@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DomainError } from '../../common/domain-error.ts';
 import { PlaceLookup } from '../adapters/place-lookup.ts';
 import type { PlaceDescription, Point } from '../types/place.ts';
-import { requirePlaceInKyiv } from './place-area.ts';
+import { requireCoordinatesInKyiv } from './place-area.ts';
 
 /** Points closer than about a metre are one point: 5 decimal places of a degree. */
 const PRECISION = 5;
@@ -23,7 +23,7 @@ export class PlacesService {
 
   /** NOT_FOUND when nothing is there; PLACE_LOOKUP_UNAVAILABLE when the lookup service cannot be reached. */
   async describe(point: Point, now = Date.now()): Promise<PlaceDescription> {
-    requirePlaceInKyiv(point, 'lat');
+    requireCoordinatesInKyiv(point);
     const rounded = { lat: round(point.lat), lng: round(point.lng) };
     const key = `${rounded.lat},${rounded.lng}`;
     const cached = this.cache.get(key);

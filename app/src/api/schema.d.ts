@@ -6353,7 +6353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No active listing with this id */
+            /** @description No active listing with this id, or its date has passed */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7090,11 +7090,11 @@ export interface operations {
     };
     reversePlace: {
         parameters: {
-            query?: {
+            query: {
                 /** @description Latitude of the map centre */
-                lat?: number | null;
+                lat: number;
                 /** @description Longitude of the map centre */
-                lng?: number | null;
+                lng: number;
             };
             header?: never;
             path?: never;
@@ -7138,7 +7138,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `PLACE_OUTSIDE_CITY`: the point is not in Kyiv */
+            /** @description `PLACE_OUTSIDE_CITY`: the point is not in Kyiv; `details` names `lat`, `lng` or both */
             422: {
                 headers: {
                     [name: string]: unknown;

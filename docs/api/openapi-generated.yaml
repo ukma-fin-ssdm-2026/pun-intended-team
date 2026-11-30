@@ -6936,21 +6936,19 @@ paths:
       parameters:
         - schema:
             type: number
-            nullable: true
             minimum: -90
             maximum: 90
             description: Latitude of the map centre
-          required: false
+          required: true
           description: Latitude of the map centre
           name: lat
           in: query
         - schema:
             type: number
-            nullable: true
             minimum: -180
             maximum: 180
             description: Longitude of the map centre
-          required: false
+          required: true
           description: Longitude of the map centre
           name: lng
           in: query
@@ -6980,7 +6978,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: '`PLACE_OUTSIDE_CITY`: the point is not in Kyiv'
+          description: >-
+            `PLACE_OUTSIDE_CITY`: the point is not in Kyiv; `details` names
+            `lat`, `lng` or both
           content:
             application/json:
               schema:

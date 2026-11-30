@@ -1824,9 +1824,23 @@ describe('GET /api/v1/places/reverse', () => {
     assertRejected(res, 503, 'PLACE_LOOKUP_UNAVAILABLE');
   });
 
-  test('rejects a point outside Kyiv with 422', async () => {
-    const res = await call('GET', '/api/v1/places/reverse?lat=49.8441&lng=24.0262', { token: tokens.user });
-    assertRejected(res, 422, 'PLACE_OUTSIDE_CITY');
+  test('rejects a point outside Kyiv with 422, naming the coordinate that is outside', async () => {
+    const fieldsOf = async (query: string) => {
+      const res = await call('GET', `/api/v1/places/reverse?${query}`, { token: tokens.user });
+      assertRejected(res, 422, 'PLACE_OUTSIDE_CITY');
+      return res.body.error.details.map((issue: { field: string }) => issue.field);
+    };
+
+    assert.deepEqual(await fieldsOf('lat=49.8441&lng=24.0262'), ['lat', 'lng']);
+    assert.deepEqual(await fieldsOf('lat=50.4357&lng=24.0262'), ['lng']);
+    assert.deepEqual(await fieldsOf('lat=49.8441&lng=30.5555'), ['lat']);
+  });
+
+  test('rejects a missing, empty or non-numeric coordinate with 400', async () => {
+    for (const query of ['lat=&lng=30.5555', 'lat=50.4357&lng=abc', 'lng=30.5555', 'lat=50.4357&lng=Infinity']) {
+      const res = await call('GET', `/api/v1/places/reverse?${query}`, { token: tokens.user });
+      assertRejected(res, 400, 'VALIDATION_ERROR');
+    }
   });
 
   test('rejects a guest token with 401', async () => {

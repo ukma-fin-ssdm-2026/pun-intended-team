@@ -1,7 +1,7 @@
 // Written with the help of Claude
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CreateListingBody } from '../../dist/api/listings/schemas/listings.js';
+import { CreateListingBody, ReversePlaceQuery } from '../../dist/api/listings/schemas/listings.js';
 import type { CreateListingBody as CreateListing } from '../../src/api/listings/schemas/listings.ts';
 import { TODAY } from './fixtures/clock.ts';
 import { CATEGORY_ID, EVENT_ID } from './fixtures/catalog.ts';
@@ -104,5 +104,23 @@ describe('CreateListingBody', () => {
     const result = CreateListingBody.safeParse(body);
 
     assert.deepEqual(rejectedPaths(result), [['description']]);
+  });
+});
+
+describe('ReversePlaceQuery', () => {
+  test('reads the coordinates as numbers', () => {
+    assert.deepEqual(ReversePlaceQuery.parse({ lat: '50.4357', lng: ' 30.5555 ' }), { lat: 50.4357, lng: 30.5555 });
+    assert.deepEqual(ReversePlaceQuery.parse({ lat: '-.5', lng: '+30' }), { lat: -0.5, lng: 30 });
+  });
+
+  test('rejects a missing, empty or non-numeric coordinate rather than reading it as 0', () => {
+    assert.deepEqual(rejectedPaths(ReversePlaceQuery.safeParse({ lat: '', lng: '30.5' })), [['lat']]);
+    assert.deepEqual(rejectedPaths(ReversePlaceQuery.safeParse({ lat: '50.4', lng: 'abc' })), [['lng']]);
+    assert.deepEqual(rejectedPaths(ReversePlaceQuery.safeParse({ lng: '30.5' })), [['lat']]);
+    assert.deepEqual(rejectedPaths(ReversePlaceQuery.safeParse({ lat: '  ', lng: 'Infinity' })), [['lat'], ['lng']]);
+  });
+
+  test('keeps the ranges of latitude and longitude', () => {
+    assert.deepEqual(rejectedPaths(ReversePlaceQuery.safeParse({ lat: '90.1', lng: '-180.1' })), [['lat'], ['lng']]);
   });
 });
