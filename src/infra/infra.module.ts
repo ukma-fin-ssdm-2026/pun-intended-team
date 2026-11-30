@@ -165,13 +165,14 @@ export function personalDataCipher(): PersonalDataCipher {
 export class InfraModule {}
 
 /**
- * The place picker's lookup shares the import geocoder's Nominatim settings. A user waits for it, so it retries once
- * and gives up sooner than the import does.
+ * The place picker's lookup shares the import geocoder's Nominatim settings, its interval too: with the import's half,
+ * the two stay within Nominatim's 1 request a second. A user waits for it, so it retries once and gives up sooner than
+ * the import does.
  */
 function placeLookup(): PlaceLookup {
-  const { userAgent, intervalMs, nominatimBaseUrl } = importSettings();
+  const { userAgent, nominatimIntervalMs, nominatimBaseUrl } = importSettings();
   return new NominatimPlaceLookup(
-    new PoliteHttpClient({ userAgent, intervalMs, retries: 1, backoffMs: 500, timeoutMs: 5000 }),
+    new PoliteHttpClient({ userAgent, intervalMs: nominatimIntervalMs, retries: 1, backoffMs: 500, timeoutMs: 5000 }),
     nominatimBaseUrl,
   );
 }

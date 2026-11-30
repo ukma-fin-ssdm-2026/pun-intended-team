@@ -750,6 +750,7 @@ before(async () => {
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
     ALLOW_TEST_ADAPTERS: 'true',
     NOMINATIM_BASE_URL: `http://localhost:${nominatimPort}`,
+    NOMINATIM_REQUEST_INTERVAL_MS: '0',
   };
   runOrThrow('node_modules/.bin/prisma', ['migrate', 'deploy'], apiEnv);
   await addStubAccounts(new PersonalDataCipher(dataEncryptionKey, contactHmacKey));
@@ -1846,6 +1847,35 @@ describe('GET /api/v1/places/reverse', () => {
   test('rejects a guest token with 401', async () => {
     const res = await call('GET', '/api/v1/places/reverse?lat=50.4357&lng=30.5555', { token: tokens.guest });
     assertRejected(res, 401, 'UNAUTHENTICATED');
+  });
+
+  describe('with a limit of 2 a minute', () => {
+    let limited: { child: ChildProcess; url: string };
+
+    before(async () => {
+      limited = await startApi({ PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE: '2' });
+    });
+
+    after(() => {
+      limited?.child.kill();
+    });
+
+    const lookUp = (token: string) =>
+      fetch(`${limited.url}/api/v1/places/reverse?lat=50.4357&lng=30.5555`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+
+    test('refuses a third lookup by one account with 429 and Retry-After, and counts each account apart', async () => {
+      assert.equal((await lookUp(tokens.user)).status, 200);
+      assert.equal((await lookUp(tokens.user)).status, 200);
+
+      const res = await lookUp(tokens.user);
+
+      assert.equal(res.status, 429);
+      assert.equal((await res.json()).error.code, 'RATE_LIMITED');
+      assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
+      assert.equal((await lookUp(tokens.org)).status, 200);
+    });
   });
 });
 
@@ -5715,6 +5745,7 @@ describe('Event import', () => {
         KARABAS_BASE_URL: providerSiteUrl,
         NOMINATIM_BASE_URL: providerSiteUrl,
         IMPORT_REQUEST_INTERVAL_MS: '0',
+        NOMINATIM_REQUEST_INTERVAL_MS: '0',
         IMPORT_NOW: '2026-11-03T10:00:00Z',
       },
     });
