@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-11-27T14:38:32.910Z
+ * Generated on: 2026-11-30T11:15:46.974Z
  */
 
 import { existsSync } from 'node:fs';
@@ -706,9 +706,9 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["reversePlace", {
     name: "reversePlace",
     title: "Name a point on the map",
-    description: `Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), at most one request a second for the whole server; recent points are answered from memory. Needs a signed-in account; a guest token gets 401.
+    description: `Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (\`429 RATE_LIMITED\` with \`Retry-After\` beyond that). Needs a signed-in account; a guest token gets 401.
 (Tags: Listings)`,
-    inputSchema: {"type":"object","properties":{"lat":{"type":["number","null"],"minimum":-90,"maximum":90,"description":"Latitude of the map centre"},"lng":{"type":["number","null"],"minimum":-180,"maximum":180,"description":"Longitude of the map centre"}}},
+    inputSchema: {"type":"object","properties":{"lat":{"type":"number","minimum":-90,"maximum":90,"description":"Latitude of the map centre"},"lng":{"type":"number","minimum":-180,"maximum":180,"description":"Longitude of the map centre"}},"required":["lat","lng"]},
     method: "get",
     pathTemplate: "/api/v1/places/reverse",
     executionParameters: [{"name":"lat","in":"query"},{"name":"lng","in":"query"}],
