@@ -29,8 +29,14 @@ const SEARCH_SHADOW = '0px 4px 14px rgba(0, 0, 0, 0.08)';
 const DROP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 // "Мітка / Обране місце": a 48 px pin. It stands over the map's centre, the point that is picked.
 const PIN_SIZE = 48;
-// The API's limit.
+// The API's limits, after it trims the text.
 const NAME_MAX = 100;
+const ADDRESS_MAX = 200;
+
+// OpenStreetMap's names and addresses can be longer than the API takes; the picker keeps the start.
+function fit(text: string, max: number): string {
+  return text.trim().slice(0, max).trim();
+}
 
 export default function PostPlaceScreen() {
   const router = useRouter();
@@ -52,12 +58,13 @@ export default function PostPlaceScreen() {
   // Opened straight from a link, the screen has no history; it goes to the post editor on Т3, where Д2.1 comes from.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/announcements'));
 
-  const name = lookup.place ? lookup.place.name : typedName.trim();
-  const address = lookup.place ? lookup.place.address : '';
-  const canPick = !loading && name.length > 0 && name.length <= NAME_MAX;
+  // A typed name keeps to NAME_MAX through the field's maxLength.
+  const name = lookup.place ? fit(lookup.place.name, NAME_MAX) : typedName.trim();
+  const address = lookup.place ? fit(lookup.place.address, ADDRESS_MAX) : '';
+  const canPick = !loading && name.length > 0;
 
   const choose = () => {
-    pickPlace({ name: name.slice(0, NAME_MAX), address, location: point });
+    pickPlace({ name, address, location: point });
     goBack();
   };
 

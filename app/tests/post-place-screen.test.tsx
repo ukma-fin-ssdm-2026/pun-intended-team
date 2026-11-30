@@ -75,4 +75,31 @@ describe('PostPlaceScreen', () => {
       location: { lat: 50.4501, lng: 30.5234 },
     });
   });
+
+  test('cuts a long looked-up name and address to what the API takes, and still lets the user pick it', async () => {
+    const name = `${'Н'.repeat(99)} ${'а'.repeat(50)}`;
+    const address = 'в'.repeat(250);
+    jest.mocked(describePlace).mockResolvedValue({ ok: true, data: { name, address } });
+    await render(<PostPlaceScreen />);
+
+    await screen.findByText(address, {}, { timeout: 2000 });
+    const pick = screen.getByRole('button', { name: 'Обрати місце' });
+    expect(pick).toBeEnabled();
+    await fireEvent.press(pick);
+
+    // The name is cut at 100 characters, right after a space, and the space is trimmed off.
+    expect(pickedPlace()).toEqual({
+      name: 'Н'.repeat(99),
+      address: 'в'.repeat(200),
+      location: { lat: 50.4501, lng: 30.5234 },
+    });
+  });
+
+  test('keeps a typed name to 100 characters', async () => {
+    jest.mocked(describePlace).mockResolvedValue({ ok: false, status: 404, code: 'NOT_FOUND' });
+    await render(<PostPlaceScreen />);
+
+    const field = await screen.findByLabelText('Назва місця', {}, { timeout: 2000 });
+    expect(field.props.maxLength).toBe(100);
+  });
 });
