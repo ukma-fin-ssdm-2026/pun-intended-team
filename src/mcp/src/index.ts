@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-02T08:26:00.721Z
+ * Generated on: 2026-12-02T08:38:25.004Z
  */
 
 import { existsSync } from 'node:fs';
