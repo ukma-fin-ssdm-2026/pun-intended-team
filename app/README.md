@@ -110,11 +110,12 @@ To make an account an administrator, see [Local database](../README.md#local-dat
 
 ## Environment variables
 
-| Variable                           | Example                                     | Purpose                                                                                                                                                                 |
-| ---------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXPO_PUBLIC_API_URL`              | `http://localhost:4100`                     | Base URL of the Nearby API; optional, detected when not set                                                                                                             |
-| `EXPO_PUBLIC_GOOGLE_CLIENT_ID`     | `1234567890-abc.apps.googleusercontent.com` | Google OAuth web client id: Google's button on the web, and the audience of the ID tokens on iOS and Android; without it nobody can sign up or sign in                  |
-| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | `1234567890-def.apps.googleusercontent.com` | Google OAuth iOS client id; `app.config.ts` turns it into the URL scheme of the iOS build, so rebuild after changing it. Without it the iOS build has no Google sign-in |
+| Variable                           | Example                                     | Purpose                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`              | `http://localhost:4100`                     | Base URL of the Nearby API; optional, detected when not set                                                                                                                  |
+| `EXPO_PUBLIC_GOOGLE_CLIENT_ID`     | `1234567890-abc.apps.googleusercontent.com` | Google OAuth web client id: Google's button on the web, and the audience of the ID tokens on iOS and Android; without it nobody can sign up or sign in                       |
+| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | `1234567890-def.apps.googleusercontent.com` | Google OAuth iOS client id; `app.config.ts` turns it into the URL scheme of the iOS build, so rebuild after changing it. Without it the iOS build has no Google sign-in      |
+| `EXPO_PUBLIC_UPDATE_URL`           | `https://expo.dev/…/builds/<id>`            | Where "Оновити" on С2 leads while the app is not in the stores; without it the button is hidden. Set it in the EAS environment of the build's profile, as for the Google ids |
 
 `EXPO_PUBLIC_*` values are inlined into the JavaScript bundle, so they must never contain real secrets. The client needs no token setting: signed out, it gets a guest token from `POST /api/v1/auth/guest`; signed in, it sends the account's access token and renews it with the refresh token, which it keeps in the keychain or keystore on a phone and in `localStorage` on the web. `.env` is ignored by git; `.env.example` is committed.
 

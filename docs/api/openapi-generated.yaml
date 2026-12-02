@@ -3274,6 +3274,20 @@ components:
         status: healthy
         checks:
           database: up
+    AppVersionResponse:
+      type: object
+      properties:
+        minimumVersion:
+          type: string
+          pattern: ^\d+\.\d+\.\d+$
+          description: >-
+            The oldest app version the API still serves; an older build asks the
+            user to update
+      required:
+        - minimumVersion
+      description: Which builds of the phone app may still be used (FR-033)
+      example:
+        minimumVersion: 1.2.0
   parameters: {}
 paths:
   /api/v1/admin/accounts:
@@ -7364,3 +7378,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+  /api/v1/app-version:
+    get:
+      operationId: getAppVersion
+      summary: Get the oldest app version still served
+      description: >-
+        The phone app asks this at launch and, when its own version is older,
+        shows the update screen instead of loading (FR-033). Set by
+        `MIN_APP_VERSION`. No access token needed.
+      tags:
+        - System
+      responses:
+        '200':
+          description: The oldest app version still served
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppVersionResponse'

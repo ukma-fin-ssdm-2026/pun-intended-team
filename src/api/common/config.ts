@@ -24,6 +24,17 @@ function readInteger(name: string, fallback: number, min: number, max = Number.M
   return Number(value);
 }
 
+function readVersion(name: string, fallback: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(value)) {
+    throw new Error(`${name} must be a version such as 1.2.0, got "${value}"`);
+  }
+  return value;
+}
+
 // Single place for the port: both the server and the generated spec use it.
 export const DEFAULT_PORT = 4100;
 
@@ -32,6 +43,10 @@ export const port = readInteger('PORT', DEFAULT_PORT, 1, 65535);
 export const isProduction = process.env.NODE_ENV === 'production';
 
 export const serveSwaggerUi = process.env.SWAGGER_UI === 'true' || !isProduction;
+
+// The oldest phone app build the API still serves (FR-033); an older one shows "Час оновитися". While the app is in
+// development, the default is the latest release: raise it with each one.
+export const minimumAppVersion = readVersion('MIN_APP_VERSION', '1.2.0');
 
 // Requests per minute per IP to each public sign-in and code endpoint (SEC-007, TM-08).
 export const authRateLimitPerMinute = readInteger('AUTH_RATE_LIMIT_PER_MINUTE', 20, 1);

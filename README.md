@@ -122,6 +122,7 @@ For a production build: `npm run build`, then `npm start`.
 | `NODE_ENV` | — | `production` stops writing the spec on startup and hides Swagger UI |
 | `SWAGGER_UI` | — | `true` serves Swagger UI in production too, e.g. on staging |
 | `CORS_ORIGINS` | — | Comma-separated origins allowed to call the API from a browser, e.g. `http://localhost:8081` for the Expo web client; unset keeps CORS off |
+| `MIN_APP_VERSION` | the latest release | The oldest phone app version the API still serves (FR-033); an older build shows "Час оновитися". While the app is in development, its default in `src/api/common/config.ts` is raised with every release |
 | `DATABASE_URL` | — | PostgreSQL connection string of the schema owner, used by migrations and `npm run db:set-passwords`, set in `.env.example`, see [Local database](#local-database) |
 | `MAIN_DATABASE_URL` | — | Connection string of the `nearby_main` role the API runs with, set in `.env.example`; the server does not start without it |
 | `DATABASE_CONNECT_TIMEOUT_MS` | `5000` | How long the API waits for a free pool connection or a new connection before it answers `503` (REL-01) |
