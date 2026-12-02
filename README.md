@@ -122,6 +122,7 @@ For a production build: `npm run build`, then `npm start`.
 | `NODE_ENV` | — | `production` stops writing the spec on startup and hides Swagger UI |
 | `SWAGGER_UI` | — | `true` serves Swagger UI in production too, e.g. on staging |
 | `CORS_ORIGINS` | — | Comma-separated origins allowed to call the API from a browser, e.g. `http://localhost:8081` for the Expo web client; unset keeps CORS off |
+| `MIN_APP_VERSION` | the latest release | The oldest phone app version the API still serves (FR-033); an older build shows "Час оновитися". While the app is in development, its default in `src/api/common/config.ts` is raised with every release |
 | `DATABASE_URL` | — | PostgreSQL connection string of the schema owner, used by migrations and `npm run db:set-passwords`, set in `.env.example`, see [Local database](#local-database) |
 | `MAIN_DATABASE_URL` | — | Connection string of the `nearby_main` role the API runs with, set in `.env.example`; the server does not start without it |
 | `DATABASE_CONNECT_TIMEOUT_MS` | `5000` | How long the API waits for a free pool connection or a new connection before it answers `503` (REL-01) |
@@ -133,13 +134,13 @@ For a production build: `npm run build`, then `npm start`.
 | `CODE_HMAC_KEY_FILE` | — | Key that hashes verification codes, created by `npm run keys:generate`; the server does not start without it |
 | `CONTACT_HMAC_KEY_FILE` | — | Key that hashes phone numbers to look accounts up by, created by `npm run keys:generate`; the server does not start without it. Losing or changing it fails without an error: existing accounts are no longer found, and their numbers can register a second account |
 | `DATA_ENCRYPTION_KEY_FILE` | — | Key that encrypts phone numbers and dates of birth in the database (SEC-003), created by `npm run keys:generate`; the server does not start without it. Losing or changing it makes the stored values unreadable |
-| `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each Google sign-in and registration endpoint and to `refresh` (SEC-007) |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each sign-in, registration, code and password endpoint and to `refresh` (SEC-007) |
 | `PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/reverse`, the place picker's lookup |
 | `NOMINATIM_REQUEST_INTERVAL_MS` | `2000` | Least time between two Nominatim requests, in the API and in the import each, so that together they keep to Nominatim's 1 a second ([external services](docs/operations/external-services.md)) |
 | `TRUST_PROXY` | — | The reverse proxy whose `X-Forwarded-For` the per-IP limits trust: a hop count, `loopback`, `uniquelocal` or CIDRs; `true` is refused. Unset without a proxy; staging sets `uniquelocal` |
 | `GOOGLE_CLIENT_IDS` | — | Comma-separated client ids of every Google OAuth client the app signs in with (web, iOS, Android); unset turns Google sign-in off, which production refuses |
-| `MESSAGING_PROVIDER` | `disabled` in production, `console` otherwise | How verification codes go out: `disabled`, `console` (logged, refused in production) or `telegram`. No route sends codes while sign-in is Google-only ([ADR-004](docs/architecture/decisions/ADR-004.md)) |
-| `TELEGRAM_GATEWAY_TOKEN`, `TURBOSMS_TOKEN`, `TURBOSMS_SENDER` | — | Telegram Gateway and its SMS fallback, read only with `MESSAGING_PROVIDER=telegram` ([external services](docs/operations/external-services.md)) |
+| `MESSAGING_PROVIDER` | `disabled` in production, `console` otherwise | How verification codes go out: `disabled` (registration and password reset answer `503`), `console` (logged, refused in production) or `turbosms` |
+| `TURBOSMS_TOKEN`, `TURBOSMS_SENDER` | — | The TurboSMS API token and the sender name activated there, required with `MESSAGING_PROVIDER=turbosms` ([external services](docs/operations/external-services.md)) |
 | `ALLOW_TEST_ADAPTERS` | `false` | `true` lets production use test stand-ins; only the e2e tests set it |
 
 The two database keys, `CONTACT_HMAC_KEY_FILE` and `DATA_ENCRYPTION_KEY_FILE`, cannot be created again: every database needs its own pair, backed up outside the repository and the server, for example in the team vault. Locally, new keys mean a new database: `docker compose down -v`, then the [Local database](#local-database) commands.
@@ -190,7 +191,7 @@ How testing will grow, the current coverage and what is not covered yet are in t
 
 The fault-injection tests in [`tests/reliability/`](tests/reliability/) start the API against a fake Postgres that accepts the connection and stops answering, and check that requests end with `503` within their time limit ([reliability report](docs/reliability/reliability-report.md)).
 
-The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a Google sign-in in `PERF_TOKEN`.
+The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`.
 
 ### Test documentation
 
@@ -263,7 +264,7 @@ Each process connects with its own database role ([database access](docs/archite
 
 To reset the database, delete its data and migrate again: `docker compose down -v`, then the commands above and `npm run db:set-passwords`. After a change in [`prisma/schema.prisma`](prisma/schema.prisma), `npx prisma migrate dev --name <what-changed>` creates the migration; the client in `src/infra/prisma/generated/` is not committed and is rebuilt by `npm install` or `npx prisma generate`.
 
-There are no development accounts: sign up with your own Google account in the app ([Google-only for now](docs/architecture/decisions/ADR-004.md)). To make an account an administrator, find it and set its role, then sign in again, since the role is part of the access token:
+There are no development accounts: sign up with a phone number in the app; locally the code is printed in the API's console. To make an account an administrator, find it and set its role, then sign in again, since the role is part of the access token:
 
 ```sql
 SELECT id, created_at FROM accounts ORDER BY created_at DESC LIMIT 5;

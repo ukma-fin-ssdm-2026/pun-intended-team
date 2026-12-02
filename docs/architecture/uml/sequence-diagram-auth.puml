@@ -27,7 +27,7 @@ box "infra (behind core interfaces)" #F3F8EE
   participant "MessagingProvider\n(via core notifications)" as MSG
 end box
 
-== Register: request a code (no route while sign-in is Google-only, ADR-004) ==
+== Register: request a code ==
 
 APP -> API : POST /auth/register {phone}
 API -> SVC : register(phone)
@@ -36,12 +36,12 @@ SVC -> HASH : HMAC(phone:code)
 SVC -> CODES : createWithinLimit(hash, expires in 10 min)\n— one step, codes of any purpose
 opt none in the last minute and fewer than 5 in 24 hours
   SVC -> MSG : sendCode(phone, code)
-  note right of MSG : Telegram Gateway, SMS (TurboSMS) if Telegram\nrefuses or does not answer; console in development
-  SVC -> CODES : saveDelivery(channel, provider request id)\n— or delete if no channel took it
+  note right of MSG : SMS through TurboSMS; console in development
+  SVC -> CODES : saveDelivery(channel, provider request id)\n— or delete if TurboSMS did not take it
 end
 API --> APP : 202 — same answer for a registered phone and within the minute
 
-== Verify the code (no route while sign-in is Google-only, ADR-004) ==
+== Verify the code ==
 
 APP -> API : POST /auth/verify {phone, code}
 API -> SVC : verify(…)
@@ -59,22 +59,6 @@ alt an active or banned account
   SVC --> APP : 409 CONFLICT
 end
 SVC -> ACC : create(pending account) — or reuse the pending one
-SVC -> TOK : issue(registrant caller, 900 s)
-API --> APP : 200 registration token {accessToken, expiresIn: 900}
-
-== Register with Google ==
-
-APP -> API : POST /auth/google/register {idToken}
-API -> SVC : registerWithGoogle(idToken)
-SVC -> TOK : verify Google ID token — Google's keys, our client ids
-alt invalid token
-  SVC --> APP : 422 INVALID_GOOGLE_TOKEN
-end
-SVC -> ACC : findByGoogleSubject(sub)
-alt an active or banned account
-  SVC --> APP : 409 GOOGLE_ACCOUNT_TAKEN
-end
-SVC -> ACC : createWithGoogle(sub) — or reuse the pending one;\nno phone number
 SVC -> TOK : issue(registrant caller, 900 s)
 API --> APP : 200 registration token {accessToken, expiresIn: 900}
 
@@ -97,7 +81,7 @@ SES -> SESS : create(accountId, SHA-256(random secret), expires in 30 days)
 SES -> TOK : issue(account caller with sid = session id, 3600 s)
 API --> APP : 200 {accessToken, expiresIn: 3600,\nrefreshToken: <session id>.<secret>}
 
-== Sign in with a password (no route while sign-in is Google-only, ADR-004) ==
+== Sign in with a password ==
 
 APP -> API : POST /auth/sign-in {phone, password}
 API -> SVC : signIn(phone, password)
@@ -119,13 +103,13 @@ APP -> API : POST /auth/google {idToken}
 API -> SVC : signInWithGoogle(idToken)
 SVC -> TOK : verify Google ID token — Google's keys, our client ids
 SVC -> ACC : findByGoogleSubject(sub)
-alt invalid token, not registered or not active
+alt invalid token, not linked or not active
   SVC --> APP : 401 INVALID_CREDENTIALS
 end
 SVC -> SES : start(accountId, role)
 API --> APP : 200 {accessToken, expiresIn: 3600, refreshToken}
 
-== Forgot the password (no route while sign-in is Google-only, ADR-004) ==
+== Forgot the password ==
 
 APP -> API : POST /auth/password-reset {phone}
 API -> SVC : requestPasswordReset(phone)

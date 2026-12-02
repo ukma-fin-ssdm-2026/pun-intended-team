@@ -31,9 +31,15 @@ package "api/common" as API_common {
 }
 package "api/identity" as API_identity {
   class AuthController {
-    +registerWithGoogle()
+    +register()
+    +verify()
     +completeRegistration()
+    +signIn()
     +signInWithGoogle()
+    +requestPasswordReset()
+    +resetPassword()
+    +setPassword()
+    +linkGoogle()
     +getGuestToken()
     +refreshSession()
     +signOut()

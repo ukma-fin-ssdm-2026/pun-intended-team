@@ -184,7 +184,7 @@ export class ProfilesService {
 
   /**
    * `linkedAccounts` holds what the user typed: a nickname or a profile link, kept as the bare handle. A mutual match
-   * needs a contact to reveal, and sign-in is Google-only, so there is no phone: one social network at least.
+   * needs a contact to reveal, and the phone number can be hidden or missing: one social network at least.
    */
   async replaceLinkedAccounts(accountId: string, linkedAccounts: LinkedAccount[]): Promise<ProfileDetails> {
     const profile = await this.requireProfile(accountId);
@@ -248,8 +248,10 @@ export class ProfilesService {
   }
 
   private async withDetails(profile: Profile): Promise<ProfileDetails> {
-    const [age, interestsOf, imagesOf] = await Promise.all([
+    const [age, phone, googleLinked, interestsOf, imagesOf] = await Promise.all([
       this.ageOf(profile.accountId),
+      this.accountsService.getPhone(profile.accountId),
+      this.accountsService.hasGoogle(profile.accountId),
       this.interestsLookup(),
       this.imagesLookup([profile]),
     ]);
@@ -261,6 +263,8 @@ export class ProfilesService {
       communicationFormat: profile.communicationFormat,
       gender: profile.gender,
       genderDescription: profile.genderDescription,
+      phone,
+      googleLinked,
       sharePhone: profile.sharePhone,
       age,
       interests: interestsOf(profile),

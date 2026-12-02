@@ -19,7 +19,7 @@ Nearby helps people find company for attending cultural and entertainment events
 
 ### 2. System Boundaries
 **In scope for this semester:**
-- User registration with phone verification, authentication, profiles with interests. Registration and sign-in are Google-only for now, until phone codes are funded ([ADR-004](docs/architecture/decisions/ADR-004.md)).
+- User registration with phone verification, authentication, profiles with interests.
 - Event catalog populated through integration with external listing service(s) (Concert.ua, ArtWizard, etc.), as well as through direct posts from organizations/venues.
 - A basic matching algorithm based on shared interests and the chosen event.
 - Exchange of contact details between matched participants (no built-in messenger/chat inside the app).

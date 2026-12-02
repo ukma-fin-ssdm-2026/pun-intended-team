@@ -42,7 +42,8 @@ src/
                                 import-freshness.service.ts, category-name.ts (how a category name is saved), session-start.ts (when an event's
                                 session on a day starts), verified-organization.ts (only a verified organization publishes and adds venues)
       types/                    event, event-session, category, venue, organization, import-freshness
-    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it
+    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it;
+                                types/audit-record.ts lists every audited action and its results, services/audit-trail.ts enqueues a record
     images/                     uploaded pictures (HLD §2.3): images.module.ts provides + exports ImagesService; adapters/image-processor.ts
                                 (abstract: reads, crops and re-encodes a picture); services/image-kinds.ts (crop shape and stored size per kind)
     system/                     HealthService behind /health; adapters/database-probe.ts (abstract: does the database answer)
@@ -61,7 +62,7 @@ src/
     stubs/                      the import's in-memory repository (imported-events) and data.ts, only for the unit test of the import catalog
     auth/                       adapters for the identity module: access tokens, Google ID tokens, password and code hashing, key files
     jobs/                       PgBossJobQueue: the job queue on pg-boss ([job queue](job-queue.md))
-    messaging/                  MessagingProvider implementations: Telegram Gateway with the TurboSMS fallback, console, disabled
+    messaging/                  MessagingProvider implementations: TurboSMS, console, disabled
     push/                       PushProvider implementation (expo-push-provider.ts)
     images/                     ImageProcessor implementation (sharp-image-processor.ts)
     providers/                  one adapter per external event provider (artwizard-, karabas-event-provider.ts), the polite HTTP client they share, import-settings.ts

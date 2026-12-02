@@ -132,6 +132,7 @@ function makeService() {
       Promise.resolve(new Map(accountIds.map((accountId) => [accountId, DATE_OF_BIRTH]))),
     ),
     getPhone: mock.fn((): Promise<string | null> => Promise.resolve(PHONE)),
+    hasGoogle: mock.fn(() => Promise.resolve(false)),
   };
   const service = new ProfilesService(
     profilesRepository as unknown as ProfilesRepository,

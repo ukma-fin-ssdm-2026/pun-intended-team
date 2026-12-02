@@ -7,11 +7,6 @@ import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-// Used by LinkGoogle below, hidden while sign-in is Google-only (ADR-004); it also needs useCallback from react.
-// import { apiClient } from '@/api/client';
-// import { call } from '@/api/public-client';
-// import { failureMessage } from '@/auth/messages';
-// import { GoogleButton } from '@/components/auth/google-button';
 import { signOut } from '@/api/session';
 import type { Event } from '@/api/events';
 import { SafetySheet } from '@/components/matching/safety-sheet';
@@ -115,32 +110,6 @@ function SavedEvents({ events, onOpen }: { events: Event[]; onOpen: (id: string)
   );
 }
 
-// Hidden while sign-in is Google-only (ADR-004): every account signs up with Google, so there is nothing to link.
-// const linkGoogleMessages: Record<string, string> = {
-//   GOOGLE_ACCOUNT_TAKEN: 'Цей Google-акаунт уже прив’язаний до іншого профілю',
-//   GOOGLE_ALREADY_LINKED: 'До профілю вже прив’язаний інший Google-акаунт',
-// };
-//
-// // Not in Figma: links a Google account, which "Увійти через Google" on В4 then signs in with. Web build only.
-// function LinkGoogle() {
-//   const [message, setMessage] = useState<string>();
-//   const link = useCallback(async (idToken: string) => {
-//     const result = await call(() => apiClient.PUT('/api/v1/me/google', { body: { idToken } }));
-//     setMessage(
-//       result.ok
-//         ? 'Google прив’язано: тепер можна входити через нього'
-//         : ((result.code && linkGoogleMessages[result.code]) ?? failureMessage(result)),
-//     );
-//   }, []);
-//
-//   return (
-//     <View className="items-center gap-2">
-//       <GoogleButton text="continue_with" onIdToken={link} />
-//       {message && <Text className="text-center font-inter text-caption text-text-secondary">{message}</Text>}
-//     </View>
-//   );
-// }
-
 function AboutCard({ profile }: Readonly<{ profile: ReturnType<typeof useProfile> }>) {
   if (profile.loading) {
     return (
@@ -224,7 +193,10 @@ export default function ProfileScreen() {
   return (
     <View className="flex-1 bg-surface-background">
       <ScrollView
-        contentContainerStyle={{ paddingBottom: BAR_HEIGHT + tabBarSafeArea(insets.bottom) + LIST_BOTTOM_GAP }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: BAR_HEIGHT + tabBarSafeArea(insets.bottom) + LIST_BOTTOM_GAP,
+        }}
       >
         <View
           className="flex-row items-start justify-between overflow-hidden px-5"
@@ -285,7 +257,8 @@ export default function ProfileScreen() {
         </View>
 
         {tab === 'about' ? (
-          <View className="items-center gap-4 px-5 pt-2.5">
+          // Pinned above the tab bar; a long profile pushes it down and it scrolls with the page.
+          <View className="flex-1 flex-row items-end justify-center gap-6 px-5 pt-2.5">
             <Pressable accessibilityRole="button" onPress={() => setSafetyOpen(true)} hitSlop={8}>
               <Text className="font-inter-medium text-label text-text-primary">Безпека</Text>
             </Pressable>
