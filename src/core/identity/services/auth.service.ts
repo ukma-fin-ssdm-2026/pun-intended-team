@@ -5,6 +5,9 @@ import { ageOn } from '../../common/age.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import { DAY_MS, MINUTE_MS, MINUTE_SECONDS } from '../../common/durations.ts';
 import { kyivDate } from '../../common/kyiv-time.ts';
+import { JobQueue } from '../../jobs/adapters/job-queue.ts';
+import { recordAudit } from '../../jobs/services/audit-trail.ts';
+import { AuditAction, type AuditResult, type AuditTarget } from '../../jobs/types/audit-record.ts';
 import { NotificationsService } from '../../notifications/services/notifications.service.ts';
 import { AccessTokens } from '../adapters/access-tokens.ts';
 import { CodeHasher } from '../adapters/code-hasher.ts';
@@ -42,6 +45,7 @@ export class AuthService implements OnModuleInit {
     private readonly googleIdTokens: GoogleIdTokens,
     private readonly notificationsService: NotificationsService,
     private readonly sessionsService: SessionsService,
+    private readonly jobs: JobQueue,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -91,7 +95,21 @@ export class AuthService implements OnModuleInit {
    * The current password is required only once the account has one. A wrong one counts like a failed sign-in,
    * so a stolen session cannot be used to guess it (SEC-007). A new password ends every other session.
    */
-  async setPassword(accountId: string, sessionId: string, password: string, currentPassword?: string): Promise<void> {
+  async setPassword(
+    accountId: string,
+    sessionId: string,
+    password: string,
+    currentPassword?: string,
+    ipAddress?: string,
+  ): Promise<void> {
+    const audit = (result: AuditResult<typeof AuditAction.PasswordChange>) =>
+      recordAudit(this.jobs, {
+        actorId: accountId,
+        action: AuditAction.PasswordChange,
+        ...onAccount(accountId),
+        result,
+        ipAddress,
+      });
     // A password signs in with the phone number; accounts registered with Google under ADR-004 have none.
     if (!(await this.accountsRepository.findById(accountId))?.phone) {
       throw new DomainError(
@@ -105,7 +123,9 @@ export class AuthService implements OnModuleInit {
         throw new DomainError('WRONG_PASSWORD', 'Enter your current password to set a new one');
       }
       const passwordMatches = await this.passwordHasher.verify(currentHash, currentPassword);
-      if (!(await this.passesLockout(accountId, passwordMatches))) {
+      const check = await this.checkPassword(accountId, passwordMatches);
+      if (check !== 'passed') {
+        await audit(`failed: ${check}`);
         throw new DomainError(
           'WRONG_PASSWORD',
           'The current password is wrong, or was entered wrong too many times. Wait 15 minutes or reset your password',
@@ -114,6 +134,7 @@ export class AuthService implements OnModuleInit {
     }
     await this.accountsRepository.setPasswordHash(accountId, await this.passwordHasher.hash(password));
     await this.sessionsService.endAll(accountId, sessionId);
+    await audit('changed');
   }
 
   /**
@@ -131,7 +152,7 @@ export class AuthService implements OnModuleInit {
   }
 
   /** Ends every session, so whoever knew the old password is signed out (TM-01). */
-  async resetPassword({ phone, code, password }: PasswordReset): Promise<SessionTokens> {
+  async resetPassword({ phone, code, password }: PasswordReset, ipAddress?: string): Promise<SessionTokens> {
     const now = new Date();
     await this.useCode(phone, 'reset', code, now);
     const account = await this.accountsRepository.findByPhone(phone);
@@ -141,38 +162,72 @@ export class AuthService implements OnModuleInit {
     await this.accountsRepository.setPasswordHash(account.id, await this.passwordHasher.hash(password));
     await this.accountsRepository.updateLockout(account.id, () => NO_LOCKOUT);
     await this.sessionsService.endAll(account.id);
-    return this.sessionsService.start(account.id, account.role);
+    const tokens = await this.sessionsService.start(account.id, account.role);
+    await recordAudit(this.jobs, {
+      actorId: account.id,
+      action: AuditAction.PasswordReset,
+      ...onAccount(account.id),
+      result: 'reset',
+      ipAddress,
+    });
+    return tokens;
   }
 
-  async signIn(phone: string, password: string): Promise<SessionTokens> {
+  async signIn(phone: string, password: string, ipAddress?: string): Promise<SessionTokens> {
     const credential = await this.accountsRepository.findPasswordCredential(phone);
     // An unknown phone still costs one hash, so the response time does not reveal it (SEC-007).
     const passwordMatches = await this.passwordHasher.verify(
       credential?.passwordHash ?? this.dummyPasswordHash,
       password,
     );
-    // A locked account answers like a wrong password, so a lock does not reveal the account (SEC-007).
-    if (
-      !credential ||
-      credential.status !== 'active' ||
-      !(await this.passesLockout(credential.accountId, passwordMatches))
-    ) {
+    const action = AuditAction.SignIn;
+    if (!credential) {
+      await recordAudit(this.jobs, { action, result: 'failed: unknown account', ipAddress });
       throw invalidCredentials();
     }
-    return this.sessionsService.start(credential.accountId, credential.role);
+    const target = onAccount(credential.accountId);
+    if (credential.status !== 'active') {
+      await recordAudit(this.jobs, { action, ...target, result: `failed: account ${credential.status}`, ipAddress });
+      throw invalidCredentials();
+    }
+    // A locked account answers like a wrong password, so a lock does not reveal the account (SEC-007).
+    const check = await this.checkPassword(credential.accountId, passwordMatches);
+    if (check !== 'passed') {
+      await recordAudit(this.jobs, { action, ...target, result: `failed: ${check}`, ipAddress });
+      throw invalidCredentials();
+    }
+    const tokens = await this.sessionsService.start(credential.accountId, credential.role);
+    await recordAudit(this.jobs, { actorId: credential.accountId, action, ...target, result: 'signed in', ipAddress });
+    return tokens;
   }
 
   /** Only an account that linked this Google account signs in; the password lockout does not apply (TM-09). */
-  async signInWithGoogle(idToken: string): Promise<SessionTokens> {
+  async signInWithGoogle(idToken: string, ipAddress?: string): Promise<SessionTokens> {
+    const action = AuditAction.GoogleSignIn;
     const subject = await this.googleIdTokens.verify(idToken);
     if (subject === undefined) {
+      await recordAudit(this.jobs, { action, result: 'failed: invalid Google token', ipAddress });
       throw new DomainError('INVALID_CREDENTIALS', 'Google sign-in did not go through. Try again');
     }
     const account = await this.accountsRepository.findByGoogleSubject(subject);
     if (account?.status !== 'active') {
+      await recordAudit(this.jobs, {
+        action,
+        ...(account ? onAccount(account.id) : {}),
+        result: account ? `failed: account ${account.status}` : 'failed: unknown account',
+        ipAddress,
+      });
       throw new DomainError('INVALID_CREDENTIALS', 'This Google account has no Nearby account. Sign up first');
     }
-    return this.sessionsService.start(account.id, account.role);
+    const tokens = await this.sessionsService.start(account.id, account.role);
+    await recordAudit(this.jobs, {
+      actorId: account.id,
+      action,
+      ...onAccount(account.id),
+      result: 'signed in',
+      ipAddress,
+    });
+    return tokens;
   }
 
   /** Only from a signed-in session, never by matching email (TM-12). Linking the same Google account again is a no-op. */
@@ -216,14 +271,20 @@ export class AuthService implements OnModuleInit {
 
   /**
    * Counts a password check on the stored lockout state, after the hash, so parallel guesses cannot get past the
-   * lock (SEC-007). True only for the right password on an account that is not locked.
+   * lock (SEC-007). Passes only for the right password on an account that is not locked.
    */
-  private async passesLockout(accountId: string, passwordMatches: boolean): Promise<boolean> {
+  private async checkPassword(
+    accountId: string,
+    passwordMatches: boolean,
+  ): Promise<'passed' | 'wrong password' | 'locked'> {
     const now = new Date();
     const lockout = await this.accountsRepository.updateLockout(accountId, (state) =>
       afterSignIn(state, passwordMatches, now),
     );
-    return passwordMatches && !isLocked(lockout, now);
+    if (!passwordMatches) {
+      return 'wrong password';
+    }
+    return isLocked(lockout, now) ? 'locked' : 'passed';
   }
 
   /**
@@ -289,6 +350,10 @@ export class AuthService implements OnModuleInit {
     const accessToken = await this.accessTokens.issue(caller, lifetimeSeconds);
     return { accessToken, expiresIn: lifetimeSeconds };
   }
+}
+
+function onAccount(accountId: string): { targetType: AuditTarget; targetId: string } {
+  return { targetType: 'account', targetId: accountId };
 }
 
 function invalidCredentials(): DomainError {

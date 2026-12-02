@@ -152,7 +152,7 @@ Personal data other than passwords — phone numbers, contact links, dates of bi
 
 **SEC-004**
 The system shall log every security-relevant action with enough detail to reconstruct who did what and when, without the log becoming a second copy of the personal data.
-- *Fit criterion:* logged events — successful and failed sign-in, password change, contact reveal, report filed, ban, unban, every admin action. Each record carries timestamp, actor ID, action, target and result. Retention 90 days, after which records are deleted (OQ-002). Zero passwords, tokens or full contact details in log output.
+- *Fit criterion:* logged events — successful and failed sign-in, password change, contact reveal, report filed, ban, unban, every admin action that changes something. Each record carries timestamp, actor ID, action, target and result. Retention 90 days, after which records are deleted (OQ-002). Zero passwords, tokens or full contact details in log output.
 - *Verification:* test that performs each listed action and asserts a matching log record; scan of sample log output for forbidden fields.
 
 **SEC-005**

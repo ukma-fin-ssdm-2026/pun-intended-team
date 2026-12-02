@@ -42,7 +42,8 @@ src/
                                 import-freshness.service.ts, category-name.ts (how a category name is saved), session-start.ts (when an event's
                                 session on a day starts), verified-organization.ts (only a verified organization publishes and adds venues)
       types/                    event, event-session, category, venue, organization, import-freshness
-    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it
+    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it;
+                                types/audit-record.ts lists every audited action and its results, services/audit-trail.ts enqueues a record
     images/                     uploaded pictures (HLD §2.3): images.module.ts provides + exports ImagesService; adapters/image-processor.ts
                                 (abstract: reads, crops and re-encodes a picture); services/image-kinds.ts (crop shape and stored size per kind)
     system/                     HealthService behind /health; adapters/database-probe.ts (abstract: does the database answer)

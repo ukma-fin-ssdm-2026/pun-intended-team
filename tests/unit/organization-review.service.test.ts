@@ -7,7 +7,7 @@ import { DomainError } from '../../dist/core/common/domain-error.js';
 import type { AuditLogRepository } from '../../dist/core/moderation/repositories/audit-log.repository.js';
 import { OrganizationReviewService } from '../../dist/core/moderation/services/organization-review.service.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
-import type { AuditEntry } from '../../dist/core/moderation/types/report.js';
+import type { AuditEntry } from '../../dist/core/jobs/types/audit-record.js';
 import type { ProfileSummary } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID } from './fixtures/accounts.ts';
 import { anOrganization } from './fixtures/catalog.ts';

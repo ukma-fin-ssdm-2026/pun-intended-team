@@ -6,6 +6,7 @@ import { SessionsService } from '../../../core/identity/services/sessions.servic
 import type { AccessToken, SessionTokens } from '../../../core/identity/types/auth.ts';
 import type { AccountCaller, RegistrantCaller } from '../../../core/identity/types/caller.ts';
 import { CurrentAccount, CurrentRegistrant } from '../../common/auth.ts';
+import { ClientIp } from '../../common/client-ip.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
@@ -137,8 +138,11 @@ export class AuthController {
       },
     },
   })
-  async signIn(@Input() { body }: RouteInput<typeof SignInRequest>): Promise<SessionTokensResponse> {
-    return withType(await this.authService.signIn(body.phone, body.password));
+  async signIn(
+    @Input() { body }: RouteInput<typeof SignInRequest>,
+    @ClientIp() ip: string | undefined,
+  ): Promise<SessionTokensResponse> {
+    return withType(await this.authService.signIn(body.phone, body.password, ip));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -160,8 +164,11 @@ export class AuthController {
       },
     },
   })
-  async signInWithGoogle(@Input() { body }: RouteInput<typeof GoogleIdTokenRequest>): Promise<SessionTokensResponse> {
-    return withType(await this.authService.signInWithGoogle(body.idToken));
+  async signInWithGoogle(
+    @Input() { body }: RouteInput<typeof GoogleIdTokenRequest>,
+    @ClientIp() ip: string | undefined,
+  ): Promise<SessionTokensResponse> {
+    return withType(await this.authService.signInWithGoogle(body.idToken, ip));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -211,8 +218,9 @@ export class AuthController {
   })
   async resetPassword(
     @Input() { body }: RouteInput<typeof ConfirmPasswordResetRequest>,
+    @ClientIp() ip: string | undefined,
   ): Promise<SessionTokensResponse> {
-    return withType(await this.authService.resetPassword(body));
+    return withType(await this.authService.resetPassword(body, ip));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -243,8 +251,9 @@ export class AuthController {
   async setPassword(
     @CurrentAccount() account: AccountCaller,
     @Input() { body }: RouteInput<typeof SetPasswordRequest>,
+    @ClientIp() ip: string | undefined,
   ): Promise<void> {
-    await this.authService.setPassword(account.accountId, account.sessionId, body.password, body.currentPassword);
+    await this.authService.setPassword(account.accountId, account.sessionId, body.password, body.currentPassword, ip);
   }
 
   @Endpoint({

@@ -1,6 +1,8 @@
 // Written with the help of Claude
 import { Controller } from '@nestjs/common';
 import { CategoriesService } from '../../../core/catalog/services/categories.service.ts';
+import type { AccountCaller } from '../../../core/identity/types/caller.ts';
+import { CurrentAccount } from '../../common/auth.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
@@ -84,8 +86,11 @@ export class AdminCategoriesController {
     },
     location: Routes.admin.categoryById,
   })
-  async createCategory(@Input() { body }: RouteInput<typeof CreateCategoryRequest>): Promise<AdminCategory> {
-    return this.categoriesService.create(body);
+  async createCategory(
+    @CurrentAccount() admin: AccountCaller,
+    @Input() { body }: RouteInput<typeof CreateCategoryRequest>,
+  ): Promise<AdminCategory> {
+    return this.categoriesService.create(admin.accountId, body);
   }
 
   @Endpoint({
@@ -103,8 +108,11 @@ export class AdminCategoriesController {
       409: NAME_TAKEN,
     },
   })
-  async updateCategory(@Input() { params, body }: RouteInput<typeof UpdateCategoryRequest>): Promise<AdminCategory> {
-    return this.categoriesService.update(params.id, body);
+  async updateCategory(
+    @CurrentAccount() admin: AccountCaller,
+    @Input() { params, body }: RouteInput<typeof UpdateCategoryRequest>,
+  ): Promise<AdminCategory> {
+    return this.categoriesService.update(admin.accountId, params.id, body);
   }
 
   @Endpoint({
@@ -121,7 +129,10 @@ export class AdminCategoriesController {
       409: { description: 'An event or listing uses the category; deactivate it instead', schema: ErrorResponse },
     },
   })
-  async deleteCategory(@Input() { params }: RouteInput<typeof DeleteCategoryRequest>): Promise<void> {
-    await this.categoriesService.delete(params.id);
+  async deleteCategory(
+    @CurrentAccount() admin: AccountCaller,
+    @Input() { params }: RouteInput<typeof DeleteCategoryRequest>,
+  ): Promise<void> {
+    await this.categoriesService.delete(admin.accountId, params.id);
   }
 }
