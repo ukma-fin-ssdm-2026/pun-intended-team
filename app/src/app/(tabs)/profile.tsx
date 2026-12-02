@@ -311,7 +311,9 @@ export default function ProfileScreen() {
         {tab === 'about' ? (
           // On a phone pinned above the tab bar; a long profile pushes it down and it scrolls with the page.
           <View
-            className={isDesktop ? 'items-start gap-4 pt-4' : 'flex-1 flex-row items-end justify-center gap-6 px-5 pt-2.5'}
+            className={
+              isDesktop ? 'items-start gap-4 pt-4' : 'flex-1 flex-row items-end justify-center gap-6 px-5 pt-2.5'
+            }
             style={column}
           >
             <Pressable accessibilityRole="button" onPress={() => setSafetyOpen(true)} hitSlop={8}>

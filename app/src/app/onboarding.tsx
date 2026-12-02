@@ -90,7 +90,17 @@ type ActionsProps = {
 
 // "02 Дії" stays in place while the slides move: the step indicator only moves its active dot, and the main button is
 // "Далі" until В3, where it becomes "Зареєструватися". Figma spaces it 18 px apart (В2, В3).
-function Actions({ page, onDot, onNext, onSignUp, onSignIn, onGuest, onOrganizations, bottom, onHeight }: ActionsProps) {
+function Actions({
+  page,
+  onDot,
+  onNext,
+  onSignUp,
+  onSignIn,
+  onGuest,
+  onOrganizations,
+  bottom,
+  onHeight,
+}: ActionsProps) {
   const last = page === PAGES - 1;
   return (
     <View
