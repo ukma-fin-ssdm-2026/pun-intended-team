@@ -765,6 +765,7 @@ before(async () => {
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
     ALLOW_TEST_ADAPTERS: 'true',
     MESSAGING_PROVIDER: 'console',
+    MIN_APP_VERSION: '1.3.0',
   };
   runOrThrow('node_modules/.bin/prisma', ['migrate', 'deploy'], apiEnv);
   await addStubAccounts(new PersonalDataCipher(dataEncryptionKey, contactHmacKey));
@@ -801,6 +802,15 @@ describe('GET /health', () => {
     const res = await call('POST', '/health');
     assertRejected(res, 404, 'NOT_FOUND');
     assert.equal(res.body.error.message, 'Not found');
+  });
+});
+
+// FR-033
+describe('GET /api/v1/app-version', () => {
+  test('gives the oldest app version still served, without a token', async () => {
+    const res = await call('GET', '/api/v1/app-version');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { minimumVersion: '1.3.0' });
   });
 });
 

@@ -422,6 +422,7 @@ The admin panel lists everything in pages of 20 ([pagination](#pagination)). Acc
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | `GET` | `/health` | Anyone, no token | `200` `{ "status": "healthy", "checks": { "database": "up" } }` | `503` with the same body, `"status": "unhealthy"` and the dependency that is down (`"database": "down"`), not an `ErrorResponse`; the database must answer within 2 s, and the cause is only logged |
+| `GET` | `/api/v1/app-version` | Anyone, no token | `200` `{ "minimumVersion": "1.2.0" }`: the oldest phone app version still served, from `MIN_APP_VERSION`; the app asks it at launch and shows the update screen when it is older (FR-033) | — |
 
 `400` on an endpoint with an `{id}` covers an id that is not a UUID. The `422` codes of each endpoint are listed under [business-rule codes](#business-rule-codes-422).
 

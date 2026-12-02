@@ -57,7 +57,7 @@ The *Design decision* column says how the architecture realizes the requirement 
 | FR-030 | CMP-01, CMP-02, CMP-04 | Admin UI on the client; admin module aggregates `stats()` from every other module over CMP-04. Recorded in: [HLD §2](high-level-design.md#2-components) (admin module). | Functional (no US): compare the user, event, match and open-report counts with the database; confirm a non-administrator is refused. NFR checks: PERF-001, SEC-004. |
 | FR-031 | CMP-01, CMP-02, CMP-04 | Client action; matching module sets `Application.status = withdrawn` in CMP-04. Recorded in: [data-model.md §2](data-model.md#2-entities) (Application status `withdrawn`). | Functional (US-009 AC6): select an event and withdraw before a match; confirm the user is removed from that event's pool and not offered to others. |
 | FR-032 | CMP-01, CMP-02, CMP-04 | Notice rendered on the client; profiles module records `safety_notice`, gating the FR-019 contact reveal. Recorded in: [data-model.md §2](data-model.md#2-entities) (Profile `safety_notice`). | Functional (no US): on a fresh account's first match confirm the notice appears with an acknowledgment control and stays reachable from the profile. NFR checks: SAFE-002. |
-| FR-033 | CMP-01 | Purely client-side device/browser check; no server round trip. Recorded in: [HLD §2](high-level-design.md#2-components) (CMP-01). | Functional (no US): open the app on a device or browser outside the supported set; confirm the unsupported-version notice replaces normal loading. NFR checks: COMP-001. |
+| FR-033 | CMP-01, CMP-02 | The browser check is client-side; a phone build compares its version with the oldest one the main server still serves (`GET /api/v1/app-version`). Recorded in: [HLD §2](high-level-design.md#2-components) (CMP-01). | Functional (no US): open the web app in a browser too old to run it, and a phone build older than `MIN_APP_VERSION`; confirm the unsupported-version notice replaces normal loading. NFR checks: COMP-001. |
 
 ## 2. Non-Functional Requirements ↔ Components
 
@@ -114,7 +114,7 @@ Verification methods are the *Verification* fields of [`requirements.md` §4](..
 ### 2.7 Compatibility
 | Requirement | Component | Design decision | Verification method |
 |---|---|---|---|
-| COMP-001 | CMP-01 | Device/browser support matrix is client-only; unsupported cases fall to FR-033. | manual smoke pass of the core flows on one device or browser per listed target before the final demo. |
+| COMP-001 | CMP-01 | The listed targets are tested, not enforced; only a browser too old to run the app falls to FR-033. | manual smoke pass of the core flows on one device or browser per listed target before the final demo. |
 
 ### 2.8 Functional Suitability
 | Requirement | Component | Design decision | Verification method |
