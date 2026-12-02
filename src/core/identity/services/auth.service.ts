@@ -48,7 +48,6 @@ export class AuthService implements OnModuleInit {
     this.dummyPasswordHash = await this.passwordHasher.hash(randomUUID());
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /**
    * Answers the same whether or not the phone has an account and whether or not it reached a code limit,
    * since reset codes to an account count towards them (SEC-007).
@@ -58,7 +57,6 @@ export class AuthService implements OnModuleInit {
     await this.sendCode(phone, 'registration', new Date());
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /** A phone that verified before but never finished registration continues with its pending account. */
   async verify({ phone, code }: Registration): Promise<AccessToken> {
     const now = new Date();
@@ -69,20 +67,6 @@ export class AuthService implements OnModuleInit {
     }
     const account =
       existing ?? (await this.accountsRepository.create({ phone, role: 'user', status: 'pending', dateOfBirth: null }));
-    return this.issue({ kind: 'registrant', accountId: account.id }, REGISTRATION_TOKEN_SECONDS);
-  }
-
-  /** A Google account that registered before but never finished registration continues with its pending account. */
-  async registerWithGoogle(idToken: string): Promise<AccessToken> {
-    const subject = await this.googleIdTokens.verify(idToken);
-    if (subject === undefined) {
-      throw new DomainError('INVALID_GOOGLE_TOKEN', 'Google sign-in did not go through. Try again');
-    }
-    const existing = await this.accountsRepository.findByGoogleSubject(subject);
-    if (existing && existing.status !== 'pending') {
-      throw new DomainError('GOOGLE_ACCOUNT_TAKEN', 'This Google account is already registered. Sign in instead');
-    }
-    const account = existing ?? (await this.accountsRepository.createWithGoogle(subject));
     return this.issue({ kind: 'registrant', accountId: account.id }, REGISTRATION_TOKEN_SECONDS);
   }
 
@@ -103,12 +87,18 @@ export class AuthService implements OnModuleInit {
     return this.sessionsService.start(accountId, account.role);
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /**
    * The current password is required only once the account has one. A wrong one counts like a failed sign-in,
    * so a stolen session cannot be used to guess it (SEC-007). A new password ends every other session.
    */
   async setPassword(accountId: string, sessionId: string, password: string, currentPassword?: string): Promise<void> {
+    // A password signs in with the phone number; accounts registered with Google under ADR-004 have none.
+    if (!(await this.accountsRepository.findById(accountId))?.phone) {
+      throw new DomainError(
+        'PHONE_REQUIRED',
+        'A password needs a phone number to sign in with, and this account has none',
+      );
+    }
     const currentHash = await this.accountsRepository.findPasswordHash(accountId);
     if (currentHash) {
       if (currentPassword === undefined) {
@@ -126,7 +116,6 @@ export class AuthService implements OnModuleInit {
     await this.sessionsService.endAll(accountId, sessionId);
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /**
    * Sends a reset code only to an active account, but returns the same way for any phone and without waiting
    * for the provider, so neither the answer nor its timing reveals an account (SEC-007).
@@ -137,12 +126,10 @@ export class AuthService implements OnModuleInit {
     if (account?.status !== 'active') {
       return;
     }
-    this.sendCode(phone, 'reset', new Date()).catch((error: unknown) => {
-      this.logger.error('A password reset code could not be sent', error instanceof Error ? error.stack : error);
-    });
+    // sendCode logs why a code could not be sent.
+    this.sendCode(phone, 'reset', new Date()).catch(() => undefined);
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /** Ends every session, so whoever knew the old password is signed out (TM-01). */
   async resetPassword({ phone, code, password }: PasswordReset): Promise<SessionTokens> {
     const now = new Date();
@@ -157,7 +144,6 @@ export class AuthService implements OnModuleInit {
     return this.sessionsService.start(account.id, account.role);
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   async signIn(phone: string, password: string): Promise<SessionTokens> {
     const credential = await this.accountsRepository.findPasswordCredential(phone);
     // An unknown phone still costs one hash, so the response time does not reveal it (SEC-007).
@@ -189,7 +175,6 @@ export class AuthService implements OnModuleInit {
     return this.sessionsService.start(account.id, account.role);
   }
 
-  // Not reachable while sign-in is Google-only (ADR-004).
   /** Only from a signed-in session, never by matching email (TM-12). Linking the same Google account again is a no-op. */
   async linkGoogle(accountId: string, idToken: string): Promise<void> {
     const subject = await this.googleIdTokens.verify(idToken);
@@ -271,7 +256,8 @@ export class AuthService implements OnModuleInit {
       delivery = await this.notificationsService.sendCode(phone, code);
     } catch (error) {
       await this.verificationCodesRepository.delete(stored.id);
-      throw error;
+      this.logger.error('A verification code could not be sent', error instanceof Error ? error.stack : error);
+      throw new DomainError('PHONE_CODES_UNAVAILABLE', 'The code could not be sent. Try again later');
     }
     await this.verificationCodesRepository.saveDelivery(stored.id, delivery);
   }

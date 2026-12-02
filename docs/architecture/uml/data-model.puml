@@ -45,7 +45,7 @@ package "identity" {
     --
     * <color:#B71C1C>contact : bytea (S) phone</color>
     * contact_hash : bytea
-    * channel : telegram | sms
+    * channel : sms
     provider_request_id : text
     * <color:#6A1B9A>code_hash : text (C)</color>
     * purpose : registration | reset

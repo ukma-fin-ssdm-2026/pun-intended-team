@@ -4,7 +4,7 @@ import { MessagingProvider } from '../../core/notifications/adapters/messaging-p
 import type { CodeDelivery } from '../../core/notifications/types/code-delivery.ts';
 import { maskPhone } from './mask-phone.ts';
 
-/** Development stand-in for the Telegram Gateway: logs the code instead of sending it. */
+/** Development stand-in for TurboSMS: logs the code instead of sending it. */
 @Injectable()
 export class ConsoleMessagingProvider implements MessagingProvider {
   readonly sendsCodes = true;
@@ -12,6 +12,6 @@ export class ConsoleMessagingProvider implements MessagingProvider {
 
   sendCode(phone: string, code: string): Promise<CodeDelivery> {
     this.logger.log(`Verification code for ${maskPhone(phone)}: ${code}`);
-    return Promise.resolve({ channel: 'telegram', providerRequestId: null });
+    return Promise.resolve({ channel: 'sms', providerRequestId: null });
   }
 }
