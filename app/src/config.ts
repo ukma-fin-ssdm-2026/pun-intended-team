@@ -25,4 +25,6 @@ export const config = {
   // The "Web application" client: Google's button on the web, and the audience of the ID tokens on iOS and Android.
   googleClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
   googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+  // Where "Оновити" on С2 leads while the app is not in the stores; without it the button is hidden.
+  updateUrl: process.env.EXPO_PUBLIC_UPDATE_URL,
 };

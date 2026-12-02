@@ -49,7 +49,7 @@ rectangle "Our infrastructure (managed host, one private network)" as INFRA #FAF
 
 rectangle "Z5 · External services — outside our control" as Z5 #F3E5F5;line:6A1B9A;line.dashed {
   node "Google\nEXT-04" as google
-  node "Telegram Gateway API / SMS\nEXT-03" as tg
+  node "TurboSMS (SMS)\nEXT-03" as tg
   node "Expo Push\nEXT-02" as push
   node "Event providers\n(ArtWizard, Karabas)\nEXT-01" as providers
   node "Nominatim\n(geocoding, OpenStreetMap)\nEXT-01" as nominatim

@@ -15,11 +15,19 @@ export type GoogleButtonProps = {
   loading?: boolean;
   onIdToken: (idToken: string) => void;
   onFailure: (snackbar: SnackbarContent) => void;
+  // iOS and Android only: on the web Google draws its own text.
+  label?: string;
 };
 
 // The large Figma button with Google's mark; on the dark button the mark sits on a white disc, as Google's guidelines
 // ask. iOS and Android open Google's account picker; the web build has its own file.
-export function GoogleButton({ variant, loading, onIdToken, onFailure }: GoogleButtonProps) {
+export function GoogleButton({
+  variant,
+  loading,
+  onIdToken,
+  onFailure,
+  label = 'Продовжити з Google',
+}: GoogleButtonProps) {
   // The picker is open; a second tap would only report "in progress".
   const asking = useRef(false);
 
@@ -42,5 +50,5 @@ export function GoogleButton({ variant, loading, onIdToken, onFailure }: GoogleB
       <GoogleMark width={20} height={20} />
     );
 
-  return <Button label="Продовжити з Google" variant={variant} loading={loading} leading={mark} onPress={signIn} />;
+  return <Button label={label} variant={variant} loading={loading} leading={mark} onPress={signIn} />;
 }

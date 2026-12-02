@@ -11,7 +11,13 @@ import { config } from '@/config';
 // closest style to the Figma button: black on white surfaces, white on the gradient. Google caps its width at 400 px.
 const MAX_WIDTH = 400;
 
-export function GoogleButton({ variant, loading, onIdToken, onFailure }: GoogleButtonProps) {
+export function GoogleButton({
+  variant,
+  loading,
+  onIdToken,
+  onFailure,
+  label = 'Продовжити з Google',
+}: GoogleButtonProps) {
   const container = useRef<View>(null);
   const [width, setWidth] = useState(0);
   const clientId = config.googleClientId;
@@ -48,7 +54,7 @@ export function GoogleButton({ variant, loading, onIdToken, onFailure }: GoogleB
   if (!clientId || loading) {
     return (
       <Button
-        label="Продовжити з Google"
+        label={label}
         variant={variant}
         loading={loading}
         onPress={() => onFailure(googleSnackbars.unavailable)}

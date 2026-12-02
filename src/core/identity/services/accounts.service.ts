@@ -28,6 +28,10 @@ export class AccountsService {
     return (await this.accountsRepository.findById(accountId))?.phone ?? null;
   }
 
+  async hasGoogle(accountId: string): Promise<boolean> {
+    return (await this.accountsRepository.findGoogleSubject(accountId)) !== undefined;
+  }
+
   /** The account's role and status; undefined for an unknown account. */
   async findStanding(accountId: string): Promise<Pick<Account, 'role' | 'status'> | undefined> {
     const account = await this.accountsRepository.findById(accountId);

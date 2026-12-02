@@ -122,7 +122,9 @@ The signed-in user's own profile, built step by step during onboarding (FR-002, 
 | `communicationFormat` | `friends` \| `dating` \| `company` \| `null` | `null` until the user picks one |
 | `gender` | `female` \| `male` \| `other` \| `null` | `null` until the user picks one; profiles made before it was asked have none. Returned only to the owner |
 | `genderDescription` | string or `null` | The user's own words for `other`, 1 to 50 characters; `PATCH` requires it with `other` and refuses it otherwise, and a new gender other than `other` clears it |
-| `sharePhone` | boolean | Default `true`: whether the phone number is revealed on a mutual match; no account has one while sign-in is Google-only ([ADR-004](../architecture/decisions/ADR-004.md)) |
+| `phone` | string or `null` | The account's own number, `+380XXXXXXXXX`; `null` for an account registered with Google |
+| `googleLinked` | boolean | Whether the account signs in with Google: linked with `PUT /me/google`, or registered with Google |
+| `sharePhone` | boolean | Default `true`: whether the phone number is revealed on a mutual match; accounts registered with Google have none |
 | `age` | integer | Whole years, computed on the server from the account's date of birth. The date itself is never returned (data model §4) |
 | `interests` | `[{ id, name }]` | Empty until the user picks some |
 | `linkedAccounts` | `[{ network, username, url }]` | Social networks a mutual match sees: `network` is `telegram`, `instagram`, `whatsapp`, `tiktok` or `facebook`, at most one each; `username` is the bare handle (for WhatsApp, the phone number digits), stored encrypted; `url` is the profile link. Empty until set during onboarding |
@@ -133,7 +135,7 @@ The signed-in user's own profile, built step by step during onboarding (FR-002, 
 
 Related to: Account (`age` comes from its date of birth), Interest, Image. A match's `partner` has the same `photo` and `cover`.
 
-A mutual match needs a contact to reveal, and while sign-in is Google-only there is no phone number, so the contact is a linked network: `PUT /me/profile/linked-accounts` refuses an empty list, and `sharePhone` plays no part in the check.
+A mutual match needs a contact to reveal, and the phone number can be hidden or missing, so the contact is a linked network: `PUT /me/profile/linked-accounts` refuses an empty list, and `sharePhone` plays no part in the check.
 
 ### Interest
 
@@ -229,18 +231,26 @@ Each endpoint lists every status it can return. `429` (rate limit) and `500` can
 
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
-| `POST` | `/api/v1/auth/google/register` | Anyone, no token | `200` a registration token | `400`, `409`, `422` |
+| `POST` | `/api/v1/auth/register` | Anyone, no token | `202`, a code is sent to the phone | `400`, `503` |
+| `POST` | `/api/v1/auth/verify` | Anyone, no token | `200` a registration token | `400`, `409`, `422` |
 | `POST` | `/api/v1/auth/complete-registration` | The registration token | `200` the tokens of the new account's first session | `400`, `401`, `404`, `409`, `422` |
+| `POST` | `/api/v1/auth/sign-in` | Anyone, no token | `200` the tokens of a new session | `400`, `401` |
 | `POST` | `/api/v1/auth/google` | Anyone, no token | `200` the tokens of a new session | `400`, `401` |
+| `POST` | `/api/v1/auth/password-reset` | Anyone, no token | `202`, a code is sent if the number has an account | `400`, `503` |
+| `POST` | `/api/v1/auth/password-reset/confirm` | Anyone, no token | `200` the tokens of a new session | `400`, `422` |
 | `POST` | `/api/v1/auth/refresh` | Anyone, no token | `200` a new access token and refresh token | `400`, `401`, `409` |
 | `POST` | `/api/v1/auth/sign-out` | Signed-in user | `204` | `401` |
 | `POST` | `/api/v1/auth/guest` | Anyone, no token | `200` a guest token | — |
+| `PUT` | `/api/v1/me/password` | Signed-in user with a phone number | `204` | `400`, `401`, `422` |
+| `PUT` | `/api/v1/me/google` | Signed-in user | `204` | `400`, `401`, `409`, `422` |
 
-Sign-up and sign-in are Google-only for now ([ADR-004](../architecture/decisions/ADR-004.md)); the phone and password endpoints are removed until codes can be paid for. Registration takes two calls: `google/register` checks the ID token from Google Sign-In and returns a registration token, valid for 15 minutes, that only `complete-registration` accepts; `complete-registration` takes the date of birth and activates the account. Under 18, the registration is removed and the Google account can start again. A Google account that is already registered gets `409 GOOGLE_ACCOUNT_TAKEN`; `POST /auth/google` signs it in. Accounts are never matched by email.
+Registration takes three calls: `register` sends a one-time code by SMS to a `+380` number; `verify` checks the code and returns a registration token, valid for 15 minutes, that only `complete-registration` accepts; `complete-registration` takes the date of birth and activates the account. Under 18, the registration is removed and the number can start again. A code has 6 digits, is valid for 10 minutes, works once and dies after 3 wrong attempts; a number gets one code a minute and at most five in 24 hours, for registration and reset together, and a request over either limit is answered the same but sends nothing (SEC-008).
 
-`google/register`, `google` and `refresh` take 20 requests a minute per IP each. Every token response is `{ accessToken, tokenType: "Bearer", expiresIn }`; the ones that sign in add `refreshToken`.
+A new account has no sign-in method yet: the app sets a password with `PUT /me/password` (8 to 128 characters; changing it needs `currentPassword`) and / or links Google with `PUT /me/google`, which takes the ID token from Google Sign-In. Google does not create accounts: `POST /auth/google` signs in only a Google account linked this way, or one of the accounts registered with Google before phone registration, which have no phone number. Accounts are never matched by email. A forgotten password is replaced with a code: `password-reset` sends one, `password-reset/confirm` takes it with the new password.
 
-A sign-in starts a session (SEC-005). `refresh` renews it with the refresh token and replaces that token, so the app keeps the new one. The replaced token still works for 60 seconds, so an app whose answer was lost can send it again; it gets new tokens, and the ones whose answer was lost stop working. A wrong refresh token for the session, such as a replaced one used again later, ends the session. Of two refreshes with the same token at once, the second gets `409 CONFLICT` and changes nothing; the app keeps its token and tries again. `sign-out` ends the current session. An ended session's access token gets `401` on the next request, before it expires.
+`register` and `password-reset` answer the same whether or not the number has an account or reached a code limit, and `sign-in` answers a wrong password, an unknown number and a locked account alike (SEC-007). Five wrong passwords in 15 minutes lock password sign-in and password changes for 15 minutes; a wrong `currentPassword` in `PUT /me/password` counts too. Google sign-in and password reset still work. `register`, `verify`, `sign-in`, `google`, both reset calls, `PUT /me/password` and `refresh` take 20 requests a minute per IP each. Every token response is `{ accessToken, tokenType: "Bearer", expiresIn }`; the ones that sign in add `refreshToken`.
+
+A sign-in starts a session (SEC-005). `refresh` renews it with the refresh token and replaces that token, so the app keeps the new one. The replaced token still works for 60 seconds, so an app whose answer was lost can send it again; it gets new tokens, and the ones whose answer was lost stop working. A wrong refresh token for the session, such as a replaced one used again later, ends the session. Of two refreshes with the same token at once, the second gets `409 CONFLICT` and changes nothing; the app keeps its token and tries again. `sign-out` ends the current session, a new password ends every other session, and a password reset ends them all. An ended session's access token gets `401` on the next request, before it expires.
 
 ### Events
 
@@ -328,7 +338,7 @@ An organization publishes events only at its own venues (FR-009), so it adds the
 
 `GET /me/applications` lists the active applications, and those that found no match by their cutoff (`no_match`) until the caller dismisses them, soonest first day first; it is not paginated. An application cancelled because its event was cancelled, or its days are gone, leaves the list; `GET /applications/{id}` still shows it, `cancelled`, with the days it had, and the user may apply again once the event takes applications ([matching](../architecture/mechanisms/matching.md), rule 10). Dismiss takes a `no_match` application out of that list; dismissing it again changes nothing, and any other status answers `409 CONFLICT` (FR-018). Withdraw takes an application waiting in the pool (`in_pool` or `paused`) out of it on all its days (FR-031); withdrawing it again changes nothing, and the caller may apply to the event again. A `paired` application with a proposal still waiting for an answer is withdrawn too: the proposal is `cancelled` and the other user returns to the pool (use case A5). An application with a mutual match, or with another status, answers `409 CONFLICT`. Someone else's application is a `404`.
 
-A proposal moves both applications to `paired`. `GET /me/matches` lists the caller's matches still waiting for answers and the mutual ones, soonest shared day first; it is not paginated. Accept and decline take the same per-event lock as the rounds, so no answer crosses a round (rule 7). Accepting when the other has accepted makes the match `mutual`; accepting again changes nothing. Declining, even after accepting, sends both users back to the pool and keeps them apart at this event (rule 5); declining again changes nothing. A match that is no longer waiting for answers, including a mutual one for decline, answers `409 CONFLICT`. The contacts are `{ phone, linkedAccounts }` of the other user: `phone` only if they share it, so `null` while sign-in is Google-only. Until the match is mutual they answer `404`, as does any match the caller is not part of (SEC-001). A mutual match answers `422 SAFETY_NOTICE_REQUIRED` until the caller has acknowledged the safety notice with `POST /me/profile/safety-notice` (SAFE-002). One acknowledgment per user unlocks all their matches. Its body `{ dontShowAgain }` sets `safetyNotice` to `hidden` when true and to `acknowledged` when false. A mutual match whose event, or every shared day, is cancelled becomes `cancelled`: it leaves `GET /me/matches`, and its contacts answer `404` ([matching](../architecture/mechanisms/matching.md), rule 10). Nothing expires a proposal past `validUntil` yet; it shows as `expired` and can no longer be answered, but its two applications stay `paired` until one of them is withdrawn.
+A proposal moves both applications to `paired`. `GET /me/matches` lists the caller's matches still waiting for answers and the mutual ones, soonest shared day first; it is not paginated. Accept and decline take the same per-event lock as the rounds, so no answer crosses a round (rule 7). Accepting when the other has accepted makes the match `mutual`; accepting again changes nothing. Declining, even after accepting, sends both users back to the pool and keeps them apart at this event (rule 5); declining again changes nothing. A match that is no longer waiting for answers, including a mutual one for decline, answers `409 CONFLICT`. The contacts are `{ phone, linkedAccounts }` of the other user: `phone` only if they share it and have one, otherwise `null`. Until the match is mutual they answer `404`, as does any match the caller is not part of (SEC-001). A mutual match answers `422 SAFETY_NOTICE_REQUIRED` until the caller has acknowledged the safety notice with `POST /me/profile/safety-notice` (SAFE-002). One acknowledgment per user unlocks all their matches. Its body `{ dontShowAgain }` sets `safetyNotice` to `hidden` when true and to `acknowledged` when false. A mutual match whose event, or every shared day, is cancelled becomes `cancelled`: it leaves `GET /me/matches`, and its contacts answer `404` ([matching](../architecture/mechanisms/matching.md), rule 10). Nothing expires a proposal past `validUntil` yet; it shows as `expired` and can no longer be answered, but its two applications stay `paired` until one of them is withdrawn.
 
 ### Profile and Interests
 
@@ -412,6 +422,7 @@ The admin panel lists everything in pages of 20 ([pagination](#pagination)). Acc
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | `GET` | `/health` | Anyone, no token | `200` `{ "status": "healthy", "checks": { "database": "up" } }` | `503` with the same body, `"status": "unhealthy"` and the dependency that is down (`"database": "down"`), not an `ErrorResponse`; the database must answer within 2 s, and the cause is only logged |
+| `GET` | `/api/v1/app-version` | Anyone, no token | `200` `{ "minimumVersion": "1.2.0" }`: the oldest phone app version still served, from `MIN_APP_VERSION`; the app asks it at launch and shows the update screen when it is older (FR-033) | — |
 
 `400` on an endpoint with an `{id}` covers an id that is not a UUID. The `422` codes of each endpoint are listed under [business-rule codes](#business-rule-codes-422).
 
@@ -479,7 +490,7 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | Status | `code` | When |
 |---|---|---|
 | `400 Bad Request` | `VALIDATION_ERROR` | Params, query or body do not match the schema, and `details` lists every invalid field. Also a body that is not valid JSON or a URL with broken encoding; those have no `details`, since no single field is at fault. A body with fields the endpoint does not accept gets one `details` entry with an empty `field`; the unknown names are not echoed back |
-| `401 Unauthorized` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` | `UNAUTHENTICATED`: no access token, an invalid or expired one, one of an ended session, or a registration token outside `complete-registration`. `INVALID_CREDENTIALS`: sign-in with an invalid Google ID token or a Google account that is not registered. `INVALID_REFRESH_TOKEN`: the session expired or was ended, or the refresh token was already replaced; the app signs in again |
+| `401 Unauthorized` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` | `UNAUTHENTICATED`: no access token, an invalid or expired one, one of an ended session, or a registration token outside `complete-registration`. `INVALID_CREDENTIALS`: sign-in with a wrong phone number or password, or a Google account no account linked; it does not say which. `INVALID_REFRESH_TOKEN`: the session expired or was ended, or the refresh token was already replaced; the app signs in again |
 | `404 Not Found` | `NOT_FOUND` | The resource does not exist, **or the caller may not access it**, or no route matches (including a wrong method on an existing path) |
 | `409 Conflict` | `CONFLICT`, or one code per business rule (see below) | The request conflicts with the current state, e.g. a duplicate category name, or deleting a category that is in use |
 | `413 Content Too Large` | `PAYLOAD_TOO_LARGE` | The body is larger than 100 kB, or an uploaded picture larger than 10 MB |
@@ -487,7 +498,7 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | `422 Unprocessable Content` | one code per business rule | The body is valid, but a business rule forbids the action |
 | `429 Too Many Requests` | `RATE_LIMITED` | A rate limit was hit (SEC-007), with `Retry-After` in seconds |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | Anything unexpected; details are logged, never returned |
-| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: codes to phone numbers are paused |
+| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: `POST /auth/register` while codes to phone numbers are switched off (`MESSAGING_PROVIDER=disabled`) or TurboSMS refused the SMS, and `POST /auth/password-reset` while codes are switched off; a reset SMS goes out after the answer, so its failure is only logged |
 
 **No `403`.** A caller who may not access a resource gets the same `404` as if it did not exist, so the API never reveals that it exists (SEC-001, e.g. a match that is not mutual yet).
 
@@ -500,7 +511,10 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | `EVENT_ENDS_BEFORE_START` | `POST /events`, `PUT /events/{id}` | `endsAt` is not after `startsAt` |
 | `VENUE_OUTSIDE_CITY` | `POST /me/venues` | The venue's location is outside Kyiv |
 | `UNDERAGE` | `POST /auth/complete-registration` | The date of birth is less than 18 years ago, by the Kyiv date (SAFE-001); the registration is removed |
-| `INVALID_GOOGLE_TOKEN` | `POST /auth/google/register` | The Google ID token is invalid, expired or issued to another app |
+| `INVALID_CODE` | `POST /auth/verify`, `POST /auth/password-reset/confirm` | The code is wrong, expired, already used, or has failed 3 times |
+| `WRONG_PASSWORD` | `PUT /me/password` | The account has a password and `currentPassword` is missing or wrong, or the account is locked after five wrong passwords |
+| `PHONE_REQUIRED` | `PUT /me/password` | The account has no phone number to sign in with: one registered with Google before phone registration |
+| `INVALID_GOOGLE_TOKEN` | `PUT /me/google` | The Google ID token is invalid, expired or issued to another app |
 | `EVENT_CANCELLED` | `PUT /events/{id}`, `PUT` and `DELETE /events/{id}/photo`, `POST /listings`, `POST /events/{id}/applications` | The event is cancelled, so it can no longer be edited, have its cover changed, have listings posted for it or take applications |
 | `CONTACT_REQUIRED` | `PUT /me/profile/linked-accounts` | The list is empty; a profile keeps at least one network for a mutual match to see |
 | `INVALID_SOCIAL_HANDLE` | `PUT /me/profile/linked-accounts` | A username does not fit its social network, or a link points at a page that is not a profile; `details` names the field, e.g. `linkedAccounts.1.username` |
@@ -520,7 +534,8 @@ A reference that cannot be used is a `422`, not a `404`: the URL exists, it is a
 | `USERNAME_TAKEN` | `POST /me/profile`, `PATCH /me/profile` | Another profile already has this username; the comparison ignores letter case (unique index on `lower(username)`) |
 | `PROFILE_EXISTS` | `POST /me/profile` | The account already has a profile; continue with `PATCH` |
 | `ALREADY_APPLIED` | `POST /events/{id}/applications` | The caller already has an active application for this event |
-| `GOOGLE_ACCOUNT_TAKEN` | `POST /auth/google/register` | The Google account is already registered; sign in with `POST /auth/google` |
+| `GOOGLE_ACCOUNT_TAKEN` | `PUT /me/google` | Another account linked this Google account |
+| `GOOGLE_ALREADY_LINKED` | `PUT /me/google` | The account has another Google account linked; linking the same one again changes nothing |
 | `CANNOT_RESOLVE_OWN_CASE` | `POST /admin/report-cases/{id}/ban`, `…/remove-listing`, `…/dismiss` | The case is about the calling administrator or their listing; another administrator resolves it |
 | `CANNOT_BAN_ADMIN` | `POST /admin/report-cases/{id}/ban` | The reported user is an administrator; their role is removed in the database first |
 | `CANNOT_DECIDE_OWN_REQUEST` | `POST /admin/organizations/{accountId}/approve`, `…/reject` | The request is the calling administrator's own; another administrator decides it |
@@ -532,10 +547,10 @@ The server needs its key files: run `npm run keys:generate` and copy the key lin
 Get a token from an Auth endpoint, then in Swagger UI (`/api-docs`) click **Authorize** and paste the `accessToken`; with curl, send `Authorization: Bearer <token>`. Access tokens last 60 minutes; `POST /api/v1/auth/refresh` with the `refreshToken` gets a new one.
 
 - **Guest** (catalog reads only): `POST /api/v1/auth/guest`.
-- **Your account:** sign up or sign in with Google in the app's web build, then copy the `accessToken` from the response of `/auth/google` or `/auth/complete-registration` in the browser's network tab. There are no shared development accounts.
+- **New account:** `POST /api/v1/auth/register`, read the code in the server's console, `POST /api/v1/auth/verify`, then `POST /api/v1/auth/complete-registration` with the registration token and `PUT /api/v1/me/password` with the access token. With `MESSAGING_PROVIDER=turbosms` and the TurboSMS variables in `.env`, the code arrives by SMS instead. There are no shared development accounts.
 - **Administrator:** set your account's `role` to `admin` in the database ([local database](../../README.md#local-database)), then sign in again: the role is part of the access token.
 
-Everything is in the database. A new local database has no events, venues, organizations or listings, and the e2e tests insert their own; the development seed went with the phone sign-in ([ADR-004](../architecture/decisions/ADR-004.md)) and comes back with it ([#354](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/354)).
+Everything is in the database. A new local database has no events, venues, organizations or listings, and the e2e tests insert their own; there is no development seed yet ([#354](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/354)).
 
 ## AI Usage Note
 

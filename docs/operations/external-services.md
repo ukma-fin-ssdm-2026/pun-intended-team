@@ -4,8 +4,7 @@ Services the API and the app depend on outside the repository. Amounts paid and 
 
 | Service | Used for | Account owner | Payment | Price | Env variables | Status |
 |---|---|---|---|---|---|---|
-| Telegram Gateway API | Verification codes (FR-005) | Nearby (team number) | Prepaid balance, topped up through Fragment; at least $100 per top-up | Per delivered code; free to the owner's own number | `TELEGRAM_GATEWAY_TOKEN` | **Paused** until the app is live and funded |
-| TurboSMS | SMS fallback for codes | Viktoriia Baran (FOP) | Prepaid balance | ≈ 1.3 UAH per SMS to Ukrainian numbers | `TURBOSMS_TOKEN`, `TURBOSMS_SENDER` | **Paused**: account and sender name in verification until mid-November 2026 |
+| TurboSMS | Verification codes by SMS (FR-005) | Viktoriia Baran (FOP) | Prepaid balance | ≈ 1.3 UAH per SMS to Ukrainian numbers | `TURBOSMS_TOKEN`, `TURBOSMS_SENDER` | Active: sender `Nearby`; the code SMS template is on moderation |
 | Hetzner Cloud | Staging host: one CX23 server (API, web app, Postgres, reverse proxy) | Viktoriia Baran | Card, monthly | CX23, billed by the hour up to a monthly cap | — (set on the host) | Active |
 | name.com | Domain `nearbystaging.app` | Viktoriia Baran | GitHub Student Developer Pack | Free until about October 2027, then ≈ $24 per year | — | Active |
 | Google Cloud | OAuth clients for Google sign-in: web, iOS and Android (`ua.nearby.app`; the Android client has the SHA-1 of the EAS keystore) | Viktoriia Baran | — | Free | `GOOGLE_CLIENT_IDS` (API); `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (app) | Active |
@@ -20,9 +19,9 @@ Services the API and the app depend on outside the repository. Amounts paid and 
 
 The map tab shows only Kyiv, the catalog's city: it cannot be moved away from the city, so no regional borders are shown. Android draws it with Google Maps and iOS with Apple Maps through `react-native-maps`; the web app uses MapLibre with OpenFreeMap's tiles, which are built from OpenStreetMap data (ODbL). The attribution each provider requires stays on the map. No key is kept in the repository.
 
-## Phone codes while paused
+## Phone codes
 
-Sign-up and sign-in are Google-only while codes are paused ([ADR-004](../architecture/decisions/ADR-004.md)): the routes that send codes are removed, and `MESSAGING_PROVIDER=disabled`, the production default, lets the API start without a Telegram token. To bring codes back, restore the routes, set `MESSAGING_PROVIDER=telegram` with a funded `TELEGRAM_GATEWAY_TOKEN`, and the TurboSMS variables for the SMS fallback.
+Codes go by SMS through TurboSMS ([ADR-007](../architecture/decisions/ADR-007.md)). The API token is in the TurboSMS account's HTTP API settings, where the sender name and the code template are managed too. TurboSMS refuses a code SMS to a Ukrainian number that matches no approved template, so the text in [`turbosms-messaging-provider.ts`](../../src/infra/messaging/turbosms-messaging-provider.ts) and the template change together. Staging sends with `MESSAGING_PROVIDER=turbosms`; locally the codes go to the console unless `.env` sets the same.
 
 ## AI Usage Note
 

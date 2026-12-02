@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import { replaceInterests, replaceLinkedAccounts, updateProfile } from '@/api/profile';
 import type { components } from '@/api/schema';
 import { failureSnackbar, pictureFailureSnackbar, pictureRefusalSnackbar } from '@/auth/messages';
+import { formatPhoneInput } from '@/auth/phone';
 import {
   FormatPicker,
   FormScreen,
@@ -20,6 +21,7 @@ import {
   MIN_INTERESTS,
   toggleInList,
 } from '@/components/profile/profile-form';
+import { LinkGoogle } from '@/components/profile/link-google';
 import { picturesOf, ProfilePhoto, savePictures } from '@/components/profile/profile-pictures';
 import {
   filledNetworks,
@@ -33,6 +35,7 @@ import { InterestsSheet } from '@/components/profile/profile-sheets';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { Spinner } from '@/components/ui/spinner';
 import { TextField } from '@/components/ui/text-field';
+import { Toggle } from '@/components/ui/toggle';
 import { useInterests } from '@/hooks/use-interests';
 import { useProfile } from '@/hooks/use-profile';
 import { restoredDraftSnackbar, useProfileDraft, useStoredProfileDraft } from '@/state/profile-drafts';
@@ -52,6 +55,7 @@ type EditDraft = {
   gender: GenderAnswer;
   interestIds: string[];
   networks: NetworkEntry[];
+  sharePhone: boolean;
 };
 
 function savedValues(profile: Profile): EditDraft {
@@ -65,6 +69,7 @@ function savedValues(profile: Profile): EditDraft {
     gender: { gender: profile.gender, description: profile.genderDescription ?? '' },
     interestIds: profile.interests.map((interest) => interest.id),
     networks: toEntries(profile.linkedAccounts),
+    sharePhone: profile.sharePhone,
   };
 }
 
@@ -126,6 +131,7 @@ function ProfileForm({
   const [interestIds, setInterestIds] = useState(initial.interestIds);
   const savedNetworks = saved.networks;
   const [networks, setNetworks] = useState(initial.networks);
+  const [sharePhone, setSharePhone] = useState(initial.sharePhone ?? saved.sharePhone);
   const [networkErrorsShown, setNetworkErrorsShown] = useState<ReturnType<typeof networkErrors>>({});
   const shared = filledNetworks(networks);
   const [pictures, setPictures] = useState(() => picturesOf(profile));
@@ -134,7 +140,7 @@ function ProfileForm({
   const interests = useInterests();
   const interestChipOptions = useInterestChips(interests.data ?? profile.interests, interestIds);
   const { snackbar, show, hide } = useSnackbar();
-  const values: EditDraft = { name, username, occupation, about, format, gender, interestIds, networks };
+  const values: EditDraft = { name, username, occupation, about, format, gender, interestIds, networks, sharePhone };
   const discardDraft = useProfileDraft('edit', values, sameValues(values, saved));
 
   useEffect(() => {
@@ -161,6 +167,7 @@ function ProfileForm({
     if (about.trim() !== profile.description) changes.description = about.trim();
     if (occupation.trim() !== profile.occupation) changes.occupation = occupation.trim();
     if (format && format !== profile.communicationFormat) changes.communicationFormat = format;
+    if (sharePhone !== profile.sharePhone) changes.sharePhone = sharePhone;
     const genderChanged =
       gender.gender !== profile.gender ||
       (gender.gender === 'other' && gender.description.trim() !== profile.genderDescription);
@@ -223,6 +230,10 @@ function ProfileForm({
             autoCorrect={false}
             error={usernameError}
           />
+          {/* Not in Figma: the number the account registered with, which cannot be changed here. */}
+          {profile.phone && (
+            <TextField label="Номер телефону" value={formatPhoneInput(profile.phone)} editable={false} />
+          )}
           <TextField
             label="Чим займаєшся?"
             placeholder={occupationPlaceholder}
@@ -257,7 +268,33 @@ function ProfileForm({
               }}
               errors={networkErrorsShown}
             />
+            {/* Not in Figma. Accounts registered with Google have no number to share. */}
+            {profile.phone && (
+              <View className="flex-row items-center gap-3 pt-1">
+                <View className="flex-1">
+                  <Text className="font-inter-medium text-body text-text-primary">Показувати номер</Text>
+                  <Text className="font-inter text-caption text-text-secondary">
+                    Твої метчі зможуть бачити твій номер телефону
+                  </Text>
+                </View>
+                <Toggle value={sharePhone} onValueChange={setSharePhone} accessibilityLabel="Показувати номер" />
+              </View>
+            )}
           </View>
+
+          {/* Not in Figma. Accounts registered with Google are already signed in with it. */}
+          {profile.phone && (
+            <View className="gap-3 pt-3">
+              <Text className="font-inter-semibold text-title text-text-primary">Вхід через Google</Text>
+              {profile.googleLinked ? (
+                <Text className="font-inter text-body text-text-secondary">
+                  Google-акаунт прив’язано: можна входити через нього
+                </Text>
+              ) : (
+                <LinkGoogle onResult={show} />
+              )}
+            </View>
+          )}
         </View>
       </FormScreen>
 

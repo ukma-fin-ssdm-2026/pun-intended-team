@@ -37,7 +37,6 @@ enum AuthMethodType {
 }
 
 enum VerificationChannel {
-  telegram
   sms
 
   @@map("verification_channel")
