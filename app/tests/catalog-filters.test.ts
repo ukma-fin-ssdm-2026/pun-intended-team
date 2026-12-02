@@ -72,13 +72,13 @@ describe('eventQuery', () => {
     expect(eventQuery(noFilters, now).categoryIds).toBeUndefined();
   });
 
-  test('sends the point and the radius with "Поруч зі мною"', () => {
+  test('sends the point and the radius with a distance', () => {
     const query = eventQuery({ ...noFilters, near: { lat: 50.45, lng: 30.524 }, radiusKm: 5 }, now);
 
     expect([query.lat, query.lng, query.radiusKm]).toEqual([50.45, 30.524, 5]);
   });
 
-  test('sends no point without "Поруч зі мною"', () => {
+  test('sends no point without a distance', () => {
     const query = eventQuery({ ...noFilters, radiusKm: 5 }, now);
 
     expect([query.lat, query.lng, query.radiusKm]).toEqual([undefined, undefined, undefined]);
@@ -95,7 +95,7 @@ describe('hasFilters', () => {
     ['a category', { categoryIds: ['c1'] }],
     ['a quick day', { when: 'today' }],
     ['picked days', { dates: { from: '2026-11-11', to: '2026-11-12' } }],
-    ['"Поруч зі мною"', { near: { lat: 50.45, lng: 30.524 } }],
+    ['a distance', { near: { lat: 50.45, lng: 30.524 } }],
   ];
   test.each(narrowing)('is true with %s', (_, filters) => {
     expect(hasFilters({ ...noFilters, ...filters })).toBe(true);

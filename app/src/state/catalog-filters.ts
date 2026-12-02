@@ -9,7 +9,7 @@ type FilterableEvent = components['schemas']['Event'];
 
 export type When = 'today' | 'tomorrow' | 'weekend';
 
-// The radius choices of "Поруч зі мною", in kilometres; the API takes up to 50.
+// The distance chips of "Де", in kilometres; the API takes up to 50.
 export const RADIUS_OPTIONS = [1, 3, 5, 10] as const;
 export type RadiusKm = (typeof RADIUS_OPTIONS)[number];
 const DEFAULT_RADIUS_KM: RadiusKm = 3;
@@ -26,7 +26,7 @@ type CatalogFilters = {
   when: When | null;
   // Days picked in Д1.1 that are not one of the quick choices; set only while `when` is null.
   dates: DateRange | null;
-  // "Поруч зі мною": where the user was when they turned it on, rounded; null while it is off.
+  // Where the user was when they picked a distance, rounded; null while the distance filter is off.
   near: Point | null;
   radiusKm: RadiusKm;
 };

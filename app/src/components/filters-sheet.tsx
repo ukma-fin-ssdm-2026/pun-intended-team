@@ -21,6 +21,7 @@ import {
   toggleCategory,
   toggleWhen,
   useCatalogFilters,
+  type RadiusKm,
   type When,
 } from '@/state/catalog-filters';
 
@@ -66,26 +67,39 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
   const insets = useSafeAreaInsets();
   const filters = useCatalogFilters();
   const count = filterEvents(events, filters).length;
-  // "Обрати дати" opens Д1.1 and "Поруч зі мною" Д1.2 in place of the sheet; both return to it.
+  // "Обрати дати" opens Д1.1 and a distance chip, while the location is unknown, Д1.2 in place of the sheet; both
+  // return to it.
   const [view, setView] = useState<'filters' | 'dates' | 'location'>('filters');
   const back = () => setView('filters');
   const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState<keyof typeof locationNotices>();
+  // The distance tapped before the location is known; applied once it is.
+  const [pendingRadius, setPendingRadius] = useState<RadiusKm>();
 
-  const turnOnNearMe = async () => {
+  const locateAndApply = async (radiusKm: RadiusKm | undefined) => {
     back();
     setLocating(true);
     setLocationNotice(undefined);
     const result = await locateUser();
     setLocating(false);
-    if (result.status === 'located') setNear(result.point);
-    else setLocationNotice(result.status);
+    if (result.status === 'located') {
+      setNear(result.point);
+      if (radiusKm) setRadius(radiusKm);
+    } else {
+      setLocationNotice(result.status);
+    }
   };
 
-  const toggleNearMe = () => {
+  const pressRadius = (radiusKm: RadiusKm) => {
     if (locating) return;
-    if (filters.near) setNear(null);
-    else setView('location');
+    if (!filters.near) {
+      setPendingRadius(radiusKm);
+      setView('location');
+    } else if (filters.radiusKm === radiusKm) {
+      setNear(null);
+    } else {
+      setRadius(radiusKm);
+    }
   };
 
   return (
@@ -144,25 +158,18 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
                 />
               </Section>
               <Section title="Де">
-                <FilterChip
-                  label={locating ? 'Визначаємо, де ти…' : 'Поруч зі мною'}
-                  icon="pin"
-                  selected={!!filters.near}
-                  onPress={toggleNearMe}
-                />
-                {filters.near &&
-                  RADIUS_OPTIONS.map((radiusKm) => (
-                    <FilterChip
-                      key={radiusKm}
-                      label={`До ${radiusKm} км`}
-                      selected={filters.radiusKm === radiusKm}
-                      onPress={() => setRadius(radiusKm)}
-                    />
-                  ))}
+                {RADIUS_OPTIONS.map((radiusKm) => (
+                  <FilterChip
+                    key={radiusKm}
+                    label={`До ${radiusKm} км`}
+                    selected={!!filters.near && filters.radiusKm === radiusKm}
+                    onPress={() => pressRadius(radiusKm)}
+                  />
+                ))}
               </Section>
-              {locationNotice && (
+              {(locating || locationNotice) && (
                 <Text accessibilityLiveRegion="polite" className="-mt-3 font-inter text-caption text-text-secondary">
-                  {locationNotices[locationNotice]}
+                  {locating ? 'Визначаємо, де ти…' : locationNotice && locationNotices[locationNotice]}
                 </Text>
               )}
             </ScrollView>
@@ -173,7 +180,7 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
       </Overlay>
 
       {visible && view === 'dates' && <DatesSheet visible onClose={back} />}
-      <LocationDialog visible={visible && view === 'location'} onClose={back} onAllow={() => void turnOnNearMe()} />
+      <LocationDialog visible={visible && view === 'location'} onClose={back} onAllow={() => void locateAndApply(pendingRadius)} />
     </>
   );
 }
