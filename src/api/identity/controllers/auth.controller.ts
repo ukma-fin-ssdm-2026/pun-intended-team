@@ -138,8 +138,11 @@ export class AuthController {
       },
     },
   })
-  async signIn(@Input() { body }: RouteInput<typeof SignInRequest>): Promise<SessionTokensResponse> {
-    return withType(await this.authService.signIn(body.phone, body.password));
+  async signIn(
+    @Input() { body }: RouteInput<typeof SignInRequest>,
+    @ClientIp() ip: string | undefined,
+  ): Promise<SessionTokensResponse> {
+    return withType(await this.authService.signIn(body.phone, body.password, ip));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -215,8 +218,9 @@ export class AuthController {
   })
   async resetPassword(
     @Input() { body }: RouteInput<typeof ConfirmPasswordResetRequest>,
+    @ClientIp() ip: string | undefined,
   ): Promise<SessionTokensResponse> {
-    return withType(await this.authService.resetPassword(body));
+    return withType(await this.authService.resetPassword(body, ip));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -247,8 +251,9 @@ export class AuthController {
   async setPassword(
     @CurrentAccount() account: AccountCaller,
     @Input() { body }: RouteInput<typeof SetPasswordRequest>,
+    @ClientIp() ip: string | undefined,
   ): Promise<void> {
-    await this.authService.setPassword(account.accountId, account.sessionId, body.password, body.currentPassword);
+    await this.authService.setPassword(account.accountId, account.sessionId, body.password, body.currentPassword, ip);
   }
 
   @Endpoint({

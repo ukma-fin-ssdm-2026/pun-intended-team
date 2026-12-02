@@ -1008,6 +1008,7 @@ describe('AuthService audit log', () => {
 
   test('records a password change', async () => {
     const { service, accounts, jobs } = makeService();
+    accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
 
     await service.setPassword(ACCOUNT_ID, SESSION_ID, 'a new long passphrase', PASSWORD, IP);
@@ -1019,6 +1020,7 @@ describe('AuthService audit log', () => {
 
   test('records a wrong current password as a failed password change', async () => {
     const { service, accounts, passwordHasher, jobs } = makeService();
+    accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
     passwordHasher.verify.mock.mockImplementation(() => Promise.resolve(false));
 
