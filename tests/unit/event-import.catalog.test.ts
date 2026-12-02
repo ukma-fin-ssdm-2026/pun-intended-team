@@ -116,10 +116,10 @@ function makeCatalog(provider: EventProvider) {
     findAll: mock.fn(() => Promise.resolve(categories)),
     findById: mock.fn((id: string) => Promise.resolve(categories.find((category) => category.id === id))),
   } as unknown as CategoriesRepository;
-  const categoriesService = new CategoriesService(categoriesRepository);
+  const jobs = aJobQueue() as unknown as JobQueue;
+  const categoriesService = new CategoriesService(categoriesRepository, jobs);
   const { eventsRepository, venuesRepository } = catalogReading(categories);
   const transactions = aTransactionRunner();
-  const jobs = aJobQueue() as unknown as JobQueue;
   return {
     importService: new EventImportService(
       [provider],

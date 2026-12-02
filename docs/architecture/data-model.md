@@ -25,9 +25,9 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 
 | Entity | Key | Main attributes |
 |---|---|---|
-| **Account** | PK `id` | `role` (user / admin), `contact_identifier` (S, encrypted) — the verified phone number (E.164), revealed on a mutual match unless `Profile.share_phone` is off; null while sign-in is Google-only ([ADR-004](decisions/ADR-004.md)), `contact_hash` (UK, nullable) — HMAC of the number with a key from the main server's env file; the encrypted value cannot be indexed, so uniqueness and every lookup go through the hash, `date_of_birth` (S, SAFE-001), `status` (pending / active / banned) — `pending` until the date of birth passes the age check; a pending account can only finish registration, `failed_signins`, `failed_signins_since` — the first failure counted in the current 15-minute window, `locked_until` (SEC-007). Administrator accounts are created by the team. |
+| **Account** | PK `id` | `role` (user / admin), `contact_identifier` (S, encrypted) — the verified phone number (E.164), revealed on a mutual match unless `Profile.share_phone` is off; null for the accounts registered with Google under [ADR-004](decisions/ADR-004.md), `contact_hash` (UK, nullable) — HMAC of the number with a key from the main server's env file; the encrypted value cannot be indexed, so uniqueness and every lookup go through the hash, `date_of_birth` (S, SAFE-001), `status` (pending / active / banned) — `pending` until the date of birth passes the age check; a pending account can only finish registration, `failed_signins`, `failed_signins_since` — the first failure counted in the current 15-minute window, `locked_until` (SEC-007). Administrator accounts are created by the team. |
 | **AuthMethod** | PK `id` | `account_id` FK, `type` (password / google), `secret` — argon2id hash (C) for a password, Google `sub` (P) for Google; UK (`account_id`, `type`), UK (`type`, `secret`) |
-| **VerificationCode** | PK `id` | `contact` (S, encrypted) — phone number, `contact_hash` — for the resend throttle, `channel` (telegram / sms) — Telegram Gateway API first, SMS as fallback; null until a provider takes the code, `provider_request_id` — for delivery checks and cost tracking, `code_hash` (C), `purpose` (registration / reset), `sent_at`, `expires_at`, `attempts`, `used_at` (SEC-008). No FK: the code is sent before the account exists. |
+| **VerificationCode** | PK `id` | `contact` (S, encrypted) — phone number, `contact_hash` — for the resend throttle, `channel` (sms) — null until the provider takes the code, `provider_request_id` — for delivery checks and cost tracking, `code_hash` (C), `purpose` (registration / reset), `sent_at`, `expires_at`, `attempts`, `used_at` (SEC-008). No FK: the code is sent before the account exists. |
 | **RefreshToken** | PK `id` | `account_id` FK, `token_hash` (C), `previous_token_hash` (C) and `rotated_at` — the hash the last renewal replaced and when, accepted for 60 s as the retry of a lost answer (REL-08), `expires_at`, `revoked_at` (SEC-005). One row is one session: access tokens carry its ID, so a sign-out or ban takes effect on the next request; rotation replaces the hash in the same row. |
 
 ### profiles
@@ -35,7 +35,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 | Entity | Key | Main attributes |
 |---|---|---|
 | **Profile** | PK = FK `account_id` | `username` (P, UK, required, case-insensitive), `display_name` (P), `description` (P), `occupation` (P) — studies or work, free text, `communication_format` (S, nullable until picked during onboarding) — the default that pre-fills `Application.desired_company`; the API calls `casual` `company`, `gender` (S; female / male / other, nullable: profiles made before it was asked have none and are incomplete until the user picks one) — matching filters on it ([matching](mechanisms/matching.md), policy), `gender_description` (S) — the user's own words for `other`, at most 50 characters; set only with `other`, `share_phone` (default true), `safety_notice` (not_acknowledged / acknowledged / hidden, default not_acknowledged; FR-032, SAFE-002), `photo_id` and `cover_id` (FK → Image, UK, nullable) — the avatar and the cover behind it |
-| **LinkedAccount** | PK `id` | `profile_id` FK, `app` (telegram / instagram / … — enum defined in code), `username` (S, encrypted) — the bare handle in a social network, revealed on a mutual match; a profile keeps at least one while sign-in is Google-only; UK (`profile_id`, `app`) |
+| **LinkedAccount** | PK `id` | `profile_id` FK, `app` (telegram / instagram / … — enum defined in code), `username` (S, encrypted) — the bare handle in a social network, revealed on a mutual match; a profile keeps at least one, since the phone number can be hidden or missing; UK (`profile_id`, `app`) |
 | **Interest** | PK `id` | `name` (UK) — a fixed list seeded at launch; users pick from it, `group_name` — the heading it is shown under, `group_position` — the order of its group; columns rather than a table, since groups have no data of their own |
 | **ProfileInterest** | PK (`profile_id`, `interest_id`) | junction table |
 
@@ -86,7 +86,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 |---|---|---|
 | **ReportCase** | PK `id` | `target_type` (account / listing), `target_account_id` or `target_listing_id` FK (exactly one set), `status` (open / resolved), `resolution` (banned / removed / dismissed), `resolved_by` FK → Account (admin), `resolved_at`. At most one open case per target (FR-026). |
 | **Report** | PK `id` | `case_id` FK, `reporter_id` FK, `reason`, `comment` (P) |
-| **AuditLog** | PK `id` | `created_at`, `actor_id`, `action`, `target_type`, `target_id`, `result`, `ip_address` (P). Append-only; `actor_id` has no FK so records outlive accounts (SEC-004). Other modules write it through an `audit.record` job enqueued in the same transaction as the action. |
+| **AuditLog** | PK `id` | `created_at`, `actor_id`, `action`, `target_type`, `target_id`, `result`, `ip_address` (P), `job_id` (unique). Append-only; `actor_id` has no FK so records outlive accounts (SEC-004). Other modules write it through an `audit.record` job enqueued once the action succeeded; `job_id` keeps a retried job from writing its record twice. The actions and their results are listed in [`audit-record.ts`](../../src/core/jobs/types/audit-record.ts). Deleted after 90 days by `moderation.retention`. |
 
 ### notifications
 
@@ -165,7 +165,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 | A cover's crop is all set or all null, and lies inside the picture | CHECK on Image; its shape (390:200) is set by the service (images) |
 | A failure count has the start of its window (SEC-007) | CHECK (`(failed_signins = 0) = (failed_signins_since IS NULL)`) and CHECK (`failed_signins >= 0`); the threshold of 5 is checked by the service (identity) |
 | Both applications of a Match belong to the same event and list at least one day in common | service (matching), under the per-event lock |
-| At least one shared contact (`share_phone` or a linked account) | service (profiles): a linked account, while sign-in is Google-only and there is no phone — spans two tables |
+| At least one shared contact (`share_phone` or a linked account) | service (profiles): a linked account, since the phone number can be hidden or missing — spans two tables |
 | Only verified organizations publish events; organization accounts do not apply for matching | service — the data lives in other modules |
 
 ## 4. Personal and Sensitive Data

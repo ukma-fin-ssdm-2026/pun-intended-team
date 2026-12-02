@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { MonthCalendar } from '@/components/month-calendar';
 import { Button } from '@/components/ui/button';
+import { MonthCalendar } from '@/components/ui/month-calendar';
 import { SelectChip } from '@/components/ui/select-chip';
 import { Sheet } from '@/components/ui/sheet';
 import { kyivDay, monthOf, type KyivDay } from '@/dates';
@@ -78,6 +78,7 @@ export function DatesSheet({ visible, onClose }: Props) {
         onMonthChange={setMonth}
         today={today}
         isSelected={(day) => !!draft && day >= draft.from && day <= draft.to}
+        isDisabled={(day) => day < today}
         onPick={(day) => setDraft((current) => pick(current, day))}
       />
 

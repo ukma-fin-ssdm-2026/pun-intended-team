@@ -213,7 +213,7 @@ export function weekendDays(today: KyivDay): KyivDay[] {
 }
 
 // Nominative, as in the calendar header "Жовтень 2026".
-const monthsNominative = [
+export const monthsNominative = [
   'Січень',
   'Лютий',
   'Березень',

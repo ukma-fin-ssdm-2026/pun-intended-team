@@ -9,7 +9,7 @@ import { tabBarSafeArea } from '@/components/ui/tab-bar-shape';
 import { accountHome, useAccountKind } from '@/hooks/use-account-kind';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useProfile } from '@/hooks/use-profile';
-import { isOrganizationSignUp } from '@/state/google-registration';
+import { isOrganizationSignUp } from '@/state/auth-flow';
 import { openGuestDialog, useSession } from '@/state/session';
 
 // Route file of each tab; the catalog is the app's start screen, so it is `index`.

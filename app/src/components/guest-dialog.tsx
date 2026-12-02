@@ -1,27 +1,29 @@
 // Written with the help of Claude
 // AI Usage: "Увійди, щоб знайти компанію" dialog from the Figma "02.2 Сторінка події · гість" screen; reviewed by Daryna
 // Halytska.
-import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
 
-import { GoogleButton } from '@/components/auth/google-button';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Overlay } from '@/components/ui/overlay';
-import { Snackbar } from '@/components/ui/snackbar';
-import { useGoogleAuth } from '@/hooks/use-google-auth';
 import { colors, shadows } from '@/styles/tokens';
 
 type Props = {
   visible: boolean;
   // "Не зараз", the backdrop and the Android back button.
   onClose: () => void;
-  // Before the app leaves for the catalog, В5 or С3; the caller hides the dialog its own way.
+  // Before the app opens В5 Реєстрація or В4 Вхід; the caller hides the dialog its own way.
   onLeave: () => void;
 };
 
-// Signs in or up with Google right here; a new account goes on to В5 for the date of birth.
 export function GuestDialog({ visible, onClose, onLeave }: Props) {
-  const google = useGoogleAuth(onLeave);
+  const router = useRouter();
+  const open = (route: '/sign-up' | '/sign-in') => {
+    onLeave();
+    router.push(route);
+  };
+
   return (
     <Overlay visible={visible} onClose={onClose} placement="center">
       <View
@@ -37,19 +39,15 @@ export function GuestDialog({ visible, onClose, onLeave }: Props) {
             Увійди, щоб знайти компанію
           </Text>
           <Text className="text-center font-inter text-caption text-text-secondary">
-            Переглядати події можна й так, а метчі доступні після входу. Це займе хвилину.
+            Переглядати події можна й так, а метчі доступні після реєстрації. Це займе хвилину.
           </Text>
         </View>
-        <GoogleButton
-          variant="dark"
-          loading={google.loading}
-          onIdToken={google.continueWithGoogle}
-          onFailure={google.showSnackbar}
-        />
-        <Button label="Не зараз" variant="light" onPress={onClose} />
+        <Button label="Зареєструватися" variant="dark" onPress={() => open('/sign-up')} />
+        <Button label="Увійти" variant="light" onPress={() => open('/sign-in')} />
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8} className="items-center">
+          <Text className="font-inter-medium text-label text-text-secondary">Не зараз</Text>
+        </Pressable>
       </View>
-      {/* Inside the modal, so it shows above the dialog. */}
-      {google.snackbar && <Snackbar {...google.snackbar} />}
     </Overlay>
   );
 }

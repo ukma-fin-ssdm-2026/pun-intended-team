@@ -100,18 +100,10 @@ package "infra (InfraModule, global)" as INFRA {
   package messaging {
     class ConsoleMessagingProvider
     class DisabledMessagingProvider
-    class FallbackMessagingProvider
-    interface CodeSender {
-      +send(phone, code)
-    }
-    class TelegramGatewaySender
-    class TurboSmsSender
+    class TurboSmsMessagingProvider
     note as MESSAGING_NOTE
       MESSAGING_PROVIDER picks one:
-      disabled, console, or telegram:
-      FallbackMessagingProvider with
-      Telegram Gateway first, then
-      TurboSMS when it is configured
+      disabled, console or turbosms
     end note
   }
   package push {
@@ -163,7 +155,7 @@ PasswordHasher <|.. Argon2PasswordHasher
 CodeHasher <|.. HmacCodeHasher
 MessagingProvider <|.. ConsoleMessagingProvider
 MessagingProvider <|.. DisabledMessagingProvider
-MessagingProvider <|.. FallbackMessagingProvider
+MessagingProvider <|.. TurboSmsMessagingProvider
 JobQueue <|.. PgBossJobQueue
 PushProvider <|.. ExpoPushProvider
 
@@ -171,11 +163,6 @@ PushProvider <|.. ExpoPushProvider
 PrismaAccountsRepository --> PersonalDataCipher
 PrismaProfilesRepository --> PersonalDataCipher
 PrismaVerificationCodesRepository --> PersonalDataCipher
-
-' the fallback provider tries each code sender in turn
-FallbackMessagingProvider --> CodeSender
-CodeSender <|.. TelegramGatewaySender
-CodeSender <|.. TurboSmsSender
 
 legend right
   Solid arrow: calls (constructor injection)

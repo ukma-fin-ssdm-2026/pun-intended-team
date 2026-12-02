@@ -5,8 +5,8 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { MonthCalendar } from '@/components/month-calendar';
 import { Button } from '@/components/ui/button';
+import { MonthCalendar } from '@/components/ui/month-calendar';
 import { Sheet } from '@/components/ui/sheet';
 import { monthOf, type KyivDay } from '@/dates';
 
@@ -39,6 +39,7 @@ export function PostDateSheet({ visible, onClose, today, initial, onPick }: Prop
         today={today}
         firstMonth={monthOf(today)}
         isSelected={(day) => day === draft}
+        isDisabled={(day) => day < today}
         onPick={setDraft}
       />
 

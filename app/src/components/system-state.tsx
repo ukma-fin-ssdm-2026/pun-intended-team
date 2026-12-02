@@ -20,7 +20,8 @@ type Props = {
   description: string;
   // A line under the description, e.g. the С3 countdown.
   note?: string;
-  action: { label: string; onPress: () => void };
+  // Left out where there is nothing to do, e.g. in an unsupported browser.
+  action?: { label: string; onPress: () => void };
   // The text link under the button; without onPress it is shown but does nothing, as in the prototype.
   link?: { label: string; onPress?: () => void };
 };
@@ -66,9 +67,11 @@ export function SystemState({ icon, title, description, note, action, link }: Pr
           className={`items-center gap-[18px] px-5 pt-10 ${isDesktop ? 'w-[480px] self-center' : ''}`}
           style={{ paddingBottom: isDesktop ? 0 : Math.max(ACTIONS_BOTTOM, insets.bottom) }}
         >
-          <View className="self-stretch">
-            <Button label={action.label} onPress={action.onPress} />
-          </View>
+          {action && (
+            <View className="self-stretch">
+              <Button label={action.label} onPress={action.onPress} />
+            </View>
+          )}
           {link &&
             (link.onPress ? (
               <Pressable accessibilityRole="link" onPress={link.onPress}>

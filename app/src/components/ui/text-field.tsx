@@ -37,8 +37,11 @@ export function TextField({ label, required = false, error, list, onFocus, onBlu
           onPress={list.onPress}
           className={`flex-row items-center gap-2.5 ${box}`}
         >
-          <Text numberOfLines={1} className="flex-1 font-inter text-body text-text-primary">
-            {inputProps.value}
+          <Text
+            numberOfLines={1}
+            className={`flex-1 font-inter text-body ${inputProps.value ? 'text-text-primary' : 'text-text-secondary'}`}
+          >
+            {inputProps.value || inputProps.placeholder}
           </Text>
           <View style={{ transform: [{ rotate: '90deg' }] }}>
             <Icon name="field-chevron" size={18} color={colors.text.secondary} />
@@ -49,7 +52,8 @@ export function TextField({ label, required = false, error, list, onFocus, onBlu
           <TextInput
             accessibilityLabel={label}
             placeholderTextColor={colors.text.secondary}
-            className="font-inter text-body text-text-primary"
+            // A read-only value is shown in the secondary colour, so it does not look editable.
+            className={`font-inter text-body ${inputProps.editable === false ? 'text-text-secondary' : 'text-text-primary'}`}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

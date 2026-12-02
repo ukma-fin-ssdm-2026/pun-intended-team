@@ -49,7 +49,7 @@ describe(RATE_LIMIT, () => {
     const api = await startApi({ ...environment(), [RATE_LIMIT]: '' });
 
     try {
-      const response = await fetch(`${api.url}/api/v1/auth/google/register`, {
+      const response = await fetch(`${api.url}/api/v1/auth/google`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ idToken: 'not-a-token' }),

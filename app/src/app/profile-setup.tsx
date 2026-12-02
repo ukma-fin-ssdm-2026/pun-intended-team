@@ -26,7 +26,6 @@ import { InterestsSheet } from '@/components/profile/profile-sheets';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { TextField } from '@/components/ui/text-field';
 import { useInterests } from '@/hooks/use-interests';
-import { takeProfileSuggestion } from '@/state/google-registration';
 import { restoredDraftSnackbar, useProfileDraft, useStoredProfileDraft } from '@/state/profile-drafts';
 import { useRandomText } from '@/random-texts';
 
@@ -43,13 +42,11 @@ type SetupDraft = {
 };
 
 export default function ProfileSetupScreen() {
-  // Read once: "Скинути" goes back to the Google name, not to empty fields.
-  const [suggestion] = useState(takeProfileSuggestion);
   const stored = useStoredProfileDraft<SetupDraft>('setup');
   if (!stored.loaded) return <Stack.Screen options={{ headerShown: false }} />;
   const empty: SetupDraft = {
-    name: suggestion.displayName,
-    username: suggestion.username,
+    name: '',
+    username: '',
     occupation: '',
     about: '',
     gender: { gender: null, description: '' },

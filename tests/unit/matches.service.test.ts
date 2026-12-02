@@ -7,6 +7,8 @@ import { DomainError } from '../../dist/core/common/domain-error.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
 import type { TransactionRunner } from '../../dist/core/common/transaction-runner.js';
 import type { MatchesRepository } from '../../dist/core/matching/repositories/matches.repository.js';
+import type { JobQueue } from '../../dist/core/jobs/adapters/job-queue.js';
+import { AUDIT_RECORD_JOB } from '../../dist/core/jobs/types/audit-record.js';
 import { MatchesService } from '../../dist/core/matching/services/matches.service.js';
 import type { MatchingService } from '../../dist/core/matching/services/matching.service.js';
 import type { Application } from '../../dist/core/matching/types/application.js';
@@ -16,6 +18,7 @@ import type { Contacts, PublicProfile } from '../../dist/core/profiles/types/pro
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
 import { EVENT_ID } from './fixtures/catalog.ts';
 import { NOW, useFixedClock } from './fixtures/clock.ts';
+import { aJobQueue, enqueued } from './fixtures/jobs.ts';
 
 const TX = {} as Transaction;
 const STRANGER_ID = 'a0000000-0000-4000-8000-000000000003';
@@ -117,14 +120,16 @@ function makeService(stored: MatchRecord | null = aMatch()) {
     }),
   };
   const transactions = { run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)) };
+  const jobs = aJobQueue();
   const service = new MatchesService(
     matchesRepository as unknown as MatchesRepository,
     eventSessionsService as unknown as EventSessionsService,
     profilesService as unknown as ProfilesService,
     matchingService as unknown as MatchingService,
     transactions as unknown as TransactionRunner,
+    jobs as unknown as JobQueue,
   );
-  return { service, calls, matchesRepository, profilesService, matchingService };
+  return { service, calls, matchesRepository, profilesService, matchingService, jobs };
 }
 
 function isDomainError(code: string) {
@@ -306,12 +311,35 @@ describe('MatchesService.getContacts', () => {
     assert.deepEqual(contacts, CONTACTS);
   });
 
+  // SEC-004: the first reveal to this participant; later ones find it recorded.
+  test('has the reveal recorded once in the audit log', async () => {
+    const { service, jobs } = makeService(aMatch({ status: 'mutual' }));
+
+    await service.getContacts(ACCOUNT_ID, 'match-1');
+
+    assert.deepEqual(enqueued(jobs), [
+      [
+        AUDIT_RECORD_JOB,
+        {
+          actorId: ACCOUNT_ID,
+          action: 'match.contacts_reveal',
+          targetType: 'match',
+          targetId: 'match-1',
+          result: 'revealed',
+          once: true,
+        },
+        undefined,
+      ],
+    ]);
+  });
+
   for (const status of ['proposed', 'accepted_a', 'accepted_b', 'declined', 'cancelled'] as const) {
     test(`reports a ${status} match as missing`, async () => {
-      const { service, profilesService } = makeService(aMatch({ status }));
+      const { service, profilesService, jobs } = makeService(aMatch({ status }));
 
       await assert.rejects(service.getContacts(ACCOUNT_ID, 'match-1'), isDomainError('NOT_FOUND'));
       assert.equal(profilesService.revealContacts.mock.callCount(), 0);
+      assert.deepEqual(enqueued(jobs), []);
     });
   }
 

@@ -1,5 +1,5 @@
 // Written with the help of Claude
-export type DeliveryChannel = 'telegram' | 'sms';
+export type DeliveryChannel = 'sms';
 
 /** How a verification code went out, kept for delivery checks and cost tracking. */
 export interface CodeDelivery {
