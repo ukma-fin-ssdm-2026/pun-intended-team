@@ -8,13 +8,16 @@ import type {
 } from '../../catalog/types/organization.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import type { Page, PageRequest } from '../../common/page.ts';
+import { AuditAction, type AuditResult } from '../../jobs/types/audit-record.ts';
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
 import { AuditLogRepository } from '../repositories/audit-log.repository.ts';
 import type { OrganizationRequestReview } from '../types/organization-review.ts';
 
-const actions: Record<VerificationDecision, string> = {
-  verified: 'organization.approve',
-  rejected: 'organization.reject',
+type DecisionAction = typeof AuditAction.OrganizationApprove | typeof AuditAction.OrganizationReject;
+
+const actions: Record<VerificationDecision, DecisionAction> = {
+  verified: AuditAction.OrganizationApprove,
+  rejected: AuditAction.OrganizationReject,
 };
 
 /** Administrators verify or reject organization requests (FR-003); every decision is audited (SEC-004). */
@@ -73,7 +76,12 @@ export class OrganizationReviewService {
     });
   }
 
-  private async audit(actorId: string, action: string, accountId: string, result: string): Promise<void> {
+  private async audit(
+    actorId: string,
+    action: DecisionAction,
+    accountId: string,
+    result: AuditResult<DecisionAction>,
+  ): Promise<void> {
     await this.auditLogRepository.record({ actorId, action, targetType: 'organization', targetId: accountId, result });
   }
 }

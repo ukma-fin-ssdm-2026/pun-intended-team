@@ -2,13 +2,19 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../common/domain-error.ts';
 import { slugify, uniqueSlug } from '../../common/slug.ts';
+import { JobQueue } from '../../jobs/adapters/job-queue.ts';
+import { recordAudit } from '../../jobs/services/audit-trail.ts';
+import { AuditAction } from '../../jobs/types/audit-record.ts';
 import { CategoriesRepository } from '../repositories/categories.repository.ts';
 import type { Category, CategoryChanges, CategoryInput } from '../types/category.ts';
 import { normalizeCategoryName } from './category-name.ts';
 
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly categoriesRepository: CategoriesRepository) {}
+  constructor(
+    private readonly categoriesRepository: CategoriesRepository,
+    private readonly jobs: JobQueue,
+  ) {}
 
   /** A category users can pick. */
   async findActive(id: string): Promise<Category | undefined> {
@@ -37,27 +43,50 @@ export class CategoriesService {
    * Adds a category with its name normalized (`normalizeCategoryName`) and a slug made from it; a taken slug gets
    * a number: `kino-2`.
    */
-  async create(input: CategoryInput): Promise<Category> {
+  async create(adminId: string, input: CategoryInput): Promise<Category> {
     const name = normalizeCategoryName(input.name);
     const taken = new Set((await this.categoriesRepository.findAll()).map((category) => category.slug));
-    return this.categoriesRepository.create({
+    const category = await this.categoriesRepository.create({
       name,
       isActive: input.isActive,
       slug: uniqueSlug(slugify(name), taken),
     });
+    await recordAudit(this.jobs, {
+      actorId: adminId,
+      action: AuditAction.CategoryCreate,
+      targetType: 'category',
+      targetId: category.id,
+      result: 'created',
+    });
+    return category;
   }
 
   /** Renames or (de)activates a category, the name normalized as on create; its slug stays as it is. */
-  async update(id: string, { name, isActive }: CategoryChanges): Promise<Category> {
+  async update(adminId: string, id: string, { name, isActive }: CategoryChanges): Promise<Category> {
     await this.getById(id);
-    return this.categoriesRepository.update(id, {
+    const category = await this.categoriesRepository.update(id, {
       name: name === undefined ? undefined : normalizeCategoryName(name),
       isActive,
     });
+    await recordAudit(this.jobs, {
+      actorId: adminId,
+      action: AuditAction.CategoryUpdate,
+      targetType: 'category',
+      targetId: id,
+      result: 'updated',
+    });
+    return category;
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(adminId: string, id: string): Promise<void> {
     await this.getById(id);
     await this.categoriesRepository.delete(id);
+    await recordAudit(this.jobs, {
+      actorId: adminId,
+      action: AuditAction.CategoryDelete,
+      targetType: 'category',
+      targetId: id,
+      result: 'deleted',
+    });
   }
 }

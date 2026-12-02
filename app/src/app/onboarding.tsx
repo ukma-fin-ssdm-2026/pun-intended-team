@@ -17,14 +17,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { GoogleButton } from '@/components/auth/google-button';
 import { EventsCollage } from '@/components/onboarding/events-collage';
 import { Button } from '@/components/ui/button';
 import { CoralGradient } from '@/components/ui/coral-gradient';
 import { Glass } from '@/components/ui/glass';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { Snackbar, type SnackbarContent } from '@/components/ui/snackbar';
-import { useGoogleAuth } from '@/hooks/use-google-auth';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { setGuest } from '@/state/session';
 import { colors } from '@/styles/tokens';
@@ -71,28 +68,16 @@ type ActionsProps = {
   page: number;
   onDot: (page: number) => void;
   onNext: () => void;
-  onIdToken: (idToken: string) => void;
-  onGoogleFailure: (snackbar: SnackbarContent) => void;
-  googleLoading: boolean;
+  onSignUp: () => void;
+  onSignIn: () => void;
   onGuest: () => void;
   onOrganizations: () => void;
   onHeight: (height: number) => void;
 };
 
 // "02 Дії" stays in place while the slides move: the step indicator only moves its active dot, and the main button is
-// "Далі" until В3, where it becomes Google's, for signing in and signing up alike. "Увійти" on В1 and В2 leads to В3.
-// Figma spaces it 18 px apart (В2, В3).
-function Actions({
-  page,
-  onDot,
-  onNext,
-  onIdToken,
-  onGoogleFailure,
-  googleLoading,
-  onGuest,
-  onOrganizations,
-  onHeight,
-}: ActionsProps) {
+// "Далі" until В3, where it becomes "Зареєструватися". Figma spaces it 18 px apart (В2, В3).
+function Actions({ page, onDot, onNext, onSignUp, onSignIn, onGuest, onOrganizations, onHeight }: ActionsProps) {
   const insets = useSafeAreaInsets();
   const last = page === PAGES - 1;
   return (
@@ -115,21 +100,13 @@ function Actions({
         ))}
       </View>
       <View className="w-full">
-        {last ? (
-          <GoogleButton variant="light" loading={googleLoading} onIdToken={onIdToken} onFailure={onGoogleFailure} />
-        ) : (
-          <Button label="Далі" onPress={onNext} />
-        )}
+        <Button label={last ? 'Зареєструватися' : 'Далі'} onPress={last ? onSignUp : onNext} />
       </View>
       <View className="flex-row items-center gap-3.5">
-        {!last && (
-          <>
-            <Pressable accessibilityRole="link" onPress={() => onDot(PAGES - 1)}>
-              <Text className="font-inter-medium text-label text-text-on-dark">Увійти</Text>
-            </Pressable>
-            <View className="size-1 rounded-full bg-white/[0.35]" />
-          </>
-        )}
+        <Pressable accessibilityRole="link" onPress={onSignIn}>
+          <Text className="font-inter-medium text-label text-text-on-dark">Увійти</Text>
+        </Pressable>
+        <View className="size-1 rounded-full bg-white/[0.35]" />
         <Pressable accessibilityRole="link" onPress={onGuest}>
           <Text className="font-inter-medium text-label text-text-on-dark-muted">Продовжити як гість</Text>
         </Pressable>
@@ -154,7 +131,6 @@ export default function OnboardingScreen() {
   const offset = useSharedValue(0);
   const [page, setPage] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
-  const google = useGoogleAuth();
   useStatusBarStyle('light');
 
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -284,9 +260,8 @@ export default function OnboardingScreen() {
         page={page}
         onDot={goTo}
         onNext={() => goTo(page + 1)}
-        onIdToken={google.continueWithGoogle}
-        onGoogleFailure={google.showSnackbar}
-        googleLoading={google.loading}
+        onSignUp={() => router.push('/sign-up')}
+        onSignIn={() => router.push('/sign-in')}
         // A guest starts a new history on the catalog (01.2).
         onGuest={() => {
           setGuest(true);
@@ -296,7 +271,6 @@ export default function OnboardingScreen() {
         onOrganizations={() => router.push('/for-organizations')}
         onHeight={setActionsHeight}
       />
-      {google.snackbar && <Snackbar {...google.snackbar} />}
     </View>
   );
 }

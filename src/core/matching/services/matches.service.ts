@@ -5,6 +5,9 @@ import type { EventSession } from '../../catalog/types/event-session.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import type { Transaction } from '../../common/transaction.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
+import { JobQueue } from '../../jobs/adapters/job-queue.ts';
+import { recordAudit } from '../../jobs/services/audit-trail.ts';
+import { AuditAction } from '../../jobs/types/audit-record.ts';
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
 import type { Contacts, PublicProfile } from '../../profiles/types/profile.ts';
 import { MatchesRepository } from '../repositories/matches.repository.ts';
@@ -21,6 +24,7 @@ export class MatchesService {
     private readonly profilesService: ProfilesService,
     private readonly matchingService: MatchingService,
     private readonly transactions: TransactionRunner,
+    private readonly jobs: JobQueue,
   ) {}
 
   /** The user's pending and mutual matches, soonest shared day first. */
@@ -81,6 +85,7 @@ export class MatchesService {
   /**
    * The other participant's contacts, only once the match is mutual; before that the match is reported missing
    * (SEC-001). A mutual match still holds them back until the caller has acknowledged the safety notice (SAFE-002).
+   * The audit log keeps the first reveal to each participant (SEC-004).
    */
   async getContacts(userId: string, id: string): Promise<Contacts> {
     const match = await this.requireOwn(userId, id);
@@ -90,7 +95,16 @@ export class MatchesService {
     if (!(await this.profilesService.hasAcknowledgedSafetyNotice(userId))) {
       throw new DomainError('SAFETY_NOTICE_REQUIRED', 'Acknowledge the safety notice first');
     }
-    return this.profilesService.getContacts(sidesOf(match, userId)!.other.userId);
+    const contacts = await this.profilesService.getContacts(sidesOf(match, userId)!.other.userId);
+    await recordAudit(this.jobs, {
+      actorId: userId,
+      action: AuditAction.ContactsReveal,
+      targetType: 'match',
+      targetId: id,
+      result: 'revealed',
+      once: true,
+    });
+    return contacts;
   }
 
   /** Runs `work` on the current state of the match, under the event lock, so no answer crosses a round (rule 7). */

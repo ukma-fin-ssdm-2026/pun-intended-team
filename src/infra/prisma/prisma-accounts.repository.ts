@@ -87,22 +87,6 @@ export class PrismaAccountsRepository implements AccountsRepository {
     return { id: account.id, phone, role, status, dateOfBirth };
   }
 
-  async createWithGoogle(subject: string): Promise<Account> {
-    try {
-      const account = await this.prisma.account.create({
-        data: { role: 'user', status: 'pending', authMethods: { create: { type: 'google', secret: subject } } },
-      });
-      return { id: account.id, phone: null, role: account.role, status: account.status, dateOfBirth: null };
-    } catch (error) {
-      const existing =
-        violatedIndex(error) === 'auth_methods_type_secret_key' ? await this.findByGoogleSubject(subject) : undefined;
-      if (!existing) {
-        throw error;
-      }
-      return existing;
-    }
-  }
-
   async activate(accountId: string, dateOfBirth: string): Promise<void> {
     await this.prisma.account.update({
       where: { id: accountId },

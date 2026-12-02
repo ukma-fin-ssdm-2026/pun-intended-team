@@ -14,7 +14,6 @@ Four requirements rule out a thin server and place the trust boundary at the API
 Both server processes are built from **one codebase and one image**, started in different roles. Modules are split by domain; processes are split only where isolation pays off — import parses untrusted external input and may require scraping (R-001).
 
 ## 2. Components
-
 This section and the next describe the target design. The **Status** column says how much of it is built: **built**, **partial** (what is missing is named, with its issue) or **not built**.
 
 | ID | Component | Responsibility | Status |
@@ -25,14 +24,14 @@ This section and the next describe the target design. The **Status** column says
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
 | EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (no issue yet) |
-| EXT-03 | Telegram Gateway API / SMS provider | Verification codes (FR-005, SEC-008). Telegram Gateway first, SMS as fallback. Paused for now: see [authentication](mechanisms/authentication.md), rule 6. | not built — the senders are in the code but not connected while sign-in is Google-only (#508) |
+| EXT-03 | TurboSMS | Verification codes by SMS (FR-005, SEC-008); see [authentication](mechanisms/authentication.md), rule 6. | not built — the senders are in the code but not connected while sign-in is Google-only (#508) |
 | EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). | built |
 
 ### 2.1 Main Server Modules
 
 | Module | Responsibility | Requirements | Status |
 |---|---|---|---|
-| identity | Registration by code, password and Google sign-in (Google-only for now, [ADR-004](decisions/ADR-004.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | partial — Google sign-in, tokens and the age check built; registration by code not connected (#508) |
+| identity | Registration by code, password and Google sign-in ([ADR-007](decisions/ADR-007.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | partial — Google sign-in, tokens and the age check built; registration by code not connected (#508) |
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built — the draft of FR-004 is kept by the client (#493) |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
 | matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | built — but it sends no match notifications, see notifications |
@@ -82,7 +81,7 @@ REST over HTTPS (TLS 1.2+), described by an **OpenAPI** spec generated from the 
 
 | Resource group | Access | Covers | Status |
 |---|---|---|---|
-| `/auth` | public, rate-limited | register, verify code, sign in, refresh, reset, guest token; Google registration and sign-in only for now ([ADR-004](decisions/ADR-004.md)) | partial — Google registration and sign-in, refresh, sign-out and guest token built; registration by code (#508) |
+| `/auth` | public, rate-limited | register, verify code, sign in with a password or Google, refresh, reset, guest token | partial — Google registration and sign-in, refresh, sign-out and guest token built; registration by code (#508) |
 | `/me`, `/profiles` | user | FR-002, FR-004, FR-032 | built under `/me`; there is no `/profiles`, the other participant's profile comes with the match |
 | `/events`, `/venues`, `/categories` | guest or user read; verified organization write (events, venues) | FR-006–FR-013 | partial — venues have no public read, they come with the events; no filter by location (#494) |
 | `/events/{id}/applications`, `/me/applications`, `/applications` | user | FR-016, FR-031 | built |
@@ -116,9 +115,9 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") | partial — immediate only; reminders (#506), "respond soon" (no issue yet) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
 | `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (no issue yet) |
-| `audit.record` | identity and the other modules below moderation | moderation | actor, action, target, result, IP address (not recorded yet) | immediate — moderation writes the AuditLog row (SEC-004) | not built — moderation writes its own rows directly; the other modules record nothing (#510) |
+| `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row; with `once`, only if the log has none for this actor, action and target (SEC-004) | not built — moderation writes its own rows directly; the other modules record nothing (#510) |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
-| `moderation.retention` | schedule | moderation | — | daily — audit log past retention (SEC-004) | not built (#510) |
+| `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | not built (#510) |
 | `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built (no issue yet) |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
@@ -139,7 +138,7 @@ Each process connects with its own database role; the import role can write only
 |---|---|---|---|
 | `EventProvider.fetch()` → raw records; `normalize(raw)` → event or skip | CMP-03 | one per provider | built — ArtWizard and Karabas |
 | `PushProvider.send(batch)` — up to 100 messages | notifications | Expo Push | built |
-| `MessagingProvider.sendCode(contact, code)` | notifications | Telegram Gateway API → SMS fallback chain | partial — Telegram Gateway and TurboSMS are implemented but not connected (#508) |
+| `MessagingProvider.sendCode(contact, code)` | notifications | SMS through TurboSMS | partial — Telegram Gateway and TurboSMS are implemented but not connected (#508) |
 | `GoogleIdTokens.verify(idToken)` → the Google subject id, or none for an invalid token | identity | Google | built |
 | `ImageProcessor.measure(content)`, `encode(content, options)` — reads, crops and re-encodes a picture | images | sharp (libvips), in process | built |
 

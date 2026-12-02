@@ -22,6 +22,7 @@ import { NotificationsService } from '../../dist/core/notifications/services/not
 import { PgBossJobQueue } from '../../dist/infra/jobs/pg-boss-job-queue.js';
 import { ImportPrismaService } from '../../dist/infra/prisma/import-prisma.service.js';
 import { PersonalDataCipher } from '../../dist/infra/prisma/personal-data-cipher.js';
+import { PrismaAuditLogRepository } from '../../dist/infra/prisma/prisma-audit-log.repository.js';
 import { PrismaDeviceTokensRepository } from '../../dist/infra/prisma/prisma-device-tokens.repository.js';
 import { PrismaImportedEventsRepository } from '../../dist/infra/prisma/prisma-imported-events.repository.js';
 import { PrismaNotificationsRepository } from '../../dist/infra/prisma/prisma-notifications.repository.js';
@@ -374,41 +375,99 @@ function newGoogleSubject(): string {
   return String(Math.floor(Math.random() * 1e15)).padStart(21, '1');
 }
 
-/** Starts registration with a new Google account and returns its subject and registration token. */
-async function newRegistrant(): Promise<{ subject: string; token: string }> {
-  const subject = newGoogleSubject();
-  const res = await call('POST', '/api/v1/auth/google/register', { body: { idToken: await googleIdToken(subject) } });
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  return { subject, token: res.body.accessToken };
+/** A random Ukrainian number, so every registration test starts fresh. */
+function newPhone(): string {
+  return `+38050${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
 }
 
-/** Registers a new Google account and returns its subject and access token. */
-async function newAccount(): Promise<{ subject: string; token: string }> {
-  const { subject, token } = await newRegistrant();
+/** Requests a code and reads it from the server's log, which shows only the last 4 digits of the phone. */
+async function requestCode(phone: string, path = '/api/v1/auth/register'): Promise<string> {
+  const logged = serverOutput.length;
+  const res = await call('POST', path, { body: { phone } });
+  assert.equal(res.status, 202, JSON.stringify(res.body));
+  const code = await loggedCode(phone, logged);
+  if (!code) {
+    throw new Error(`No code logged for ${phone}`);
+  }
+  return code;
+}
+
+/** The code logged for `phone` after `logged` characters of server output, or undefined if none came within 2 s. */
+async function loggedCode(phone: string, logged: number): Promise<string | undefined> {
+  const pattern = new RegExp(`for \\+380\\S*${phone.slice(-4)}: (\\d{6})`);
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const code = pattern.exec(serverOutput.slice(logged))?.[1];
+    if (code) {
+      return code;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return undefined;
+}
+
+/** Moves every code sent so far a minute and more back, so a number that just got one can get the next (SEC-008). */
+async function allowNextCode(): Promise<void> {
+  await withDatabase((client) =>
+    client.query(`UPDATE verification_codes SET sent_at = sent_at - interval '2 minutes'`),
+  );
+}
+
+/** Five wrong passwords lock `phone` for 15 minutes (SEC-007). */
+async function lock(phone: string): Promise<void> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: 'not-the-password' } });
+  }
+}
+
+/** Verifies a new number and returns its phone and registration token. */
+async function newRegistrant(): Promise<{ phone: string; token: string }> {
+  const phone = newPhone();
+  const res = await call('POST', '/api/v1/auth/verify', { body: { phone, code: await requestCode(phone) } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return { phone, token: res.body.accessToken };
+}
+
+/** Registers a new number and returns its phone, access token and refresh token; the account has no password yet. */
+async function newAccount(): Promise<{ phone: string; token: string; refreshToken: string }> {
+  const { phone, token } = await newRegistrant();
   const res = await call('POST', '/api/v1/auth/complete-registration', { token, body: { dateOfBirth: '2000-05-17' } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  return { subject, token: res.body.accessToken };
+  return { phone, token: res.body.accessToken, refreshToken: res.body.refreshToken };
 }
 
-/** Registers a new account with a profile and returns its Google subject, tokens, account id and username. */
+/** Registers a new number with a password and returns its phone, password and access token. */
+async function newPasswordAccount(): Promise<{ phone: string; password: string; token: string }> {
+  const { phone, token } = await newAccount();
+  const password = 'a long passphrase';
+  const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
+  assert.equal(res.status, 204, JSON.stringify(res.body));
+  return { phone, password, token };
+}
+
+/** Registers a new number, links a new Google account and returns its phone, subject and tokens. */
+async function newGoogleAccount(): Promise<{ phone: string; subject: string; token: string; refreshToken: string }> {
+  const { phone, token, refreshToken } = await newAccount();
+  const subject = newGoogleSubject();
+  const res = await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+  assert.equal(res.status, 204, JSON.stringify(res.body));
+  return { phone, subject, token, refreshToken };
+}
+
+/** Registers a new account with a profile and returns its phone, Google subject, tokens, account id and username. */
 async function newProfile(): Promise<{
+  phone: string;
   subject: string;
   token: string;
   refreshToken: string;
   accountId: string;
   username: string;
 }> {
-  const registrant = await newRegistrant();
-  const session = await call('POST', '/api/v1/auth/complete-registration', {
-    token: registrant.token,
-    body: { dateOfBirth: '2000-05-17' },
-  });
-  assert.equal(session.status, 200, JSON.stringify(session.body));
-  const { accessToken: token, refreshToken } = session.body;
+  const { phone, subject, token, refreshToken } = await newGoogleAccount();
   const username = `u_${randomUUID().slice(0, 8)}`;
   const res = await call('POST', '/api/v1/me/profile', { token, body: { username, displayName: 'Reported' } });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  return { subject: registrant.subject, token, refreshToken, accountId: accountIdOf(token), username };
+  return { phone, subject, token, refreshToken, accountId: accountIdOf(token), username };
 }
 
 /** Reports the user and resolves the case with `action`; returns the case id. */
@@ -616,6 +675,40 @@ async function withDatabase<T>(query: (client: pg.Client) => Promise<T>): Promis
   }
 }
 
+/** Polls `check` until it returns something, as for the work of a job; fails after 30 s. */
+async function eventually<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
+  const until = Date.now() + 30_000;
+  for (;;) {
+    const value = await check();
+    if (value !== undefined) {
+      return value;
+    }
+    assert.ok(Date.now() < until, `${what} did not happen`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+interface AuditRecord {
+  actor_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  result: string;
+  ip_address: string | null;
+}
+
+/** The audit log's records that match `where`, oldest first. */
+function auditRecords(where: string, values: unknown[]): Promise<AuditRecord[]> {
+  return withDatabase(async (client) => {
+    const { rows } = await client.query<AuditRecord>(
+      `SELECT actor_id, action, target_type, target_id, result, host(ip_address) AS ip_address
+       FROM audit_logs WHERE ${where} ORDER BY id`,
+      values,
+    );
+    return rows;
+  });
+}
+
 /** A good night a day ago and a failed one now, as deploy/backup-db.sh writes them. */
 async function insertBackupNights(): Promise<{ finished_at: Date }[]> {
   const { rows } = await withDatabase((client) =>
@@ -706,6 +799,8 @@ before(async () => {
     GOOGLE_CLIENT_IDS: googleClientId,
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
     ALLOW_TEST_ADAPTERS: 'true',
+    MESSAGING_PROVIDER: 'console',
+    MIN_APP_VERSION: '1.3.0',
   };
   runOrThrow('node_modules/.bin/prisma', ['migrate', 'deploy'], apiEnv);
   await addStubAccounts(new PersonalDataCipher(dataEncryptionKey, contactHmacKey));
@@ -745,6 +840,15 @@ describe('GET /health', () => {
   });
 });
 
+// FR-033
+describe('GET /api/v1/app-version', () => {
+  test('gives the oldest app version still served, without a token', async () => {
+    const res = await call('GET', '/api/v1/app-version');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { minimumVersion: '1.3.0' });
+  });
+});
+
 // SA-05: every response, errors included, carries the security headers. The server runs in production mode here.
 describe('Security headers', () => {
   const expected = {
@@ -778,6 +882,135 @@ describe('POST /api/v1/auth/guest', () => {
     assert.equal(res.body.expiresIn, 3600);
     assert.equal((await call('GET', '/api/v1/categories', { token: res.body.accessToken })).status, 200);
     assertRejected(await call('GET', '/api/v1/listings', { token: res.body.accessToken }), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('POST /api/v1/auth/sign-in', () => {
+  test('returns an access token for the account', async () => {
+    const { phone, password } = await newPasswordAccount();
+
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.tokenType, 'Bearer');
+    assert.equal(res.body.expiresIn, 3600);
+    assert.match(res.body.refreshToken, /^[0-9a-f-]{36}\.[\w-]{43}$/);
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+  });
+
+  test('answers a wrong password and an unknown phone alike with 401', async () => {
+    const { phone } = await newPasswordAccount();
+    const wrongPassword = await call('POST', '/api/v1/auth/sign-in', {
+      body: { phone, password: 'not-the-password' },
+    });
+    const unknownPhone = await call('POST', '/api/v1/auth/sign-in', {
+      body: { phone: newPhone(), password: 'not-the-password' },
+    });
+    assertRejected(wrongPassword, 401, 'INVALID_CREDENTIALS');
+    assert.deepEqual(unknownPhone.body, wrongPassword.body);
+    assert.equal(unknownPhone.status, wrongPassword.status);
+  });
+
+  // SEC-007: six bad sign-ins; the sixth, with the right password, is refused like a wrong one.
+  test('locks an account after 5 wrong passwords, answering like a wrong password', async () => {
+    const { phone, password } = await newPasswordAccount();
+    const wrong = { phone, password: 'not-the-password' };
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      assertRejected(await call('POST', '/api/v1/auth/sign-in', { body: wrong }), 401, 'INVALID_CREDENTIALS');
+    }
+
+    const locked = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    const wrongPassword = await call('POST', '/api/v1/auth/sign-in', { body: wrong });
+    assert.equal(locked.status, wrongPassword.status);
+    assert.deepEqual(locked.body, wrongPassword.body);
+  });
+
+  // TM-09: a lock stops only password sign-in.
+  test('still signs a locked account in with Google', async () => {
+    const { phone, token } = await newPasswordAccount();
+    const subject = newGoogleSubject();
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+    await lock(phone);
+
+    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  });
+
+  test('rejects a body without a password with 400', async () => {
+    assertInvalid(await call('POST', '/api/v1/auth/sign-in', { body: { phone: newPhone() } }), 'body', 'password');
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone: '+15551234567', password: 'x' } });
+    assertInvalid(res, 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/register', () => {
+  // SEC-007: a 429 would show that a reset code went to the number, so that it has an account.
+  test('sends a code, and within a minute answers the same but sends no other', async () => {
+    const phone = newPhone();
+    assert.match(await requestCode(phone), /^\d{6}$/);
+    const logged = serverOutput.length;
+
+    const res = await call('POST', '/api/v1/auth/register', { body: { phone } });
+
+    assert.equal(res.status, 202);
+    assert.equal(await loggedCode(phone, logged), undefined);
+  });
+
+  test('answers a registered number the same as a new one', async () => {
+    const { phone } = await newAccount();
+
+    const res = await call('POST', '/api/v1/auth/register', { body: { phone } });
+
+    assert.equal(res.status, 202);
+    assert.equal(res.body, undefined);
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    assertInvalid(await call('POST', '/api/v1/auth/register', { body: { phone: '0501234567' } }), 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/verify', () => {
+  test('returns a registration token that only finishing registration accepts; the code works only once', async () => {
+    const phone = newPhone();
+    const body = { phone, code: await requestCode(phone) };
+
+    const res = await call('POST', '/api/v1/auth/verify', { body });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.expiresIn, 15 * 60);
+    assertRejected(await call('GET', '/api/v1/listings', { token: res.body.accessToken }), 401, 'UNAUTHENTICATED');
+    assertRejected(await call('POST', '/api/v1/auth/verify', { body }), 422, 'INVALID_CODE');
+  });
+
+  test('refuses even the right code after 3 wrong ones', async () => {
+    const phone = newPhone();
+    const code = await requestCode(phone);
+    const wrong = String((Number(code) + 1) % 1e6).padStart(6, '0');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      assertRejected(await call('POST', '/api/v1/auth/verify', { body: { phone, code: wrong } }), 422, 'INVALID_CODE');
+    }
+    assertRejected(await call('POST', '/api/v1/auth/verify', { body: { phone, code } }), 422, 'INVALID_CODE');
+  });
+
+  test('refuses a registered number with 409 once the code is right', async () => {
+    const { phone } = await newAccount();
+    await allowNextCode();
+
+    const res = await call('POST', '/api/v1/auth/verify', { body: { phone, code: await requestCode(phone) } });
+
+    assertRejected(res, 409, 'CONFLICT');
+  });
+
+  test('rejects a code that is not 6 digits with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/verify', { body: { phone: newPhone(), code: '12345' } });
+
+    assertInvalid(res, 'body', 'code');
   });
 });
 
@@ -847,7 +1080,17 @@ describe('POST /api/v1/auth/complete-registration', () => {
 });
 
 describe('POST /api/v1/auth/google', () => {
-  test('returns the tokens of a new session for a registered Google account', async () => {
+  test('signs in an account that linked the Google account', async () => {
+    const { subject } = await newGoogleAccount();
+
+    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+  });
+
+  // Accounts registered with Google before phone registration came back have no phone and still sign in.
+  test('returns the tokens of a new session for an account registered with Google', async () => {
     const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subjects.user) } });
 
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -857,7 +1100,7 @@ describe('POST /api/v1/auth/google', () => {
     assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
   });
 
-  test('refuses a Google account that is not registered with 401', async () => {
+  test('refuses a Google account no account linked with 401', async () => {
     const res = await call('POST', '/api/v1/auth/google', {
       body: { idToken: await googleIdToken(newGoogleSubject()) },
     });
@@ -876,90 +1119,88 @@ describe('POST /api/v1/auth/google', () => {
   });
 });
 
-describe('POST /api/v1/auth/google/register', () => {
-  async function register(subject: string) {
-    return call('POST', '/api/v1/auth/google/register', { body: { idToken: await googleIdToken(subject) } });
-  }
+describe('PUT /api/v1/me/google', () => {
+  test('links a Google account, and linking it again changes nothing', async () => {
+    const { token } = await newAccount();
+    const body = { idToken: await googleIdToken(newGoogleSubject()) };
 
-  test('registers a new Google account, which signs in with Google once registration is complete', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    assert.equal(registered.status, 200, JSON.stringify(registered.body));
+    const first = await call('PUT', '/api/v1/me/google', { token, body });
+    const again = await call('PUT', '/api/v1/me/google', { token, body });
 
-    const completed = await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
-    });
-    assert.equal(completed.status, 200, JSON.stringify(completed.body));
-
-    const signedIn = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
-    assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
+    assert.equal(first.status, 204, JSON.stringify(first.body));
+    assert.equal(again.status, 204, JSON.stringify(again.body));
   });
 
-  test('returns a registration token that only finishing registration accepts', async () => {
-    const { token } = await newRegistrant();
+  test('refuses a Google account another account linked with 409', async () => {
+    const subject = newGoogleSubject();
+    const owner = await newAccount();
+    await call('PUT', '/api/v1/me/google', { token: owner.token, body: { idToken: await googleIdToken(subject) } });
+    const { token } = await newAccount();
 
-    assertRejected(await call('GET', '/api/v1/listings', { token }), 401, 'UNAUTHENTICATED');
+    const res = await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+
+    assertRejected(res, 409, 'GOOGLE_ACCOUNT_TAKEN');
   });
 
-  test('continues a registration that was not completed', async () => {
-    const subject = newGoogleSubject();
-    await register(subject);
+  test('refuses a second Google account with 409', async () => {
+    const { token } = await newAccount();
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } });
 
-    const again = await register(subject);
-
-    assert.equal(again.status, 200, JSON.stringify(again.body));
-    const completed = await call('POST', '/api/v1/auth/complete-registration', {
-      token: again.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
-    });
-    assert.equal(completed.status, 200, JSON.stringify(completed.body));
-  });
-
-  test('does not sign in before registration is complete', async () => {
-    const subject = newGoogleSubject();
-    await register(subject);
-
-    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
-
-    assertRejected(res, 401, 'INVALID_CREDENTIALS');
-  });
-
-  test('refuses a Google account that is already registered with 409', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
+    const res = await call('PUT', '/api/v1/me/google', {
+      token,
+      body: { idToken: await googleIdToken(newGoogleSubject()) },
     });
 
-    assertRejected(await register(subject), 409, 'GOOGLE_ACCOUNT_TAKEN');
+    assertRejected(res, 409, 'GOOGLE_ALREADY_LINKED');
   });
 
-  // SAFE-001: the pending account is removed, so the Google account can register again.
-  test('lets an underage Google account start again after it is refused', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    const underage = await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2015-01-01' },
-    });
-    assertRejected(underage, 422, 'UNDERAGE');
-
-    assert.equal((await register(subject)).status, 200);
-  });
-
-  test('refuses an ID token issued to another app with 422', async () => {
+  test('rejects an ID token issued to another app with 422', async () => {
+    const { token } = await newAccount();
     const idToken = await googleIdToken(newGoogleSubject(), { audience: 'another-app' });
 
-    const res = await call('POST', '/api/v1/auth/google/register', { body: { idToken } });
-
-    assertRejected(res, 422, 'INVALID_GOOGLE_TOKEN');
+    assertRejected(await call('PUT', '/api/v1/me/google', { token, body: { idToken } }), 422, 'INVALID_GOOGLE_TOKEN');
   });
 
-  test('rejects a body without an ID token with 400', async () => {
-    assertInvalid(await call('POST', '/api/v1/auth/google/register', { body: {} }), 'body', 'idToken');
+  test('rejects a guest with 401', async () => {
+    const idToken = await googleIdToken(newGoogleSubject());
+
+    assertRejected(
+      await call('PUT', '/api/v1/me/google', { token: tokens.guest, body: { idToken } }),
+      401,
+      'UNAUTHENTICATED',
+    );
   });
+});
+
+// An API of its own with the production default, where phone codes are switched off.
+describe('Phone codes switched off', () => {
+  let noCodes: { child: ChildProcess; url: string };
+
+  before(async () => {
+    noCodes = await startApi({ MESSAGING_PROVIDER: '' });
+  });
+
+  after(() => {
+    noCodes?.child.kill();
+  });
+
+  const codeEndpoints = [
+    ['/api/v1/auth/register', 'registration'],
+    ['/api/v1/auth/password-reset', 'a password reset'],
+  ];
+
+  for (const [path, flow] of codeEndpoints) {
+    test(`refuses ${flow} with 503 PHONE_CODES_UNAVAILABLE`, async () => {
+      const res = await fetch(noCodes.url + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone: newPhone() }),
+      });
+
+      assert.equal(res.status, 503);
+      assert.equal((await res.json()).error.code, 'PHONE_CODES_UNAVAILABLE');
+    });
+  }
 });
 
 // SEC-007, TM-08: an API of its own with a limit of 2, so the rest of the suite keeps its budget.
@@ -983,11 +1224,11 @@ describe('Per-IP limit on the auth endpoints', () => {
   }
 
   test('refuses a third sign-in from one IP within a minute with 429 and Retry-After', async () => {
-    const attempt = { idToken: 'not-a-google-id-token' };
-    await post('/api/v1/auth/google', attempt);
-    await post('/api/v1/auth/google', attempt);
+    const attempt = { phone: newPhone(), password: 'not-the-password' };
+    await post('/api/v1/auth/sign-in', attempt);
+    await post('/api/v1/auth/sign-in', attempt);
 
-    const res = await post('/api/v1/auth/google', attempt);
+    const res = await post('/api/v1/auth/sign-in', attempt);
 
     assert.equal(res.status, 429);
     assert.equal((await res.json()).error.code, 'RATE_LIMITED');
@@ -995,7 +1236,14 @@ describe('Per-IP limit on the auth endpoints', () => {
   });
 
   // The limit counts a request before its body is checked, so an empty body is enough.
-  const limitedEndpoints = [['POST', '/api/v1/auth/google/register']];
+  const limitedEndpoints = [
+    ['POST', '/api/v1/auth/register'],
+    ['POST', '/api/v1/auth/verify'],
+    ['POST', '/api/v1/auth/google'],
+    ['POST', '/api/v1/auth/password-reset'],
+    ['POST', '/api/v1/auth/password-reset/confirm'],
+    ['PUT', '/api/v1/me/password'],
+  ];
 
   for (const [method, path] of limitedEndpoints) {
     test(`refuses a third ${method} ${path} from one IP within a minute with 429`, async () => {
@@ -1054,6 +1302,26 @@ describe('Per-IP limit behind a reverse proxy', () => {
     assert.ok(!statuses.includes(429), String(statuses));
   });
 
+  // SEC-004
+  test('records the address the proxy forwarded on a failed sign-in', async () => {
+    await signInFrom(trusting, '203.0.113.4');
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords('ip_address = $1', ['203.0.113.4']);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(records, [
+      {
+        actor_id: null,
+        action: 'account.google_sign_in',
+        target_type: null,
+        target_id: null,
+        result: 'failed: invalid Google token',
+        ip_address: '203.0.113.4',
+      },
+    ]);
+  });
+
   test('still limits one client behind a trusted proxy', async () => {
     await signInFrom(trusting, '203.0.113.9');
     await signInFrom(trusting, '203.0.113.9');
@@ -1063,6 +1331,153 @@ describe('Per-IP limit behind a reverse proxy', () => {
 
   test('refuses to start with TRUST_PROXY=true', async () => {
     await assert.rejects(startApi({ TRUST_PROXY: 'true' }), /exited with code/);
+  });
+});
+
+describe('POST /api/v1/auth/password-reset', () => {
+  test('sends no code to a number without an account, and answers it like one with an account', async () => {
+    const phone = newPhone();
+    const logged = serverOutput.length;
+
+    const res = await call('POST', '/api/v1/auth/password-reset', { body: { phone } });
+
+    assert.equal(res.status, 202, JSON.stringify(res.body));
+    assert.equal(res.body, undefined);
+    assert.equal(await loggedCode(phone, logged), undefined);
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/password-reset', { body: { phone: '0501234567' } });
+
+    assertInvalid(res, 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/password-reset/confirm', () => {
+  // SEC-007: a reset lifts the lock, so a user locked out by someone else can get back in.
+  // TM-01: it also signs out whoever signed in with the old password.
+  test('replaces the password, lifts a lock, ends the other sessions and signs in; the code works only once', async () => {
+    const { phone, password: oldPassword, token: earlierSession } = await newPasswordAccount();
+    const password = 'a new long passphrase';
+    await lock(phone);
+    await allowNextCode();
+    const body = { phone, code: await requestCode(phone, '/api/v1/auth/password-reset'), password };
+
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', { body });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+    assertRejected(await call('GET', '/api/v1/listings', { token: earlierSession }), 401, 'UNAUTHENTICATED');
+    assertRejected(await call('POST', '/api/v1/auth/password-reset/confirm', { body }), 422, 'INVALID_CODE');
+    const signInWithOld = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: oldPassword } });
+    assertRejected(signInWithOld, 401, 'INVALID_CREDENTIALS');
+    assert.equal((await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } })).status, 200);
+  });
+
+  test('rejects a new password shorter than 8 characters with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', {
+      body: { phone: newPhone(), code: '123456', password: 'short' },
+    });
+
+    assertInvalid(res, 'body', 'password');
+  });
+
+  test('does not accept a registration code', async () => {
+    const phone = newPhone();
+    const code = await requestCode(phone);
+
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', {
+      body: { phone, code, password: 'a new long passphrase' },
+    });
+
+    assertRejected(res, 422, 'INVALID_CODE');
+  });
+});
+
+describe('PUT /api/v1/me/password', () => {
+  const password = 'a long passphrase';
+
+  test('sets the first password of a new account, which then signs in with it', async () => {
+    const { phone, token } = await newAccount();
+
+    const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.equal((await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } })).status, 200);
+  });
+
+  test('changes a password only with the right current one', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    const newPassword = 'another long passphrase';
+
+    const withoutCurrent = await call('PUT', '/api/v1/me/password', { token, body: { password: newPassword } });
+    const withWrongCurrent = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: newPassword, currentPassword: 'not-the-password' },
+    });
+    const withCurrent = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: newPassword, currentPassword: password },
+    });
+
+    assertRejected(withoutCurrent, 422, 'WRONG_PASSWORD');
+    assertRejected(withWrongCurrent, 422, 'WRONG_PASSWORD');
+    assert.equal(withCurrent.status, 204, JSON.stringify(withCurrent.body));
+    const signIn = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: newPassword } });
+    assert.equal(signIn.status, 200);
+  });
+
+  test('ends the other sessions of the account, but not this one', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    const other = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    const res = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: 'another long passphrase', currentPassword: password },
+    });
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token })).status, 200);
+    assertRejected(await call('GET', '/api/v1/listings', { token: other.body.accessToken }), 401, 'UNAUTHENTICATED');
+    const refresh = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: other.body.refreshToken } });
+    assertRejected(refresh, 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  // SEC-007: a stolen session must not give unlimited guesses at the password.
+  test('counts wrong current passwords towards the sign-in lockout', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await call('PUT', '/api/v1/me/password', {
+        token,
+        body: { password: 'another long passphrase', currentPassword: 'not-the-password' },
+      });
+    }
+
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    assertRejected(res, 401, 'INVALID_CREDENTIALS');
+  });
+
+  test('rejects a password shorter than 8 characters with 400', async () => {
+    const { token } = await newAccount();
+
+    assertInvalid(await call('PUT', '/api/v1/me/password', { token, body: { password: 'short' } }), 'body', 'password');
+  });
+
+  // Accounts registered with Google before phone registration have no number to sign in with.
+  test('refuses an account without a phone number with 422', async () => {
+    const res = await call('PUT', '/api/v1/me/password', { token: tokens.user, body: { password } });
+
+    assertRejected(res, 422, 'PHONE_REQUIRED');
+  });
+
+  test('rejects a guest with 401', async () => {
+    const res = await call('PUT', '/api/v1/me/password', { token: tokens.guest, body: { password } });
+
+    assertRejected(res, 401, 'UNAUTHENTICATED');
   });
 });
 
@@ -1730,8 +2145,8 @@ describe('Applications', () => {
   // Born 2000-05-17 (newProfile), so 26 in the autumn of 2026.
   async function newCompleteProfile(
     gender: 'female' | 'male' | 'other' = 'female',
-  ): Promise<{ token: string; accountId: string; username: string }> {
-    const { token, accountId, username } = await newProfile();
+  ): Promise<{ phone: string; token: string; accountId: string; username: string }> {
+    const { phone, token, accountId, username } = await newProfile();
     const genderFields = gender === 'other' ? { gender, genderDescription: 'Небінарна людина' } : { gender };
     for (const [method, path, body] of [
       ['PATCH', '/api/v1/me/profile', { communicationFormat: 'friends', ...genderFields }],
@@ -1745,7 +2160,7 @@ describe('Applications', () => {
       const res = await call(method, path, { token, body });
       assert.equal(res.status, 200, JSON.stringify(res.body));
     }
-    return { token, accountId, username };
+    return { phone, token, accountId, username };
   }
 
   async function newEventAt(startsAt: string, endsAt: string): Promise<string> {
@@ -2252,7 +2667,7 @@ describe('Applications', () => {
     const contacts = await call('GET', `/api/v1/matches/${match.id}/contacts`, { token: waiting.token });
     assert.equal(contacts.status, 200, JSON.stringify(contacts.body));
     assert.deepEqual(contacts.body, {
-      phone: null,
+      phone: newcomer.phone,
       linkedAccounts: [{ network: 'telegram', username: 'nearby_e2e', url: 'https://t.me/nearby_e2e' }],
     });
     assert.equal((await answer(newcomer.token, match.id, 'accept')).body.status, 'mutual');
@@ -2278,6 +2693,41 @@ describe('Applications', () => {
     assert.equal((await contactsOf(waiting.token)).status, 200);
     // Each user acknowledges for themselves.
     assertRejected(await contactsOf(newcomer.token), 422, 'SAFETY_NOTICE_REQUIRED');
+  });
+
+  // SEC-004: the first reveal to each participant, however often they open the contacts.
+  test('records the first contact reveal to each participant in the audit log', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    await answer(waiting.token, match.id, 'accept');
+    await answer(newcomer.token, match.id, 'accept');
+    await acknowledgeSafetyNotice(waiting.token);
+    const contactsOf = (token: string) => call('GET', `/api/v1/matches/${match.id}/contacts`, { token });
+    const revealsOf = () => auditRecords(`action = 'match.contacts_reveal' AND target_id = $1`, [match.id]);
+    const finishedJobs = () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ finished: number }>(
+          `SELECT count(*)::int AS finished FROM pgboss.job
+           WHERE name = 'audit.record' AND data->>'targetId' = $1 AND state::text = 'completed'`,
+          [match.id],
+        );
+        return rows[0]?.finished ?? 0;
+      });
+
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('Recording the reveal', async () => ((await revealsOf()).length > 0 ? true : undefined));
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('The second job', async () => ((await finishedJobs()) >= 2 ? true : undefined));
+
+    assert.deepEqual(await revealsOf(), [
+      {
+        actor_id: waiting.accountId,
+        action: 'match.contacts_reveal',
+        target_type: 'match',
+        target_id: match.id,
+        result: 'revealed',
+        ip_address: null,
+      },
+    ]);
   });
 
   // UC-001 A3, matching.md rule 5, FR-020
@@ -2465,20 +2915,6 @@ describe('Applications', () => {
 
   // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
   describe('after the event changes (event.changed)', () => {
-    const JOB_WAIT_MS = 30_000;
-
-    async function eventually<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
-      const until = Date.now() + JOB_WAIT_MS;
-      for (;;) {
-        const value = await check();
-        if (value !== undefined) {
-          return value;
-        }
-        assert.ok(Date.now() < until, `${what} did not happen`);
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-    }
-
     // Without push_status: notifications.deliver may change it while a test reads the inbox.
     const inboxOf = (accountId: string) =>
       withDatabase(async (client) => {
@@ -3985,6 +4421,30 @@ describe('GET /api/v1/me/profile', () => {
     assertRejected(await call('GET', '/api/v1/me/profile', { token: tokens.admin }), 404, 'NOT_FOUND');
   });
 
+  // The app shows the number next to the sharePhone switch; accounts registered with Google have none.
+  test("returns the account's own phone number, or null without one", async () => {
+    const { phone, token } = await newProfile();
+
+    const own = await call('GET', '/api/v1/me/profile', { token });
+    const google = await call('GET', '/api/v1/me/profile', { token: tokens.user });
+
+    assert.equal(own.body.phone, phone);
+    assert.equal(google.body.phone, null);
+  });
+
+  test('says whether the account signs in with Google', async () => {
+    const { token } = await newAccount();
+    const username = `u_${randomUUID().slice(0, 8)}`;
+    await call('POST', '/api/v1/me/profile', { token, body: { username, displayName: 'Linking' } });
+    const before = await call('GET', '/api/v1/me/profile', { token });
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } });
+
+    const after = await call('GET', '/api/v1/me/profile', { token });
+
+    assert.equal(before.body.googleLinked, false);
+    assert.equal(after.body.googleLinked, true);
+  });
+
   test('rejects a request without a token with 401', async () => {
     assertRejected(await call('GET', '/api/v1/me/profile'), 401, 'UNAUTHENTICATED');
   });
@@ -5015,7 +5475,7 @@ describe('Push tokens', () => {
   });
 
   test('sign-out removes the token of the session and keeps the other sessions’ tokens', async () => {
-    const { subject, token } = await newAccount();
+    const { subject, token } = await newGoogleAccount();
     const other = await newSession(subject);
     const pushToken = newPushToken();
     const otherPushToken = newPushToken();
@@ -5040,7 +5500,7 @@ describe('Push tokens', () => {
   });
 
   test('a refresh with a wrong secret ends the session and removes its token', async () => {
-    const { subject } = await newAccount();
+    const { subject } = await newGoogleAccount();
     const session = await newSession(subject);
     const pushToken = newPushToken();
     await register(session.accessToken, pushToken);
@@ -5074,23 +5534,35 @@ describe('Push tokens', () => {
 
 // SEC-003: the columns hold ciphertext; the API never shows them, so the test reads them directly.
 describe('Personal data at rest', () => {
-  test('stores the date of birth only encrypted, and no phone number for a Google account', async () => {
-    const { token } = await newAccount();
+  test('stores the phone number and the date of birth only encrypted', async () => {
+    const { phone, token } = await newAccount();
 
-    const account = await withDatabase(
-      async (client) =>
-        (
-          await client.query('SELECT contact_identifier, contact_hash, date_of_birth FROM accounts WHERE id = $1', [
-            accountIdOf(token),
-          ])
-        ).rows[0],
-    );
+    const { account, codes } = await withDatabase(async (client) => {
+      const accounts = await client.query(
+        'SELECT contact_identifier, contact_hash, date_of_birth FROM accounts WHERE id = $1',
+        [accountIdOf(token)],
+      );
+      const sent = await client.query('SELECT contact FROM verification_codes WHERE contact_hash = $1', [
+        accounts.rows[0]?.contact_hash,
+      ]);
+      return { account: accounts.rows[0], codes: sent.rows };
+    });
 
-    assert.equal(account.contact_identifier, null);
-    assert.equal(account.contact_hash, null);
-    assert.ok(Buffer.isBuffer(account.date_of_birth));
     // newAccount registers with this date of birth.
-    assert.equal(account.date_of_birth.includes('2000-05-17'), false);
+    const secrets = [phone, phone.slice(1), '2000-05-17'];
+    const stored = [
+      account.contact_identifier,
+      account.contact_hash,
+      account.date_of_birth,
+      ...codes.map((c) => c.contact),
+    ];
+    assert.equal(codes.length, 1);
+    for (const value of stored) {
+      assert.ok(Buffer.isBuffer(value));
+      for (const secret of secrets) {
+        assert.equal(value.includes(secret), false, `a stored value contains ${secret}`);
+      }
+    }
   });
 });
 
@@ -5129,24 +5601,58 @@ describe('Parallel requests', () => {
     assert.equal(stored.length, 1, bodies);
   });
 
-  // Whether the requests actually collide is up to timing; the repository's unit tests cover the collision itself.
-  test('create one account when one Google account registers 5 times at once', async () => {
-    const idToken = await googleIdToken(newGoogleSubject());
+  // SEC-008
+  test('send one code when one number registers 10 times at once', async () => {
+    const phone = newPhone();
     await openConnections();
+    const logged = serverOutput.length;
 
-    const responses = await parallel(5, () => call('POST', '/api/v1/auth/google/register', { body: { idToken } }));
+    const responses = await parallel(10, () => call('POST', '/api/v1/auth/register', { body: { phone } }));
 
-    assert.ok(
-      responses.every((res) => res.status === 200),
-      JSON.stringify(responses.map((res) => res.body)),
+    assert.ok(responses.every((res) => res.status === 202));
+    const codes = serverOutput.slice(logged).match(new RegExp(`for \\+380\\S*${phone.slice(-4)}: \\d{6}`, 'g'));
+    assert.equal(codes?.length, 1);
+  });
+
+  // SEC-007: five failures lock the account only if no one overwrites another.
+  test('lock an account after 5 wrong passwords sent at once', async () => {
+    const { phone, password } = await newPasswordAccount();
+
+    await parallel(5, () => call('POST', '/api/v1/auth/sign-in', { body: { phone, password: 'not-the-password' } }));
+
+    assertRejected(
+      await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } }),
+      401,
+      'INVALID_CREDENTIALS',
     );
-    const [first, ...others] = responses;
-    const complete = (token: string) =>
-      call('POST', '/api/v1/auth/complete-registration', { token, body: { dateOfBirth: '2000-05-17' } });
-    assert.equal((await complete(first?.body.accessToken)).status, 200);
-    for (const res of others) {
-      assertRejected(await complete(res.body.accessToken), 409, 'CONFLICT');
-    }
+  });
+
+  // Both requests can pass the service's checks; then the unique index stops one, with the same answer.
+  test('link one Google account to only one of two accounts asking at once', async () => {
+    const subject = newGoogleSubject();
+    const [first, second] = [await newAccount(), await newAccount()];
+
+    const responses = await Promise.all(
+      [first, second].map(async ({ token }) =>
+        call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } }),
+      ),
+    );
+
+    const statuses = responses.map((res) => res.status).sort();
+    assert.deepEqual(statuses, [204, 409], JSON.stringify(responses.map((res) => res.body)));
+    assert.equal(responses.find((res) => res.status === 409)?.body.error.code, 'GOOGLE_ACCOUNT_TAKEN');
+  });
+
+  test('link only one of two Google accounts one account sends at once', async () => {
+    const { token } = await newAccount();
+
+    const responses = await parallel(2, async () =>
+      call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } }),
+    );
+
+    const statuses = responses.map((res) => res.status).sort();
+    assert.deepEqual(statuses, [204, 409], JSON.stringify(responses.map((res) => res.body)));
+    assert.equal(responses.find((res) => res.status === 409)?.body.error.code, 'GOOGLE_ALREADY_LINKED');
   });
 });
 
@@ -5727,13 +6233,143 @@ describe('Event import', () => {
   });
 });
 
+// SEC-004
+describe('Audit log', () => {
+  test('records a sign-in with Google with the account and the address it came from', async () => {
+    const { subject, accountId } = await newProfile();
+    await newSession(subject);
+
+    const [record] = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND actor_id = $1`, [accountId]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.equal(record?.result, 'signed in');
+    assert.equal(record?.target_type, 'account');
+    assert.equal(record?.target_id, accountId);
+    assert.ok(record?.ip_address, 'no IP address recorded');
+  });
+
+  test('records a failed sign-in of a banned account', async () => {
+    const { subject, accountId, username } = await newProfile();
+    await reportAndResolve(username, accountId, 'ban');
+
+    assertRejected(
+      await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } }),
+      401,
+      'INVALID_CREDENTIALS',
+    );
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND target_id = $1 AND actor_id IS NULL`, [
+        accountId,
+      ]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ result }) => result),
+      ['failed: account banned'],
+    );
+  });
+
+  test('records who added, changed and deleted a category', async () => {
+    const { id } = await newCategory();
+    const patched = await call('PATCH', `/api/v1/admin/categories/${id}`, {
+      token: tokens.admin,
+      body: { name: `E2E ${randomUUID().slice(0, 8)}` },
+    });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.equal((await call('DELETE', `/api/v1/admin/categories/${id}`, { token: tokens.admin })).status, 204);
+
+    const records = await eventually('Recording the changes', async () => {
+      const found = await auditRecords('target_id = $1', [id]);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ action, result }) => [action, result]),
+      [
+        ['category.create', 'created'],
+        ['category.update', 'updated'],
+        ['category.delete', 'deleted'],
+      ],
+    );
+    for (const record of records) {
+      assert.equal(record.actor_id, stubAccounts.admin.id);
+      assert.equal(record.target_type, 'category');
+    }
+  });
+
+  test('writes the record of a retried job once', async () => {
+    const ownUrl = process.env.MAIN_DATABASE_URL;
+    process.env.MAIN_DATABASE_URL = mainDatabaseUrl();
+    const prisma = new PrismaService();
+    process.env.MAIN_DATABASE_URL = ownUrl;
+    const jobId = randomUUID();
+    const categoryId = randomUUID();
+    try {
+      const repository = new PrismaAuditLogRepository(prisma);
+      const entry = {
+        actorId: stubAccounts.admin.id,
+        action: 'category.delete' as const,
+        targetType: 'category' as const,
+        targetId: categoryId,
+        result: 'deleted' as const,
+      };
+
+      await repository.record(entry, jobId);
+      await repository.record(entry, jobId);
+    } finally {
+      await prisma.$disconnect();
+    }
+
+    assert.equal((await auditRecords('target_id = $1', [categoryId])).length, 1);
+  });
+
+  // OQ-002
+  test('deletes the records older than 90 days on the retention job', async () => {
+    const marker = randomUUID();
+    await withDatabase((client) =>
+      client.query(
+        `INSERT INTO audit_logs (created_at, action, target_id, result) VALUES
+           (now() - interval '91 days', 'e2e.retention', $1, 'old'),
+           (now() - interval '89 days', 'e2e.retention', $1, 'recent')`,
+        [marker],
+      ),
+    );
+    const queue = new PgBossJobQueue(mainDatabaseUrl(), { sendOnly: true });
+    queue.onApplicationBootstrap();
+    try {
+      await queue.enqueue('moderation.retention', {});
+    } finally {
+      await queue.onModuleDestroy();
+    }
+
+    const kept = await eventually('Deleting the old record', async () => {
+      const found = await auditRecords('target_id = $1', [marker]);
+      return found.length === 1 ? found : undefined;
+    });
+    assert.equal(kept[0]?.result, 'recent');
+  });
+});
+
 // SEC-002, SEC-004: last, so the log holds what every test above did.
 describe('Server log', () => {
-  test('contains no access token', () => {
-    const secrets = Object.values(tokens);
+  test('contains no password or access token', () => {
+    const passwords = ['a long passphrase', 'a new long passphrase', 'another long passphrase', 'not-the-password'];
+    const secrets = [...passwords, ...Object.values(tokens)];
 
     for (const secret of secrets) {
       assert.equal(serverOutput.includes(secret), false, `the log contains ${secret.slice(0, 12)}…`);
+    }
+  });
+
+  test('has no audit record with a password, a token or contact details', async () => {
+    const contacts = [...stubProfiles.map(({ telegram }) => telegram), 'nearby_e2e'];
+    const forbidden = ['a long passphrase', ...Object.values(tokens), ...contacts];
+    const records = JSON.stringify(await auditRecords('true', []));
+
+    assert.ok(records.length > 2, 'the audit log is empty');
+    for (const value of forbidden) {
+      assert.equal(records.includes(value), false, `the audit log contains ${value.slice(0, 12)}…`);
     }
   });
 });

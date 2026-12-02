@@ -21,8 +21,11 @@ import type {
 import type { PasswordReset, Registration, SessionTokens } from '../../dist/core/identity/types/auth.js';
 import type { Caller } from '../../dist/core/identity/types/caller.js';
 import type { VerificationCode, VerificationCodeRecord } from '../../dist/core/identity/types/verification-code.js';
+import type { JobQueue } from '../../dist/core/jobs/adapters/job-queue.js';
+import { AUDIT_RECORD_JOB } from '../../dist/core/jobs/types/audit-record.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID, PHONE } from './fixtures/accounts.ts';
 import { NOW, useFixedClock } from './fixtures/clock.ts';
+import { aJobQueue } from './fixtures/jobs.ts';
 
 const CODE = '123456';
 const PASSWORD = 'correct-horse';
@@ -47,6 +50,7 @@ const MAX_CODE_ATTEMPTS = 3; // SEC-008
 const DELIVERY: CodeDelivery = { channel: 'sms', providerRequestId: 'provider-request-1' };
 const GOOGLE_ID_TOKEN = 'google-id-token';
 const GOOGLE_SUBJECT = '109876543210987654321';
+const IP = '203.0.113.7';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function anAccount(overrides: Partial<Account> = {}): Account {
@@ -56,11 +60,6 @@ function anAccount(overrides: Partial<Account> = {}): Account {
 /** An account that verified its code but has not passed the age check yet. */
 function aPendingAccount(overrides: Partial<Account> = {}): Account {
   return anAccount({ status: 'pending', dateOfBirth: null, ...overrides });
-}
-
-/** An account registered with Google that has not passed the age check yet. */
-function aGoogleRegistrant(overrides: Partial<Account> = {}): Account {
-  return aPendingAccount({ phone: null, ...overrides });
 }
 
 function aCredential(overrides: Partial<PasswordCredential> = {}): PasswordCredential {
@@ -81,7 +80,7 @@ function aCode(overrides: Partial<VerificationCode> = {}): VerificationCode {
     phone: PHONE,
     purpose: 'registration',
     codeHash: `${PHONE}:${CODE}`,
-    channel: 'telegram',
+    channel: 'sms',
     providerRequestId: null,
     sentAt,
     expiresAt: new Date(sentAt.getTime() + CODE_LIFETIME_MS),
@@ -111,7 +110,6 @@ function makeService({ lockout = NO_LOCKOUT }: { lockout?: SignInLockout } = {})
     findByPhone: mock.fn((): Promise<Account | undefined> => Promise.resolve(undefined)),
     findPasswordCredential: mock.fn((): Promise<PasswordCredential | undefined> => Promise.resolve(undefined)),
     create: mock.fn((record: AccountRecord): Promise<Account> => Promise.resolve({ id: ACCOUNT_ID, ...record })),
-    createWithGoogle: mock.fn((): Promise<Account> => Promise.resolve(aGoogleRegistrant())),
     findDateOfBirth: mock.fn(),
     findPasswordHash: mock.fn((): Promise<string | undefined> => Promise.resolve(undefined)),
     setPasswordHash: mock.fn(() => Promise.resolve()),
@@ -156,6 +154,7 @@ function makeService({ lockout = NO_LOCKOUT }: { lockout?: SignInLockout } = {})
     endAll: mock.fn(() => Promise.resolve()),
     isActive: mock.fn(() => Promise.resolve(true)),
   };
+  const jobs = aJobQueue();
 
   const service = new AuthService(
     accounts as unknown as AccountsRepository,
@@ -166,6 +165,7 @@ function makeService({ lockout = NO_LOCKOUT }: { lockout?: SignInLockout } = {})
     googleIdTokens,
     notifications as unknown as NotificationsService,
     sessions as unknown as SessionsService,
+    jobs as unknown as JobQueue,
   );
   return {
     service,
@@ -176,7 +176,15 @@ function makeService({ lockout = NO_LOCKOUT }: { lockout?: SignInLockout } = {})
     googleIdTokens,
     notifications,
     sessions,
+    jobs,
   };
+}
+
+/** The audit records the service enqueued, in order. */
+function audited(jobs: ReturnType<typeof aJobQueue>): unknown[] {
+  return jobs.enqueue.mock.calls
+    .filter(({ arguments: [name] }) => name === AUDIT_RECORD_JOB)
+    .map(({ arguments: [, payload] }) => payload);
 }
 
 function isDomainError(code: string) {
@@ -224,11 +232,15 @@ describe('AuthService.register', () => {
     assert.equal(notifications.sendCode.mock.callCount(), 0);
   });
 
-  test('removes the stored code when no channel takes it', async () => {
+  test('removes the stored code and refuses with PHONE_CODES_UNAVAILABLE when the provider refuses it', async () => {
     const { service, verificationCodes, notifications } = makeService();
     notifications.sendCode.mock.mockImplementation(() => Promise.reject(new Error('provider is down')));
+    const logError = mock.method(Logger.prototype, 'error', () => {});
 
-    await assert.rejects(service.register(PHONE), /provider is down/);
+    await assert.rejects(service.register(PHONE), isDomainError('PHONE_CODES_UNAVAILABLE'));
+
+    assert.equal(logError.mock.callCount(), 1);
+    logError.mock.restore();
 
     assert.deepEqual(verificationCodes.delete.mock.calls[0]?.arguments, ['code-1']);
     assert.equal(verificationCodes.saveDelivery.mock.callCount(), 0);
@@ -371,59 +383,6 @@ describe('AuthService.verify', () => {
     assert.equal(accounts.create.mock.callCount(), 0);
     const [caller] = accessTokens.issue.mock.calls[0]?.arguments as unknown as [Record<string, unknown>];
     assert.deepEqual(caller, { kind: 'registrant', accountId: pending.id });
-  });
-});
-
-describe('AuthService.registerWithGoogle', () => {
-  test('creates a pending account for a new Google account and returns a 15-minute registration token', async () => {
-    const { service, accounts, accessTokens } = makeService();
-
-    const token = await service.registerWithGoogle(GOOGLE_ID_TOKEN);
-
-    assert.deepEqual(accounts.createWithGoogle.mock.calls[0]?.arguments, [GOOGLE_SUBJECT]);
-    assert.deepEqual(accessTokens.issue.mock.calls[0]?.arguments, [
-      { kind: 'registrant', accountId: ACCOUNT_ID },
-      REGISTRATION_TOKEN_SECONDS,
-    ]);
-    assert.deepEqual(token, { accessToken: SIGNED_TOKEN, expiresIn: REGISTRATION_TOKEN_SECONDS });
-  });
-
-  test('continues with the pending account of a Google account that registered before', async () => {
-    const { service, accounts, accessTokens } = makeService();
-    accounts.findByGoogleSubject.mock.mockImplementation(() =>
-      Promise.resolve(aGoogleRegistrant({ id: OTHER_ACCOUNT_ID })),
-    );
-
-    await service.registerWithGoogle(GOOGLE_ID_TOKEN);
-
-    assert.equal(accounts.createWithGoogle.mock.callCount(), 0);
-    assert.deepEqual(accessTokens.issue.mock.calls[0]?.arguments[0], {
-      kind: 'registrant',
-      accountId: OTHER_ACCOUNT_ID,
-    });
-  });
-
-  const takenCases = [
-    { title: 'refuses a Google account that is already registered', account: anAccount({ phone: null }) },
-    { title: 'refuses a Google account of a banned account', account: anAccount({ phone: null, status: 'banned' }) },
-  ];
-
-  for (const { title, account } of takenCases) {
-    test(title, async () => {
-      const { service, accounts, accessTokens } = makeService();
-      accounts.findByGoogleSubject.mock.mockImplementation(() => Promise.resolve(account));
-
-      await assert.rejects(service.registerWithGoogle(GOOGLE_ID_TOKEN), isDomainError('GOOGLE_ACCOUNT_TAKEN'));
-      assert.equal(accessTokens.issue.mock.callCount(), 0);
-    });
-  }
-
-  test('rejects an invalid ID token without looking up an account', async () => {
-    const { service, accounts } = makeService();
-
-    await assert.rejects(service.registerWithGoogle('forged'), isDomainError('INVALID_GOOGLE_TOKEN'));
-    assert.equal(accounts.findByGoogleSubject.mock.callCount(), 0);
-    assert.equal(accounts.createWithGoogle.mock.callCount(), 0);
   });
 });
 
@@ -694,8 +653,24 @@ describe('AuthService.setPassword', () => {
   useFixedClock();
   const NEW_PASSWORD = 'a new long passphrase';
 
+  /** makeService with an account that has a phone number, so a password can sign in with it. */
+  function makeSetPasswordService(...args: Parameters<typeof makeService>) {
+    const made = makeService(...args);
+    made.accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
+    return made;
+  }
+
+  // A password signs in with the phone number.
+  test('refuses an account without a phone number with PHONE_REQUIRED', async () => {
+    const { service, accounts } = makeSetPasswordService();
+    accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount({ phone: null })));
+
+    await assert.rejects(service.setPassword(ACCOUNT_ID, SESSION_ID, NEW_PASSWORD), isDomainError('PHONE_REQUIRED'));
+    assert.equal(accounts.setPasswordHash.mock.callCount(), 0);
+  });
+
   test('sets the first password without asking for a current one', async () => {
-    const { service, accounts, passwordHasher } = makeService();
+    const { service, accounts, passwordHasher } = makeSetPasswordService();
 
     await service.setPassword(ACCOUNT_ID, SESSION_ID, NEW_PASSWORD);
 
@@ -704,7 +679,7 @@ describe('AuthService.setPassword', () => {
   });
 
   test('ends every other session of the account once the password is set', async () => {
-    const { service, sessions } = makeService();
+    const { service, sessions } = makeSetPasswordService();
 
     await service.setPassword(ACCOUNT_ID, SESSION_ID, NEW_PASSWORD);
 
@@ -712,7 +687,7 @@ describe('AuthService.setPassword', () => {
   });
 
   test('replaces the password when the current one is right', async () => {
-    const { service, accounts, passwordHasher } = makeService();
+    const { service, accounts, passwordHasher } = makeSetPasswordService();
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
 
     await service.setPassword(ACCOUNT_ID, SESSION_ID, NEW_PASSWORD, PASSWORD);
@@ -722,7 +697,7 @@ describe('AuthService.setPassword', () => {
   });
 
   test('refuses to replace a password without the current one, counting nothing', async () => {
-    const { service, accounts, sessions } = makeService();
+    const { service, accounts, sessions } = makeSetPasswordService();
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
 
     await assert.rejects(service.setPassword(ACCOUNT_ID, SESSION_ID, NEW_PASSWORD), isDomainError('WRONG_PASSWORD'));
@@ -733,7 +708,7 @@ describe('AuthService.setPassword', () => {
 
   // SEC-007: a stolen session must not give unlimited guesses at the password.
   test('refuses a wrong current password and counts it as a failed sign-in', async () => {
-    const { service, accounts, passwordHasher, sessions } = makeService();
+    const { service, accounts, passwordHasher, sessions } = makeSetPasswordService();
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
     passwordHasher.verify.mock.mockImplementation(() => Promise.resolve(false));
 
@@ -751,7 +726,7 @@ describe('AuthService.setPassword', () => {
   });
 
   test('clears earlier failed sign-ins when the current password is right', async () => {
-    const { service, accounts } = makeService({
+    const { service, accounts } = makeSetPasswordService({
       lockout: { failedSignins: 2, failedSigninsSince: NOW, lockedUntil: null },
     });
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
@@ -762,7 +737,7 @@ describe('AuthService.setPassword', () => {
   });
 
   test('refuses even the right current password on a locked account', async () => {
-    const { service, accounts, sessions } = makeService({
+    const { service, accounts, sessions } = makeSetPasswordService({
       lockout: { ...NO_LOCKOUT, lockedUntil: new Date(NOW.getTime() + 1) },
     });
     accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
@@ -919,7 +894,7 @@ describe('AuthService.signInWithGoogle', () => {
 
   test('rejects a Google account whose registration is not complete', async () => {
     const { service, accounts, sessions } = makeService();
-    accounts.findByGoogleSubject.mock.mockImplementation(() => Promise.resolve(aGoogleRegistrant()));
+    accounts.findByGoogleSubject.mock.mockImplementation(() => Promise.resolve(aPendingAccount()));
 
     await assert.rejects(service.signInWithGoogle(GOOGLE_ID_TOKEN), isDomainError('INVALID_CREDENTIALS'));
     assert.equal(sessions.start.mock.callCount(), 0);
@@ -931,6 +906,160 @@ describe('AuthService.signInWithGoogle', () => {
 
     await assert.rejects(service.signInWithGoogle(GOOGLE_ID_TOKEN), isDomainError('INVALID_CREDENTIALS'));
     assert.equal(sessions.start.mock.callCount(), 0);
+  });
+});
+
+// SEC-004: every sign-in and password change is recorded with the caller's IP, never with the phone or a token.
+describe('AuthService audit log', () => {
+  useFixedClock();
+  const onAccount = { targetType: 'account', targetId: ACCOUNT_ID };
+
+  test('records a sign-in with a password', async () => {
+    const { service, accounts, jobs } = makeService();
+    accounts.findPasswordCredential.mock.mockImplementation(() => Promise.resolve(aCredential()));
+
+    await service.signIn(PHONE, PASSWORD, IP);
+
+    assert.deepEqual(audited(jobs), [
+      { actorId: ACCOUNT_ID, action: 'account.sign_in', ...onAccount, result: 'signed in', ipAddress: IP },
+    ]);
+  });
+
+  const failedSignIns = [
+    {
+      title: 'an unknown phone',
+      credential: undefined,
+      matches: true,
+      lockout: NO_LOCKOUT,
+      result: 'failed: unknown account',
+    },
+    {
+      title: 'a wrong password',
+      credential: aCredential(),
+      matches: false,
+      lockout: NO_LOCKOUT,
+      result: 'failed: wrong password',
+    },
+    {
+      title: 'a locked account',
+      credential: aCredential(),
+      matches: true,
+      lockout: { ...NO_LOCKOUT, lockedUntil: new Date(NOW.getTime() + 1) },
+      result: 'failed: locked',
+    },
+    {
+      title: 'a banned account',
+      credential: aCredential({ status: 'banned' }),
+      matches: true,
+      lockout: NO_LOCKOUT,
+      result: 'failed: account banned',
+    },
+  ];
+  for (const { title, credential, matches, lockout, result } of failedSignIns) {
+    test(`records a failed sign-in with a password: ${title}`, async () => {
+      const { service, accounts, passwordHasher, jobs } = makeService({ lockout });
+      accounts.findPasswordCredential.mock.mockImplementation(() => Promise.resolve(credential));
+      passwordHasher.verify.mock.mockImplementation(() => Promise.resolve(matches));
+
+      await assert.rejects(service.signIn(PHONE, PASSWORD, IP), isDomainError('INVALID_CREDENTIALS'));
+
+      const target = credential ? onAccount : {};
+      assert.deepEqual(audited(jobs), [{ action: 'account.sign_in', ...target, result, ipAddress: IP }]);
+    });
+  }
+
+  test('records a sign-in with Google', async () => {
+    const { service, accounts, jobs } = makeService();
+    accounts.findByGoogleSubject.mock.mockImplementation(() => Promise.resolve(anAccount()));
+
+    await service.signInWithGoogle(GOOGLE_ID_TOKEN, IP);
+
+    assert.deepEqual(audited(jobs), [
+      { actorId: ACCOUNT_ID, action: 'account.google_sign_in', ...onAccount, result: 'signed in', ipAddress: IP },
+    ]);
+  });
+
+  const failedGoogleSignIns = [
+    { title: 'an invalid ID token', idToken: 'forged', account: undefined, result: 'failed: invalid Google token' },
+    {
+      title: 'an unknown Google account',
+      idToken: GOOGLE_ID_TOKEN,
+      account: undefined,
+      result: 'failed: unknown account',
+    },
+    {
+      title: 'a banned account',
+      idToken: GOOGLE_ID_TOKEN,
+      account: anAccount({ status: 'banned' }),
+      result: 'failed: account banned',
+    },
+  ];
+  for (const { title, idToken, account, result } of failedGoogleSignIns) {
+    test(`records a failed sign-in with Google: ${title}`, async () => {
+      const { service, accounts, jobs } = makeService();
+      accounts.findByGoogleSubject.mock.mockImplementation(() => Promise.resolve(account));
+
+      await assert.rejects(service.signInWithGoogle(idToken, IP), isDomainError('INVALID_CREDENTIALS'));
+
+      const target = account ? onAccount : {};
+      assert.deepEqual(audited(jobs), [{ action: 'account.google_sign_in', ...target, result, ipAddress: IP }]);
+    });
+  }
+
+  test('records a password change', async () => {
+    const { service, accounts, jobs } = makeService();
+    accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
+    accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
+
+    await service.setPassword(ACCOUNT_ID, SESSION_ID, 'a new long passphrase', PASSWORD, IP);
+
+    assert.deepEqual(audited(jobs), [
+      { actorId: ACCOUNT_ID, action: 'account.password_change', ...onAccount, result: 'changed', ipAddress: IP },
+    ]);
+  });
+
+  test('records a wrong current password as a failed password change', async () => {
+    const { service, accounts, passwordHasher, jobs } = makeService();
+    accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
+    accounts.findPasswordHash.mock.mockImplementation(() => Promise.resolve('stored-hash'));
+    passwordHasher.verify.mock.mockImplementation(() => Promise.resolve(false));
+
+    await assert.rejects(
+      service.setPassword(ACCOUNT_ID, SESSION_ID, 'a new long passphrase', 'wrong-password', IP),
+      isDomainError('WRONG_PASSWORD'),
+    );
+
+    assert.deepEqual(audited(jobs), [
+      {
+        actorId: ACCOUNT_ID,
+        action: 'account.password_change',
+        ...onAccount,
+        result: 'failed: wrong password',
+        ipAddress: IP,
+      },
+    ]);
+  });
+
+  test('records a password reset', async () => {
+    const { service, accounts, verificationCodes, jobs } = makeService();
+    accounts.findByPhone.mock.mockImplementation(() => Promise.resolve(anAccount()));
+    verificationCodes.findLatest.mock.mockImplementation(() => Promise.resolve(aCode({ purpose: 'reset' })));
+
+    await service.resetPassword(aPasswordReset(), IP);
+
+    assert.deepEqual(audited(jobs), [
+      { actorId: ACCOUNT_ID, action: 'account.password_reset', ...onAccount, result: 'reset', ipAddress: IP },
+    ]);
+  });
+
+  test('records nothing when the sign-in has no session to start', async () => {
+    const { service, accounts, sessions, jobs } = makeService();
+    accounts.findPasswordCredential.mock.mockImplementation(() => Promise.resolve(aCredential()));
+    sessions.start.mock.mockImplementation(() => Promise.reject(new Error('database down')));
+
+    await assert.rejects(service.signIn(PHONE, PASSWORD, IP), /database down/);
+
+    assert.deepEqual(audited(jobs), []);
   });
 });
 

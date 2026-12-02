@@ -2,9 +2,10 @@
 import { Controller, HttpStatus, Res } from '@nestjs/common';
 import { SECOND_MS } from '../../../core/common/durations.ts';
 import { HEALTH_CHECK_TIMEOUT_MS, HealthService } from '../../../core/system/services/health.service.ts';
+import { minimumAppVersion } from '../../common/config.ts';
 import { Endpoint } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
-import { HealthResponse } from '../schemas/system.ts';
+import { AppVersionResponse, HealthResponse } from '../schemas/system.ts';
 
 @Controller()
 export class SystemController {
@@ -31,5 +32,23 @@ export class SystemController {
       res.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
     return health;
+  }
+
+  @Endpoint({
+    method: 'get',
+    path: Routes.system.appVersion,
+    operationId: 'getAppVersion',
+    summary: 'Get the oldest app version still served',
+    description:
+      'The phone app asks this at launch and, when its own version is older, shows the update screen instead of ' +
+      'loading (FR-033). Set by `MIN_APP_VERSION`.',
+    tags: ['System'],
+    access: 'public',
+    responses: {
+      200: { description: 'The oldest app version still served', schema: AppVersionResponse },
+    },
+  })
+  getAppVersion(): AppVersionResponse {
+    return { minimumVersion: minimumAppVersion };
   }
 }

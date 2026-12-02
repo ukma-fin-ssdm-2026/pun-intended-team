@@ -106,7 +106,7 @@ describe("a Google sign-in while Google's keys cannot be fetched", () => {
   test('answers 503 when the key server answers 500', async () => {
     mode = 'error';
 
-    const { status, body } = await signInWithGoogle('/api/v1/auth/google/register', await anIdToken());
+    const { status, body } = await signInWithGoogle('/api/v1/auth/google', await anIdToken());
 
     assert.equal(status, 503);
     assert.deepEqual(body, UNAVAILABLE);
@@ -130,16 +130,6 @@ describe("a Google sign-in while Google's keys cannot be fetched", () => {
   });
 
   test('keeps the errors of a token that is not a JWT, which needs no key', async () => {
-    assert.deepEqual(
-      await signInWithGoogle('/api/v1/auth/google/register', 'not-a-token').then(({ status, body }) => ({
-        status,
-        body,
-      })),
-      {
-        status: 422,
-        body: { error: { code: 'INVALID_GOOGLE_TOKEN', message: 'Google sign-in did not go through. Try again' } },
-      },
-    );
     const signIn = await signInWithGoogle('/api/v1/auth/google', 'not-a-token');
     assert.equal(signIn.status, 401);
     assert.equal((signIn.body as { error: { code: string } }).error.code, 'INVALID_CREDENTIALS');
