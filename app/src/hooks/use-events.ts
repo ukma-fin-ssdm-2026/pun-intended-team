@@ -22,6 +22,7 @@ export type EventQuery = {
   lat?: number;
   lng?: number;
   radiusKm?: number;
+  maxPrice?: number;
 };
 
 const fetchPage = (query: EventQuery, offset: number) =>

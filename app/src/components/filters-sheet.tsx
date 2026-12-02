@@ -14,11 +14,13 @@ import { Overlay } from '@/components/ui/overlay';
 import { locateUser } from '@/location';
 import {
   filterEvents,
+  PRICE_OPTIONS,
   RADIUS_OPTIONS,
   resetFilters,
   setNear,
   setRadius,
   toggleCategory,
+  togglePrice,
   toggleWhen,
   useCatalogFilters,
   type RadiusKm,
@@ -172,6 +174,16 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
                   {locating ? 'Визначаємо, де ти…' : locationNotice && locationNotices[locationNotice]}
                 </Text>
               )}
+              <Section title="Ціна">
+                {PRICE_OPTIONS.map((maxPrice) => (
+                  <FilterChip
+                    key={maxPrice}
+                    label={maxPrice === 0 ? 'Безкоштовно' : `До ${maxPrice} ₴`}
+                    selected={filters.maxPrice === maxPrice}
+                    onPress={() => togglePrice(maxPrice)}
+                  />
+                ))}
+              </Section>
             </ScrollView>
 
             <Button label={eventsLabel(count)} variant="dark" onPress={onClose} />
@@ -180,7 +192,11 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
       </Overlay>
 
       {visible && view === 'dates' && <DatesSheet visible onClose={back} />}
-      <LocationDialog visible={visible && view === 'location'} onClose={back} onAllow={() => void locateAndApply(pendingRadius)} />
+      <LocationDialog
+        visible={visible && view === 'location'}
+        onClose={back}
+        onAllow={() => void locateAndApply(pendingRadius)}
+      />
     </>
   );
 }

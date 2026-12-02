@@ -89,6 +89,34 @@ describe('FiltersSheet', () => {
     expect(radii.map(selected)).toEqual([false, false, false, false]);
   });
 
+  test('narrows the count by the picked price and clears it on a second tap', async () => {
+    const events = [
+      { ...anEvent('e1', 'Концерт'), priceMin: 0 },
+      { ...anEvent('e2', 'Виставка'), priceMin: 300 },
+      { ...anEvent('e3', 'Лекція'), priceMin: null },
+    ];
+    await render(<FiltersSheet visible onClose={() => {}} events={events} categories={categories} />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'До 500 ₴' }));
+    expect(screen.getByRole('button', { name: 'Показати 2 події' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Безкоштовно' }));
+    expect(screen.getByRole('button', { name: 'Показати 1 подію' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Безкоштовно' }));
+    expect(screen.getByRole('button', { name: 'Показати 3 події' })).toBeTruthy();
+  });
+
+  test('"Скинути" clears the price and the distance', async () => {
+    await pickDistance('До 3 км', { status: 'located', point: { lat: 50.45, lng: 30.524 } });
+    await fireEvent.press(screen.getByRole('button', { name: 'До 200 ₴' }));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Скинути' }));
+
+    expect(selected('До 200 ₴')).toBe(false);
+    expect(radii.map(selected)).toEqual([false, false, false, false]);
+  });
+
   test('never asks for the location when "Не зараз" is pressed', async () => {
     await render(<FiltersSheet visible onClose={() => {}} events={[]} categories={categories} />);
 

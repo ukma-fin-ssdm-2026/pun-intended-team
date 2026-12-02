@@ -245,7 +245,7 @@ export interface paths {
         };
         /**
          * Browse the event catalog
-         * @description Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event shows when it is in any of `categoryIds`, at `venueId`, within `radiusKm` of `lat`, `lng` and on the days from `from` to `to`. `lastUpdatedAt` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
+         * @description Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event shows when it is in any of `categoryIds`, at `venueId`, within `radiusKm` of `lat`, `lng`, costs at most `maxPrice` and is on the days from `from` to `to`. `lastUpdatedAt` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
          */
         get: operations["listEvents"];
         put?: never;
@@ -4242,6 +4242,8 @@ export interface operations {
                 lng?: number | null;
                 /** @description Only events whose venue is within this many kilometres of lat, lng; at most 50 */
                 radiusKm?: number;
+                /** @description Only events whose lowest ticket price is at most this many hryvnias; 0: free events. Events with an unknown price are left out */
+                maxPrice?: number | null;
                 /** @description First day, Kyiv time; earlier dates count as today */
                 from?: string;
                 /** @description Last day, Kyiv time; later dates count as the end of the catalog window */
