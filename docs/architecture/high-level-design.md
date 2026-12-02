@@ -19,7 +19,7 @@ This section and the next describe the target design. The **Status** column says
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
 | CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (no issue yet); some screens still read mock data (#486) |
-| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | built — runs as 1 instance; the check with 2 instances has not been run (no issue yet) |
+| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance, and the check with 2 instances has not been run (no issue yet) |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
