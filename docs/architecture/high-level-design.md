@@ -23,14 +23,14 @@ Both server processes are built from **one codebase and one image**, started in 
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). |
 | EXT-02 | Expo Push | Push delivery for the notifications module. |
-| EXT-03 | Telegram Gateway API / SMS provider | Verification codes (FR-005, SEC-008). Telegram Gateway first, SMS as fallback. Paused for now: see [authentication](mechanisms/authentication.md), rule 6. |
+| EXT-03 | TurboSMS | Verification codes by SMS (FR-005, SEC-008); see [authentication](mechanisms/authentication.md), rule 6. |
 | EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). |
 
 ### 2.1 Main Server Modules
 
 | Module | Responsibility | Requirements |
 |---|---|---|
-| identity | Registration by code, password and Google sign-in (Google-only for now, [ADR-004](decisions/ADR-004.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 |
+| identity | Registration by code, password and Google sign-in ([ADR-007](decisions/ADR-007.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 |
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 |
 | matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 |
@@ -76,7 +76,7 @@ REST over HTTPS (TLS 1.2+), described by an **OpenAPI** spec generated from the 
 
 | Resource group | Access | Covers |
 |---|---|---|
-| `/auth` | public, rate-limited | register, verify code, sign in, refresh, reset, guest token; Google registration and sign-in only for now ([ADR-004](decisions/ADR-004.md)) |
+| `/auth` | public, rate-limited | register, verify code, sign in with a password or Google, refresh, reset, guest token |
 | `/me`, `/profiles` | user | FR-002, FR-004, FR-032 |
 | `/events`, `/venues`, `/categories` | guest or user read; verified organization write (events, venues) | FR-006–FR-013 |
 | `/events/{id}/applications`, `/me/applications`, `/applications` | user | FR-016, FR-031 |
@@ -110,9 +110,9 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) |
 | `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches |
-| `audit.record` | identity and the other modules below moderation | moderation | actor, action, target, result, IP address (not recorded yet) | immediate — moderation writes the AuditLog row (SEC-004) |
+| `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row; with `once`, only if the log has none for this actor, action and target (SEC-004) |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) |
-| `moderation.retention` | schedule | moderation | — | daily — audit log past retention (SEC-004) |
+| `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) |
 | `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
@@ -133,7 +133,7 @@ Each process connects with its own database role; the import role can write only
 |---|---|---|
 | `EventProvider.fetch()` → raw records; `normalize(raw)` → event or skip | CMP-03 | one per provider |
 | `PushProvider.send(batch)` — up to 100 messages | notifications | Expo Push |
-| `MessagingProvider.sendCode(contact, code)` | notifications | Telegram Gateway API → SMS fallback chain |
+| `MessagingProvider.sendCode(contact, code)` | notifications | SMS through TurboSMS |
 | `GoogleIdTokens.verify(idToken)` → the Google subject id, or none for an invalid token | identity | Google |
 | `ImageProcessor.measure(content)`, `encode(content, options)` — reads, crops and re-encodes a picture | images | sharp (libvips), in process |
 

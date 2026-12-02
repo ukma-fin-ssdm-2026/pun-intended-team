@@ -17,11 +17,16 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { restoreSession } from '@/api/session';
 import { GuestDialog } from '@/components/guest-dialog';
+import { UnsupportedNotice } from '@/components/unsupported-notice';
 import { useBlurOnNavigate } from '@/hooks/use-blur-on-navigate';
+import { useSupport } from '@/hooks/use-support';
 import { closeGuestDialog, useSession } from '@/state/session';
+
+import UpdateRequiredScreen from './update';
 
 export default function RootLayout() {
   const { guestDialogOpen, restored } = useSession();
+  const support = useSupport();
   useBlurOnNavigate();
   useEffect(() => {
     void restoreSession();
@@ -37,6 +42,10 @@ export default function RootLayout() {
   // The splash screen stays up until the fonts are ready, so text never renders in the fallback font first, and until the
   // stored session is read, so the first screen is the right one.
   if (!fontsLoaded || !restored) return null;
+
+  // FR-033: a browser too old for the app, or a build older than the API serves, gets a notice instead of the app.
+  if (support === 'unsupported-browser') return <UnsupportedNotice />;
+  if (support === 'update-required') return <UpdateRequiredScreen />;
 
   // The matching and system state screens open with the prototype's 250 ms dissolve.
   const dissolve = { headerShown: false, animation: 'fade', animationDuration: 250 } as const;

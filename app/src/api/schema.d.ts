@@ -440,7 +440,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/google/register": {
+    "/api/v1/auth/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -450,10 +450,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Register with Google
-         * @description First registration step: check the Google ID token. Returns a registration token, valid for 15 minutes, that only `completeRegistration` accepts. No access token needed.
+         * Start registration
+         * @description Start registration: sends a one-time code to the phone number. The answer is the same whether or not the number already has an account, and a code requested within a minute of the last one is silently not sent. No access token needed.
          */
-        post: operations["registerWithGoogle"];
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the phone number
+         * @description Second registration step: check the code. Returns a registration token, valid for 15 minutes, that only `completeRegistration` accepts. No access token needed.
+         */
+        post: operations["verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -471,9 +491,29 @@ export interface paths {
         put?: never;
         /**
          * Finish registration
-         * @description Last registration step: the date of birth. Activates the account and signs in. Under 18, the registration is removed and the Google account can start again. Needs the registration token from `verify`; other tokens get 401.
+         * @description Last registration step: the date of birth. Activates the account and signs in; add a sign-in method next with `setPassword`. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
          */
         post: operations["completeRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with phone number and password
+         * @description Sign in with phone number and password. No access token needed.
+         */
+        post: operations["signIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -491,9 +531,89 @@ export interface paths {
         put?: never;
         /**
          * Sign in with Google
-         * @description Sign in with the Google account the user registered with `registerWithGoogle`. No access token needed.
+         * @description Sign in with a Google account the user linked earlier with `linkGoogle`. No access token needed.
          */
         post: operations["signInWithGoogle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a password reset
+         * @description Start a password reset: sends a one-time code to the phone number if it has an account. The answer is the same for any number, and a code requested within a minute of the last one is silently not sent. No access token needed.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a password reset
+         * @description Finish a password reset with the code and a new password, and sign in. Every other session of the account ends. No access token needed.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or change your password
+         * @description Set a password to sign in with, right after registration, or change it. Changing an existing password needs the current one; wrong ones count towards the sign-in lockout. Every other session of the account ends; this one stays signed in. Needs a signed-in account; a guest token gets 401.
+         */
+        put: operations["setPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link your Google account
+         * @description Link a Google account to sign in with from now on. Linking the same Google account again changes nothing. Needs a signed-in account; a guest token gets 401.
+         */
+        put: operations["linkGoogle"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1194,7 +1314,7 @@ export interface paths {
         get?: never;
         /**
          * Set your networks
-         * @description Replace the whole set of networks (Telegram, Instagram, …) a mutual match sees, at most one per app. At least one is required, since sign-in is Google-only and there is no phone number to share. Needs a signed-in account; a guest token gets 401.
+         * @description Replace the whole set of networks (Telegram, Instagram, …) a mutual match sees, at most one per app. At least one is required, since the phone number can be hidden or missing. Needs a signed-in account; a guest token gets 401.
          */
         put: operations["replaceMyLinkedAccounts"];
         post?: never;
@@ -1284,6 +1404,26 @@ export interface paths {
          * @description Checks that the API is running and that its database answers within 2 s. `200` while it is healthy; `503` with the dependency that is down in `checks`. No access token needed.
          */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the oldest app version still served
+         * @description The phone app asks this at launch and, when its own version is older, shows the update screen instead of loading (FR-033). Set by `MIN_APP_VERSION`. No access token needed.
+         */
+        get: operations["getAppVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1418,7 +1558,7 @@ export interface components {
          * @description Machine-readable code; clients branch on it, not on the message
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "NOT_FOUND" | "CONFLICT" | "REFERENCE_NOT_FOUND" | "ORGANIZATION_NOT_VERIFIED" | "EVENT_CANCELLED" | "EVENT_ENDS_BEFORE_START" | "VENUE_OUTSIDE_CITY" | "APPLICATIONS_CLOSED" | "INVALID_SESSION_DAY" | "LISTING_DATE_IN_PAST" | "USERNAME_TAKEN" | "PROFILE_EXISTS" | "PROFILE_INCOMPLETE" | "ALREADY_APPLIED" | "SAFETY_NOTICE_REQUIRED" | "CONTACT_REQUIRED" | "INVALID_SOCIAL_HANDLE" | "INVALID_CREDENTIALS" | "WRONG_PASSWORD" | "INVALID_GOOGLE_TOKEN" | "GOOGLE_ACCOUNT_TAKEN" | "GOOGLE_ALREADY_LINKED" | "INVALID_CODE" | "PHONE_CODES_UNAVAILABLE" | "INVALID_REFRESH_TOKEN" | "UNDERAGE" | "CANNOT_REPORT_SELF" | "CANNOT_RESOLVE_OWN_CASE" | "CANNOT_BAN_ADMIN" | "CANNOT_DECIDE_OWN_REQUEST" | "INVALID_IMAGE";
+        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "NOT_FOUND" | "CONFLICT" | "REFERENCE_NOT_FOUND" | "ORGANIZATION_NOT_VERIFIED" | "EVENT_CANCELLED" | "EVENT_ENDS_BEFORE_START" | "VENUE_OUTSIDE_CITY" | "APPLICATIONS_CLOSED" | "INVALID_SESSION_DAY" | "LISTING_DATE_IN_PAST" | "USERNAME_TAKEN" | "PROFILE_EXISTS" | "PROFILE_INCOMPLETE" | "ALREADY_APPLIED" | "SAFETY_NOTICE_REQUIRED" | "CONTACT_REQUIRED" | "INVALID_SOCIAL_HANDLE" | "INVALID_CREDENTIALS" | "WRONG_PASSWORD" | "PHONE_REQUIRED" | "INVALID_GOOGLE_TOKEN" | "GOOGLE_ACCOUNT_TAKEN" | "GOOGLE_ALREADY_LINKED" | "INVALID_CODE" | "PHONE_CODES_UNAVAILABLE" | "INVALID_REFRESH_TOKEN" | "UNDERAGE" | "CANNOT_REPORT_SELF" | "CANNOT_RESOLVE_OWN_CASE" | "CANNOT_BAN_ADMIN" | "CANNOT_DECIDE_OWN_REQUEST" | "INVALID_IMAGE";
         /** @description One invalid field of the request */
         ValidationIssue: {
             location: components["schemas"]["ValidationLocation"];
@@ -2348,6 +2488,19 @@ export interface components {
         };
         /**
          * @example {
+         *       "phone": "+380501119999"
+         *     }
+         */
+        RegisterBody: {
+            phone: components["schemas"]["PhoneNumber"];
+        };
+        /**
+         * @description Ukrainian number, E.164
+         * @example +380501110001
+         */
+        PhoneNumber: string;
+        /**
+         * @example {
          *       "accessToken": "eyJhbGciOiJIUzI1NiIs…",
          *       "tokenType": "Bearer",
          *       "expiresIn": 3600
@@ -2363,12 +2516,14 @@ export interface components {
         };
         /**
          * @example {
-         *       "idToken": "eyJhbGciOiJSUzI1NiIs…"
+         *       "phone": "+380501119999",
+         *       "code": "123456"
          *     }
          */
-        GoogleIdTokenBody: {
-            /** @description The ID token Google Sign-In returned on the device */
-            idToken: string;
+        VerifyBody: {
+            phone: components["schemas"]["PhoneNumber"];
+            /** @description The code sent to the phone */
+            code: string;
         };
         /**
          * @example {
@@ -2399,6 +2554,59 @@ export interface components {
              * @description Checked on the server: at least 18 years old
              */
             dateOfBirth: string;
+        };
+        /**
+         * @example {
+         *       "phone": "+380501110001",
+         *       "password": "nearby-dev-password"
+         *     }
+         */
+        SignInBody: {
+            phone: components["schemas"]["PhoneNumber"];
+            password: string;
+        };
+        /**
+         * @example {
+         *       "idToken": "eyJhbGciOiJSUzI1NiIs…"
+         *     }
+         */
+        GoogleIdTokenBody: {
+            /** @description The ID token Google Sign-In returned on the device */
+            idToken: string;
+        };
+        /**
+         * @example {
+         *       "phone": "+380501110001"
+         *     }
+         */
+        PasswordResetBody: {
+            phone: components["schemas"]["PhoneNumber"];
+        };
+        /**
+         * @example {
+         *       "phone": "+380501110001",
+         *       "code": "123456",
+         *       "password": "a new long passphrase"
+         *     }
+         */
+        ConfirmPasswordResetBody: {
+            phone: components["schemas"]["PhoneNumber"];
+            /** @description The code sent to the phone */
+            code: string;
+            /** @description 8 to 128 characters */
+            password: string;
+        };
+        /**
+         * @example {
+         *       "password": "a new long passphrase",
+         *       "currentPassword": "a long passphrase"
+         *     }
+         */
+        SetPasswordBody: {
+            /** @description 8 to 128 characters */
+            password: string;
+            /** @description Required once the account has a password */
+            currentPassword?: string;
         };
         /**
          * @example {
@@ -2877,7 +3085,7 @@ export interface components {
          *     }
          */
         MatchContacts: {
-            /** @description Only if they share it; null while sign-in is Google-only */
+            /** @description Only if they share it; null for an account without a phone number */
             phone: string | null;
             linkedAccounts: components["schemas"]["LinkedAccount"][];
         };
@@ -3309,6 +3517,8 @@ export interface components {
          *       "communicationFormat": "friends",
          *       "gender": "female",
          *       "genderDescription": null,
+         *       "phone": "+380501110001",
+         *       "googleLinked": false,
          *       "sharePhone": true,
          *       "age": 28,
          *       "interests": [
@@ -3349,6 +3559,10 @@ export interface components {
             gender: "female" | "male" | "other" | null;
             /** @description The user’s own words for the gender `other`; null for any other gender */
             genderDescription: string | null;
+            /** @description The phone number the account registered with; null for an account registered with Google */
+            phone: string | null;
+            /** @description Whether the account signs in with a Google account, linked with `linkGoogle` */
+            googleLinked: boolean;
             /** @description Whether the phone number is revealed on a mutual match */
             sharePhone: boolean;
             /** @description Whole years, computed from the account’s date of birth; the date itself is never returned */
@@ -3510,6 +3724,16 @@ export interface components {
                 /** @enum {string} */
                 database: "up" | "down";
             };
+        };
+        /**
+         * @description Which builds of the phone app may still be used (FR-033)
+         * @example {
+         *       "minimumVersion": "1.2.0"
+         *     }
+         */
+        AppVersionResponse: {
+            /** @description The oldest app version the API still serves; an older build asks the user to update */
+            minimumVersion: string;
         };
     };
     responses: never;
@@ -5056,7 +5280,7 @@ export interface operations {
             };
         };
     };
-    registerWithGoogle: {
+    register: {
         parameters: {
             query?: never;
             header?: never;
@@ -5065,7 +5289,47 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["GoogleIdTokenBody"];
+                "application/json": components["schemas"]["RegisterBody"];
+            };
+        };
+        responses: {
+            /** @description The code is on its way; it is valid for 10 minutes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `PHONE_CODES_UNAVAILABLE`: codes to phone numbers are switched off, or the SMS could not be sent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerifyBody"];
             };
         };
         responses: {
@@ -5087,7 +5351,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `GOOGLE_ACCOUNT_TAKEN`: the Google account is already registered; sign in instead */
+            /** @description `CONFLICT`: the phone number is already registered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5096,7 +5360,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `INVALID_GOOGLE_TOKEN`: the ID token is invalid, expired or issued to another app */
+            /** @description `INVALID_CODE`: the code is wrong, expired, already used or failed 3 times */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5176,6 +5440,48 @@ export interface operations {
             };
         };
     };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SignInBody"];
+            };
+        };
+        responses: {
+            /** @description The tokens of a new session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTokensResponse"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `INVALID_CREDENTIALS`: wrong phone number or password; it does not say which */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     signInWithGoogle: {
         parameters: {
             query?: never;
@@ -5207,8 +5513,197 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `INVALID_CREDENTIALS`: the ID token is invalid, or the Google account is not registered */
+            /** @description `INVALID_CREDENTIALS`: the ID token is invalid, or no account linked this Google account */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetBody"];
+            };
+        };
+        responses: {
+            /** @description If the number has an account, a code is on its way; it is valid for 10 minutes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `PHONE_CODES_UNAVAILABLE`: codes to phone numbers are switched off, or the SMS could not be sent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPasswordResetBody"];
+            };
+        };
+        responses: {
+            /** @description The password is replaced; the tokens of a new session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionTokensResponse"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `INVALID_CODE`: the code is wrong, expired, already used or failed 3 times */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetPasswordBody"];
+            };
+        };
+        responses: {
+            /** @description The password is set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `WRONG_PASSWORD`: the account has a password and `currentPassword` is missing or wrong, or the account is locked after too many wrong passwords. `PHONE_REQUIRED`: the account has no phone number to sign in with, as one registered with Google */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    linkGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GoogleIdTokenBody"];
+            };
+        };
+        responses: {
+            /** @description The Google account is linked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `GOOGLE_ACCOUNT_TAKEN`: another account linked this Google account. `GOOGLE_ALREADY_LINKED`: this account has another Google account linked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `INVALID_GOOGLE_TOKEN`: the ID token is invalid or expired */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7573,6 +8068,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    getAppVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The oldest app version still served */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionResponse"];
                 };
             };
         };

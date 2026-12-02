@@ -39,7 +39,7 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - FR-002: The system shall allow a user to create and edit a profile, including age, gender (female / male / other, with the user's own description for other), description, photo, interests, and desired communication format (friends / dating / company for an event). (US-003)
 - FR-003: The system shall allow a registered user to request organization/venue status, and shall let that account publish events only after the team has verified it.
 - FR-004: A profile in progress shall be saved when the user leaves the screen and restored when they return. (US-003)
-- FR-005: Registration is verified by a one-time code sent to the phone number given at registration — through Telegram, or by SMS if Telegram delivery is not possible — and the account is activated once the user enters it.
+- FR-005: Registration is verified by a one-time code sent by SMS to the phone number given at registration, and the account is activated once the user enters it.
 
 **Event Catalog**
 - FR-006: The system shall display a catalog of upcoming events to any visitor, whether or not they are logged in. (US-004)
@@ -83,7 +83,7 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - FR-032: On each of a user's matches the system shall show a safety notice — meet in a public place, tell someone where you are going, how to report — with an acknowledgment control and a "don't show again" option; after the user picks it, the notice is no longer shown on their matches. The notice remains reachable from the profile.
 
 **Platform Support**
-- FR-033: On a device or browser outside the supported set, the app shall display an unsupported-version notice instead of loading normally.
+- FR-033: In a browser too old to run the app, or on an app build older than the oldest one the server still serves, the app shall display an unsupported-version notice instead of loading normally.
 
 ## 4. Non-Functional Requirements (NFR)
 
@@ -152,7 +152,7 @@ Personal data other than passwords — phone numbers, contact links, dates of bi
 
 **SEC-004**
 The system shall log every security-relevant action with enough detail to reconstruct who did what and when, without the log becoming a second copy of the personal data.
-- *Fit criterion:* logged events — successful and failed sign-in, password change, contact reveal, report filed, ban, unban, every admin action. Each record carries timestamp, actor ID, action, target and result. Retention 90 days, after which records are deleted (OQ-002). Zero passwords, tokens or full contact details in log output.
+- *Fit criterion:* logged events — successful and failed sign-in, password change, contact reveal, report filed, ban, unban, every admin action that changes something. Each record carries timestamp, actor ID, action, target and result. Retention 90 days, after which records are deleted (OQ-002). Zero passwords, tokens or full contact details in log output.
 - *Verification:* test that performs each listed action and asserts a matching log record; scan of sample log output for forbidden fields.
 
 **SEC-005**
@@ -226,7 +226,7 @@ Adding or replacing an external event provider shall be confined to a single ada
 
 **COMP-001**
 The system shall support a stated set of devices and browsers.
-- *Fit criterion:* iOS 15+, Android 10+, and the last two major versions of Chrome, Safari, Firefox and Edge; all core flows pass on every listed target; anything outside it is handled by FR-033.
+- *Fit criterion:* iOS 15+, Android 10+, and the last two major versions of Chrome, Safari, Firefox and Edge; all core flows pass on every listed target. Older versions are not tested but not blocked; only a browser too old to run the app is, by FR-033.
 - *Verification:* manual smoke pass of the core flows on one device or browser per listed target before the final demo.
 
 ### 4.8 Functional Suitability
@@ -278,7 +278,7 @@ Reporting shall be reachable from every screen that shows another user, and a su
 - **R-003:** Hosting does not sustain the uptime target (REL-001).
 
 **Open questions** — all resolved during the architecture phase.
-- **OQ-001: How do people sign in?** Affects FR-005, SEC-002, SEC-005, SEC-007, SEC-008. *Resolved:* registration by phone number and a one-time code (Telegram, SMS as fallback); later sign-in by password or Google — see [authentication](../architecture/mechanisms/authentication.md). Phone codes and passwords are paused by [ADR-004](../architecture/decisions/ADR-004.md): until codes are funded, registration and sign-in are Google-only.
+- **OQ-001: How do people sign in?** Affects FR-005, SEC-002, SEC-005, SEC-007, SEC-008. *Resolved:* registration by phone number and a one-time code sent by SMS; later sign-in by password or Google — see [authentication](../architecture/mechanisms/authentication.md). Google signs in only accounts that linked it ([ADR-007](../architecture/decisions/ADR-007.md)).
 - **OQ-002: How long do we keep the audit log?** Affects SEC-004. *Resolved:* 90 days; older records are deleted by a daily job.
 - **OQ-003: How long does a declined candidate stay excluded?** Affects FR-020. *Resolved:* until the event ends; the exclusion does not carry over to other events, and an expired proposal excludes the pair the same way — see [matching](../architecture/mechanisms/matching.md).
 - **OQ-004: How long does a match proposal stay open before it expires?** Affects UC-001 (A4). *Resolved:* 24 hours or until the next round starts, whichever comes first; after the last round, until the matching cutoff — see [matching](../architecture/mechanisms/matching.md) rule 4.

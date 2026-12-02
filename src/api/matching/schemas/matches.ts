@@ -85,7 +85,7 @@ export const MatchIdParams = z.object({
 });
 
 const MatchContactsFields = z.object({
-  phone: z.string().nullable().describe('Only if they share it; null while sign-in is Google-only'),
+  phone: z.string().nullable().describe('Only if they share it; null for an account without a phone number'),
   linkedAccounts: z.array(LinkedAccount),
 });
 

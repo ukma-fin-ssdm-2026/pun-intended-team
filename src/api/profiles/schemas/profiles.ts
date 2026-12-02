@@ -86,6 +86,11 @@ const ProfileFields = z.object({
     .string()
     .nullable()
     .describe('The user’s own words for the gender `other`; null for any other gender'),
+  phone: z
+    .string()
+    .nullable()
+    .describe('The phone number the account registered with; null for an account registered with Google'),
+  googleLinked: z.boolean().describe('Whether the account signs in with a Google account, linked with `linkGoogle`'),
   sharePhone: z.boolean().describe('Whether the phone number is revealed on a mutual match'),
   age: z
     .number()
@@ -111,6 +116,8 @@ export const profileExample: Profile = {
   communicationFormat: 'friends',
   gender: 'female',
   genderDescription: null,
+  phone: '+380501110001',
+  googleLinked: false,
   sharePhone: true,
   age: 28,
   interests: [interestExample],

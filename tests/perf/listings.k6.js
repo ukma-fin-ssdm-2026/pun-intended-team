@@ -5,7 +5,7 @@ import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:4100';
-// An access token from a Google sign-in; it is valid for 60 minutes, longer than the run.
+// The access token of a signed-in account; it is valid for 60 minutes, longer than the run.
 const TOKEN = __ENV.PERF_TOKEN;
 // Lowered for a smoke run; PERF-001 is checked only at the defaults.
 const VUS = Number(__ENV.PERF_VUS || 500);
@@ -24,10 +24,10 @@ export const options = {
   },
 };
 
-// One token for all VUs. k6 cannot sign in with Google itself.
+// One token for all VUs, so the run does not sign in.
 export function setup() {
   if (!TOKEN) {
-    fail('PERF_TOKEN is not set: sign in with Google and pass the access token');
+    fail('PERF_TOKEN is not set: sign in and pass the access token');
   }
   const res = http.get(`${BASE_URL}/api/v1/listings`, { headers: { Authorization: `Bearer ${TOKEN}` } });
   if (res.status !== 200) {
