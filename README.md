@@ -233,7 +233,7 @@ Documentation related to running the system is located [here](docs/operations/):
 
 ## 𓂀 Commit hooks
 
-Every commit runs [pre-commit](https://pre-commit.com/) with the hooks from [`.pre-commit-config.yaml`](.pre-commit-config.yaml): [gitleaks](https://github.com/gitleaks/gitleaks) looks for secrets in the staged changes, Prettier formats `.ts` and `.mjs` files and ESLint checks them. If a hook changes a file, the commit stops: review the change, `git add` it and commit again.
+Every commit runs [pre-commit](https://pre-commit.com/) with the hooks from [`.pre-commit-config.yaml`](.pre-commit-config.yaml): [gitleaks](https://github.com/gitleaks/gitleaks) looks for secrets in the staged changes, Prettier formats `.ts` and `.mjs` files and ESLint checks them. In `app/`, the client's own Prettier formats every file it supports, `.md` too, and its ESLint checks the code; for a commit that touches `app/`, run `npm ci` there first. If a hook changes a file, the commit stops: review the change, `git add` it and commit again.
 
 Install pre-commit once per machine, with [pipx](https://pipx.pypa.io/stable/installation/) (`sudo apt install pipx` on Ubuntu, `brew install pipx` on macOS):
 
