@@ -138,6 +138,24 @@ export class PrismaEventsRepository implements EventsRepository {
       skipDuplicates: true,
     });
   }
+
+  async unsave(accountId: string, eventId: string): Promise<void> {
+    await this.prisma.savedEvent.deleteMany({ where: { accountId, eventId } });
+  }
+
+  async findSaved(accountId: string, { limit, offset }: PageRequest): Promise<Page<Event>> {
+    const rows = await this.prisma.savedEvent.findMany({
+      where: { accountId },
+      include: { event: { include: eventInclude } },
+      orderBy: [{ createdAt: 'desc' }, { eventId: 'asc' }],
+      skip: offset,
+      take: limit + 1,
+    });
+    return {
+      items: rows.slice(0, limit).map(({ event }) => toEvent(event)),
+      page: { limit, offset, hasMore: rows.length > limit },
+    };
+  }
 }
 
 const overviewInclude = { ...eventInclude, ...organizationName } satisfies Prisma.EventInclude;
