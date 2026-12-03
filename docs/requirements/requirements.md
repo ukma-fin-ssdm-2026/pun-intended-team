@@ -90,7 +90,7 @@ A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gi
 
 ## 4. Non-Functional Requirements (NFR)
 
-Quality attributes follow the **ISO/IEC 25010:2023** product quality model.
+Quality attributes follow the **ISO/IEC 25010:2023** product quality model. Whether each NFR is met, with its evidence and the measured value, is in the [NFR verification table](nfr-verification.md).
 
 ### 4.1 Performance Efficiency
 
