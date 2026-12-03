@@ -150,6 +150,10 @@ export const MyEventsPage = pageOf(Event, 'MyEventsPage', eventExample);
 
 export const ListMyEventsQuery = PageQuery;
 
+export const SavedEventsPage = pageOf(Event, 'SavedEventsPage', eventExample);
+
+export const ListSavedEventsQuery = PageQuery;
+
 export const EventIdParams = z.object({
   id: Id.describe('Event id'),
 });
@@ -241,6 +245,7 @@ export type Event = z.infer<typeof EventFields>;
 export type CreateEventBody = z.input<typeof CreateEventFields>;
 export type EventsPage = z.infer<typeof EventsPage>;
 export type MyEventsPage = z.infer<typeof MyEventsPage>;
+export type SavedEventsPage = z.infer<typeof SavedEventsPage>;
 export type AdminVenue = z.infer<typeof AdminVenueFields>;
 export type AdminEvent = z.infer<typeof AdminEventFields>;
 export type AdminEventsPage = z.infer<typeof AdminEventsPage>;
