@@ -6,32 +6,36 @@ How Nearby is tested today and how testing will grow. Requirement IDs refer to [
 
 | Layer | Where | Tests |
 |---|---|---|
-| Unit | [`tests/unit/`](../../tests/unit/): services, schemas, date functions and auth adapters; repositories mocked | 556 |
-| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL and the stubs | 175 |
+| Unit | [`tests/unit/`](../../tests/unit/): services, schemas, date functions, providers and adapters; repositories mocked | 1723 |
+| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL, the import process and the job queue | 442 |
+| Reliability | [`tests/reliability/`](../../tests/reliability/): the built API against fake dependencies: database time limits, the health check, settings, error handling | 35 |
+| App | [`app/tests/`](../../app/tests/): components, hooks and stores of the Expo client, Jest | 319 |
 | End-to-end | through the Expo client | planned |
+
+Counted on 3 December 2026, on `main` at `d959698`: the `tests` total that `node --test` prints for each folder, and Jest's total for `app/tests/` (44 suites). All of them pass. The API has 85 operations, all in [`openapi-generated.yaml`](../api/openapi-generated.yaml).
 
 `tests/e2e/` holds what are really integration tests; we keep the folder name.
 
-Unit tests cover the event catalog and its window (FR-006, FR-007, FR-009 to FR-011), registration with a phone code, sign-in with a password or Google and its lockout (FR-001, FR-005, SAFE-001, SEC-007, SEC-008), listings (FR-021), profiles (FR-002), reports and bans (FR-025, FR-027), Kyiv dates and ages, the match score, the pairing of a matching round, and the auth adapters: key files, code hashes and access tokens (SEC-005). They take what HTTP cannot set up reliably: time limits, races and data errors. Integration tests send valid and invalid requests to the endpoints, including the token cases of SEC-005; most of the API is validation and permissions, visible only over HTTP. The `match` algorithm, which pairs one round of matching (FR-017, FR-020, FUNC-001, FUNC-002), is built and was written test-first ([test plan](../validation/test-plan.md#tests-as-a-specification-for-an-agent-match)); the matching rounds, proposals and the contact reveal around it are not built yet, and their tests come with them.
+Unit tests cover the event catalog and its window (FR-006, FR-007, FR-009 to FR-011), registration with a phone code, sign-in with a password or Google and its lockout (FR-001, FR-005, SAFE-001, SEC-007, SEC-008), listings (FR-021), profiles (FR-002), reports and bans (FR-025, FR-027), Kyiv dates and ages, the match score, the pairing of a matching round, and the auth adapters: key files, code hashes and access tokens (SEC-005). They take what HTTP cannot set up reliably: time limits, races and data errors. Integration tests send valid and invalid requests to the endpoints, including the token cases of SEC-005; most of the API is validation and permissions, visible only over HTTP. The `match` algorithm, which pairs one round of matching (FR-017, FR-020, FUNC-001, FUNC-002), is built and was written test-first ([test plan](../validation/test-plan.md#tests-as-a-specification-for-an-agent-match)); the matching rounds, proposals, answers and the contact reveal around it are built and tested too (TC-88 to TC-92, TC-95 to TC-98).
 
 Tools: `node:test`, MCR (monocart-coverage-reports), fast-check, Docker PostgreSQL, k6 (TC-10, run locally so far, see the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-local-run)). Planned: Stryker, Maestro or Detox for the Expo client.
 
 ## Coverage
 
-MCR, 1 November 2026, a local run. Reports are not committed: `npm run test:coverage` writes one to `coverage/index.html`.
+MCR, 3 December 2026, a local run on `main` at `d959698`. Reports are not committed: `npm run test:coverage` writes one to `coverage/index.html`.
 
 | Run | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|
-| All tests | 95.05% | 89.69% | 93.23% | 93.98% |
-| Unit tests only | 64.83% | 70.31% | 58.59% | 53.87% |
+| All tests | 98.81% | 93.48% | 98.13% | 98.03% |
+| Unit tests only | 73.80% | 77.27% | 69.36% | 61.36% |
 
-Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the database code are covered by the integration tests alone. MAIN-001 asks for 70% overall, which is met, and 85% for the critical modules: the authorization guards (`api/common/auth.ts`) are at 89%; the `match` algorithm is covered by its unit tests, and the report and ban flow (FR-025 to FR-027) is at 97% of lines in `moderation.service.ts` and 93% in `prisma-report-cases.repository.ts`; the rest of matching is measured once it is built.
+Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the database code are covered by the integration tests alone. MAIN-001 asks for 70% overall, which is met, and 85% of statements for the critical modules: the authorization guards (`api/common/auth.ts`) are at 94%; matching (`core/matching/services/`) at 99.4%; the report and ban flow (FR-025 to FR-027) at 98% in `moderation.service.ts` and 95% in `prisma-report-cases.repository.ts`.
 
 Not covered, and why:
-- **`api-express-adapter.ts` (33%)** maps Express errors (invalid JSON, body too large, malformed URL); no test sends such a request yet. Next integration test to add.
-- **`auth.ts` (89%)**: the errors `@CurrentAccount()` and `@CurrentRegistrant()` throw when an endpoint declares the wrong access, a programming error no request can cause.
-- **`prisma-categories.repository.ts` (76%, branches 50%)**: renaming, name clashes and the race the unique index stops have no tests yet. Deleting a category in use is tested: an e2e test for the database's refusal and a unit test for the error it is turned into.
-- **`api-exception.filter.ts` (branches 63%)**: the `500` for an unexpected error and the mapping of Nest's own `403`.
+- **`api-express-adapter.ts` (33% of statements)** maps Express errors (invalid JSON, body too large, malformed URL); no test sends such a request yet. Next integration test to add.
+- **`auth.ts` (94%)**: the errors `@CurrentAccount()` and `@CurrentRegistrant()` throw when an endpoint declares the wrong access, a programming error no request can cause.
+- **`import-settings.ts` (61% of lines)** and **`disabled-messaging-provider.ts` (63%)**: settings and a provider used only in production, where codes and imports run for real.
+- **`prisma-device-tokens.repository.ts` (80% of lines)**: removing the push tokens Expo reports as gone has no test with a real device yet.
 - **Production and start-up only**: HSTS in production, a missing `DATABASE_URL`, a malformed stored password hash; these need another environment or a broken dependency.
 
 ## Integration, System and Acceptance Tests
@@ -80,7 +84,7 @@ The reliability tests keep their own job, `Reliability tests`, on every pull req
 
 **Threshold: 90% of lines and 80% of branches over all tests**, set in [`mcr.config.mjs`](../../mcr.config.mjs). The "Run all tests with coverage" step of [`ci.yml`](../../.github/workflows/ci.yml) runs `npm run test:coverage` in the `E2E tests` job after every merge to `main` and before every staging publish (see [Unit and E2E Tests in CI](#unit-and-e2e-tests-in-ci)) and fails the job when either value is below the threshold.
 
-**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 93.98% and 89.69% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 52% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows, especially once matching is built.
+**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 98.03% and 93.48% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 61% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows.
 
 **Evidence.** The step passes on `main` after the gate was added: [run 39924791190](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39924791190), commit `63319ab`. When a threshold is raised above the current coverage, the run fails with `Coverage of "All tests" is too low` and exit code 1.
 
