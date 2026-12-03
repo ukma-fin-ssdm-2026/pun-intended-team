@@ -34,6 +34,9 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - **TLS** — Transport Layer Security, the encryption protecting traffic between app and API (SEC-001).
 
 ## 3. Functional Requirements (FR)
+
+A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gives the status of every FR.
+
 **Registration & Profile**
 - FR-001: The system shall allow a user to register an account and authenticate on subsequent visits.
 - FR-002: The system shall allow a user to create and edit a profile, including age, gender (female / male / other, with the user's own description for other), description, photo, interests, and desired communication format (friends / dating / company for an event). (US-003)
@@ -65,8 +68,8 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - FR-022: The system shall allow a user to browse existing listings. (US-010)
 
 **Notifications**
-- FR-023: The system shall notify a user when they receive a new match. (US-009)
-- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected.
+- FR-023: The system shall notify a user when they receive a new match. (US-009) *Deferred: not built this semester ([#560](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/560)).*
+- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected. *Deferred: not built this semester ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)).*
 
 **Reporting & Moderation**
 - FR-025: The system shall allow a user to report another user's profile, selecting a reason and optionally a comment. (US-008)
