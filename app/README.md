@@ -1,6 +1,7 @@
 # Nearby client (Expo)
 
-Mobile and web client for the Nearby API, built with [Expo](https://expo.dev) and [Expo Router](https://docs.expo.dev/router/introduction/) (TypeScript). It shows the event catalog under a five-tab bar, filters it by search, category and day, and shows an event's page, for a signed-in user or a guest. Every screen reads the API: sign-up and sign-in with Google, sign-out and the profile screens (setup, edit, contacts); the catalog, the map tab, the event page and П6; asking for a match at an event, the company search screen, the Метчі tab's searches, the proposal and mutual screens and the report sheet; the Оголошення tab with its posts, the post likes, the listing join request ("Хочу піти", Т5.1, Д4 and 07 for it), Д2.1 Місце на мапі (the real map, named by the API's place lookup) and the place view of a listing (`listing-place`); the organizer page, the organization's О1 Мої події, its venues (the address filled from the map by the same place lookup) and О4 Налаштування (with its Instagram); Т5 Сповіщення; and the admin pages. Two designed parts have no API yet and are shown only in the gallery (`/dev/components`): the districts in Д1's "Де" and О4's notification switches. `src/mocks/` is used only by the gallery and the tests.
+Mobile and web client for the Nearby API, built with [Expo](https://expo.dev) and [Expo Router](https://docs.expo.dev/router/introduction/) (TypeScript). It shows the event catalog under a five-tab bar, filters it by search, category and day, and shows an event's page, for a signed-in user or a guest. 
+Every screen reads the API: sign-up and sign-in with Google, sign-out and the profile screens (setup, edit, contacts); the catalog, the map tab, the event page and П6; asking for a match at an event, the company search screen, the Метчі tab's searches, the proposal and mutual screens and the report sheet; the Оголошення tab with its posts, the post likes, the listing join request ("Хочу піти", Т5.1, Д4 and 07 for it), Д2.1 Місце на мапі (the real map, named by the API's place lookup) and the place view of a listing (`listing-place`); the organizer page, the organization's О1 Мої події, its venues (the address filled from the map by the same place lookup) and О4 Налаштування (with its Instagram); Т5 Сповіщення; and the admin pages. Two designed parts have no API yet and are shown only in the gallery (`/dev/components`): the districts in Д1's "Де" and О4's notification switches. `src/mocks/` is used only by the gallery and the tests.
 
 ## Getting started
 
@@ -186,13 +187,14 @@ app/
    │  ├─ onboarding.tsx В1–В3
    │  ├─ sign-up.tsx, verify-code.tsx, new-password.tsx, profile-setup.tsx, profile-contacts.tsx   В5, В6, В4.2, В7, В8
    │  ├─ sign-in.tsx, forgot-password.tsx   В4, В4.1
-   │  ├─ post-place.tsx Д2.1 Місце на мапі, on the real map
+   │  ├─ post-place.tsx Д2.1 Місце на мапі
    │  ├─ listing-place.tsx a listing's place on the map, from its pin chip
 │  ├─ organizers/[id].tsx   Сторінка організатора
    │  ├─ organization/
    │  │  ├─ index.tsx   О1 Мої події with the О3 cancel sheet
    │  │  ├─ event.tsx   О2 Нова подія
-│  │  └─ settings.tsx О4 Налаштування with the О4.1 dialog
+   │  │  └─ settings.tsx О4 Налаштування with the О4.1 dialog
+   │  ├─ admin/         the admin panel: overview, report cases, categories, organizations and backups
    │  ├─ offline.tsx, update.tsx, too-many-attempts.tsx   С1–С3 system states
    │  └─ dev/components.tsx gallery of the UI kit, development only
    ├─ api/
