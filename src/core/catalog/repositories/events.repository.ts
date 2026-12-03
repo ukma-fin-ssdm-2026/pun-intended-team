@@ -37,4 +37,6 @@ export abstract class EventsRepository {
   abstract update(id: string, changes: EventChanges & { status?: EventStatus }, tx?: Transaction): Promise<Event>;
 
   abstract setPhoto(id: string, photoId: string | null, tx?: Transaction): Promise<Event>;
+
+  abstract save(accountId: string, eventId: string): Promise<void>;
 }

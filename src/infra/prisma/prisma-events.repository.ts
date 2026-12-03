@@ -131,6 +131,10 @@ export class PrismaEventsRepository implements EventsRepository {
       await clientOf(this.prisma, tx).event.update({ where: { id }, data: { photoId }, include: eventInclude }),
     );
   }
+
+  async save(accountId: string, eventId: string): Promise<void> {
+    await this.prisma.savedEvent.create({ data: { accountId, eventId } });
+  }
 }
 
 const overviewInclude = { ...eventInclude, ...organizationName } satisfies Prisma.EventInclude;
