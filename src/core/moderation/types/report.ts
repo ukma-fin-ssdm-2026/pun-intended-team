@@ -89,11 +89,3 @@ export interface MatchingExclusions {
   reported: [string, string][];
   banned: string[];
 }
-
-export interface AuditEntry {
-  actorId: string;
-  action: string;
-  targetType: string;
-  targetId: string;
-  result: string;
-}

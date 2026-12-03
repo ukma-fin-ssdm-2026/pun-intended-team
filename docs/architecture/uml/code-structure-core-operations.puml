@@ -21,6 +21,10 @@ package "core (business logic)" as CORE {
     class StatsService {
       +get()
     }
+    class AccountsOverviewService {
+      +list(query, page)
+      +get(accountId)
+    }
     class BackupsService {
       +status(now)
       +history(now)
@@ -42,6 +46,7 @@ package "core (business logic)" as CORE {
     class NotificationsService {
       +sendCode(phone, code)
       +notify(accountId, type, payload, dedupeKey, tx)
+      +notifyMany(notifications, tx)
       +listMine(accountId, page)
       +markRead(accountId, id)
       +registerDevice(accountId, sessionId, device)
@@ -54,6 +59,7 @@ package "core (business logic)" as CORE {
     }
     abstract class NotificationsRepository {
       +create(notification, tx)
+      +createMany(notifications, tx)
       +findById(id, tx)
       +findByAccount(accountId, page, tx)
       +markRead(accountId, id, tx)
@@ -75,13 +81,13 @@ package "core (business logic)" as CORE {
       +prepare(kind, upload)
       +save(ownerId, prepared, tx)
       +getRefs(ids)
-      +getFile(id)
+      +getFile(id, caller)
       +remove(ids, tx)
     }
     abstract class ImagesRepository {
       +create(image, tx)
       +findRefs(ids)
-      +findFile(id)
+      +findFile(id, options)
       +delete(ids, tx)
     }
     abstract class ImageProcessor {
@@ -92,13 +98,14 @@ package "core (business logic)" as CORE {
   package jobs {
     abstract class JobQueue {
       +enqueue(name, payload, options, tx)
+      +enqueueMany(name, payloads, tx)
       +register(name, handler, options)
       +schedule(name, cron, payload, key)
     }
   }
   package common {
     abstract class TransactionRunner {
-      +run(work)
+      +run(work, options)
     }
     class DomainError
   }
@@ -108,6 +115,7 @@ package "core (business logic)" as CORE {
 class AccountsService <<other diagram>>
 class EventsService <<other diagram>>
 class MatchingService <<other diagram>>
+class OrganizationsService <<other diagram>>
 class ModerationService <<other diagram>>
 class AuthService <<other diagram>>
 class SessionsService <<other diagram>>
@@ -122,6 +130,9 @@ StatsService --> EventsService
 StatsService --> MatchingService
 StatsService --> ModerationService
 StatsService --> BackupsService
+AccountsOverviewService --> AccountsService
+AccountsOverviewService --> ProfilesService
+AccountsOverviewService --> OrganizationsService
 BackupsService --> BackupRunsRepository
 HealthService --> DatabaseProbe
 NotificationsService --> MessagingProvider

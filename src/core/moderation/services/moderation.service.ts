@@ -6,6 +6,7 @@ import type { Page, PageRequest } from '../../common/page.ts';
 import type { Transaction } from '../../common/transaction.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
 import { AccountsService } from '../../identity/services/accounts.service.ts';
+import { AuditAction, type AuditResult, type AuditTarget } from '../../jobs/types/audit-record.ts';
 import { ListingsService } from '../../listings/services/listings.service.ts';
 import type { Listing } from '../../listings/types/listing.ts';
 import { NotificationsService } from '../../notifications/services/notifications.service.ts';
@@ -22,6 +23,9 @@ import type {
   ReportCaseRecord,
   ReportCaseStatus,
 } from '../types/report.ts';
+
+/** The actions that resolve a report case. */
+type CaseAction = typeof AuditAction.Ban | typeof AuditAction.ListingRemove | typeof AuditAction.CaseDismiss;
 
 @Injectable()
 export class ModerationService {
@@ -48,7 +52,7 @@ export class ModerationService {
     // report stored, the notification gets a key of its own.
     if ((await this.accountsService.findStanding(accountId))?.status !== 'active') {
       await this.transactions.run((tx) => this.notifyReceived(reporterId, randomUUID(), tx));
-      await this.audit(reporterId, 'report.create', 'account', accountId, 'ignored: account not active');
+      await this.audit(reporterId, AuditAction.ReportCreate, 'account', accountId, 'ignored: account not active');
       return;
     }
     await this.transactions.run(async (tx) => {
@@ -59,7 +63,7 @@ export class ModerationService {
       );
       await this.notifyReceived(reporterId, reportId, tx);
     });
-    await this.audit(reporterId, 'report.create', 'account', accountId, 'created');
+    await this.audit(reporterId, AuditAction.ReportCreate, 'account', accountId, 'created');
   }
 
   /** Reports someone else's listing (FR-028); repeated reports on one listing join its open case (FR-026). */
@@ -79,7 +83,7 @@ export class ModerationService {
       );
       await this.notifyReceived(reporterId, reportId, tx);
     });
-    await this.audit(reporterId, 'report.create', 'listing', listingId, 'created');
+    await this.audit(reporterId, AuditAction.ReportCreate, 'listing', listingId, 'created');
   }
 
   /** SAFE-003: tells the reporter the report was received, in the transaction that stores it. */
@@ -110,21 +114,21 @@ export class ModerationService {
    * failed halfway can be retried.
    */
   async ban(caseId: string, adminId: string): Promise<ReportCaseDetails> {
-    const { found, accountId } = await this.requireOthersCase(caseId, adminId, 'account.ban');
+    const { found, accountId } = await this.requireOthersCase(caseId, adminId, AuditAction.Ban);
     if (found.targetType !== 'account') {
-      await this.audit(adminId, 'account.ban', 'report_case', caseId, 'refused: listing case');
+      await this.audit(adminId, AuditAction.Ban, 'report_case', caseId, 'refused: listing case');
       throw new DomainError('CONFLICT', 'A listing case is resolved by removing the listing, not by a ban');
     }
     if ((await this.accountsService.findStanding(accountId))?.role === 'admin') {
-      await this.audit(adminId, 'account.ban', 'account', accountId, 'refused: administrator');
+      await this.audit(adminId, AuditAction.Ban, 'account', accountId, 'refused: administrator');
       throw new DomainError('CANNOT_BAN_ADMIN', 'An administrator cannot be banned; remove the role first');
     }
     const resolved = await this.reportCasesRepository.resolve(caseId, 'banned', adminId, new Date());
     if (!resolved && (await this.requireCase(caseId)).resolution !== 'banned') {
-      await this.refuseResolved(adminId, 'account.ban', caseId);
+      await this.refuseResolved(adminId, AuditAction.Ban, caseId);
     }
     await this.accountsService.ban(accountId);
-    await this.audit(adminId, 'account.ban', 'account', accountId, 'banned');
+    await this.audit(adminId, AuditAction.Ban, 'account', accountId, 'banned');
     return this.getCase(caseId);
   }
 
@@ -133,27 +137,27 @@ export class ModerationService {
    * removal that failed halfway can be retried.
    */
   async removeListing(caseId: string, adminId: string): Promise<ReportCaseDetails> {
-    const { found } = await this.requireOthersCase(caseId, adminId, 'listing.remove');
+    const { found } = await this.requireOthersCase(caseId, adminId, AuditAction.ListingRemove);
     if (found.listingId === null) {
-      await this.audit(adminId, 'listing.remove', 'report_case', caseId, 'refused: account case');
+      await this.audit(adminId, AuditAction.ListingRemove, 'report_case', caseId, 'refused: account case');
       throw new DomainError('CONFLICT', 'An account case has no listing to remove');
     }
     const resolved = await this.reportCasesRepository.resolve(caseId, 'removed', adminId, new Date());
     if (!resolved && (await this.requireCase(caseId)).resolution !== 'removed') {
-      await this.refuseResolved(adminId, 'listing.remove', caseId);
+      await this.refuseResolved(adminId, AuditAction.ListingRemove, caseId);
     }
     await this.listingsService.removeReported(found.listingId);
-    await this.audit(adminId, 'listing.remove', 'listing', found.listingId, 'removed');
+    await this.audit(adminId, AuditAction.ListingRemove, 'listing', found.listingId, 'removed');
     return this.getCase(caseId);
   }
 
   /** Closes the case without action, for reports that turn out unfounded. */
   async dismiss(caseId: string, adminId: string): Promise<ReportCaseDetails> {
-    await this.requireOthersCase(caseId, adminId, 'report_case.dismiss');
+    await this.requireOthersCase(caseId, adminId, AuditAction.CaseDismiss);
     if (!(await this.reportCasesRepository.resolve(caseId, 'dismissed', adminId, new Date()))) {
-      await this.refuseResolved(adminId, 'report_case.dismiss', caseId);
+      await this.refuseResolved(adminId, AuditAction.CaseDismiss, caseId);
     }
-    await this.audit(adminId, 'report_case.dismiss', 'report_case', caseId, 'dismissed');
+    await this.audit(adminId, AuditAction.CaseDismiss, 'report_case', caseId, 'dismissed');
     return this.getCase(caseId);
   }
 
@@ -186,7 +190,7 @@ export class ModerationService {
    * An administrator cannot resolve a case about themselves or their own listing. Gives the case and the account it is
    * about: the reported user, or the listing's author.
    */
-  private async requireOthersCase(caseId: string, adminId: string, action: string) {
+  private async requireOthersCase(caseId: string, adminId: string, action: CaseAction) {
     const found = await this.requireCase(caseId);
     const { accountIdOf } = await this.caseListings([found]);
     const accountId = accountIdOf(found);
@@ -197,12 +201,18 @@ export class ModerationService {
     return { found, accountId };
   }
 
-  private async refuseResolved(adminId: string, action: string, caseId: string): Promise<never> {
+  private async refuseResolved(adminId: string, action: CaseAction, caseId: string): Promise<never> {
     await this.audit(adminId, action, 'report_case', caseId, 'refused: already resolved');
     throw new DomainError('CONFLICT', 'The case is already resolved');
   }
 
-  private async audit(actorId: string, action: string, targetType: string, targetId: string, result: string) {
+  private async audit<Action extends AuditAction>(
+    actorId: string,
+    action: Action,
+    targetType: AuditTarget,
+    targetId: string,
+    result: AuditResult<Action>,
+  ) {
     await this.auditLogRepository.record({ actorId, action, targetType, targetId, result });
   }
 

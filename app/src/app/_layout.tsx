@@ -17,11 +17,16 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { restoreSession } from '@/api/session';
 import { GuestDialog } from '@/components/guest-dialog';
+import { UnsupportedNotice } from '@/components/unsupported-notice';
 import { useBlurOnNavigate } from '@/hooks/use-blur-on-navigate';
+import { useSupport } from '@/hooks/use-support';
 import { closeGuestDialog, useSession } from '@/state/session';
+
+import UpdateRequiredScreen from './update';
 
 export default function RootLayout() {
   const { guestDialogOpen, restored } = useSession();
+  const support = useSupport();
   useBlurOnNavigate();
   useEffect(() => {
     void restoreSession();
@@ -38,7 +43,11 @@ export default function RootLayout() {
   // stored session is read, so the first screen is the right one.
   if (!fontsLoaded || !restored) return null;
 
-  // The matching, organization and system state screens open with the prototype's 250 ms dissolve.
+  // FR-033: a browser too old for the app, or a build older than the API serves, gets a notice instead of the app.
+  if (support === 'unsupported-browser') return <UnsupportedNotice />;
+  if (support === 'update-required') return <UpdateRequiredScreen />;
+
+  // The matching and system state screens open with the prototype's 250 ms dissolve.
   const dissolve = { headerShown: false, animation: 'fade', animationDuration: 250 } as const;
 
   return (
@@ -49,9 +58,7 @@ export default function RootLayout() {
         <Stack.Screen name="events/[id]/search" options={dissolve} />
         <Stack.Screen name="proposal" options={dissolve} />
         <Stack.Screen name="mutual" options={dissolve} />
-        <Stack.Screen name="organization/index" options={dissolve} />
-        <Stack.Screen name="organization/event" options={dissolve} />
-        <Stack.Screen name="organization/settings" options={dissolve} />
+        <Stack.Screen name="organization" options={{ headerShown: false, title: 'Nearby · Кабінет організації' }} />
         <Stack.Screen name="offline" options={dissolve} />
         <Stack.Screen name="update" options={dissolve} />
         <Stack.Screen name="too-many-attempts" options={dissolve} />

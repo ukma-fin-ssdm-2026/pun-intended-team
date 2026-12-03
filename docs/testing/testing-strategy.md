@@ -12,7 +12,7 @@ How Nearby is tested today and how testing will grow. Requirement IDs refer to [
 
 `tests/e2e/` holds what are really integration tests; we keep the folder name.
 
-Unit tests cover the event catalog and its window (FR-006, FR-007, FR-009 to FR-011), registration with Google and with a phone code, sign-in and its lockout (FR-001, FR-005, SAFE-001, SEC-007, SEC-008; the phone routes are paused by [ADR-004](../architecture/decisions/ADR-004.md)), listings (FR-021), profiles (FR-002), reports and bans (FR-025, FR-027), Kyiv dates and ages, the match score, the pairing of a matching round, and the auth adapters: key files, code hashes and access tokens (SEC-005). They take what HTTP cannot set up reliably: time limits, races and data errors. Integration tests send valid and invalid requests to the endpoints, including the token cases of SEC-005; most of the API is validation and permissions, visible only over HTTP. The `match` algorithm, which pairs one round of matching (FR-017, FR-020, FUNC-001, FUNC-002), is built and was written test-first ([test plan](../validation/test-plan.md#tests-as-a-specification-for-an-agent-match)); the matching rounds, proposals and the contact reveal around it are not built yet, and their tests come with them.
+Unit tests cover the event catalog and its window (FR-006, FR-007, FR-009 to FR-011), registration with a phone code, sign-in with a password or Google and its lockout (FR-001, FR-005, SAFE-001, SEC-007, SEC-008), listings (FR-021), profiles (FR-002), reports and bans (FR-025, FR-027), Kyiv dates and ages, the match score, the pairing of a matching round, and the auth adapters: key files, code hashes and access tokens (SEC-005). They take what HTTP cannot set up reliably: time limits, races and data errors. Integration tests send valid and invalid requests to the endpoints, including the token cases of SEC-005; most of the API is validation and permissions, visible only over HTTP. The `match` algorithm, which pairs one round of matching (FR-017, FR-020, FUNC-001, FUNC-002), is built and was written test-first ([test plan](../validation/test-plan.md#tests-as-a-specification-for-an-agent-match)); the matching rounds, proposals and the contact reveal around it are not built yet, and their tests come with them.
 
 Tools: `node:test`, MCR (monocart-coverage-reports), fast-check, Docker PostgreSQL, k6 (TC-10, run locally so far, see the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-local-run)). Planned: Stryker, Maestro or Detox for the Expo client.
 
@@ -30,7 +30,6 @@ Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the d
 Not covered, and why:
 - **`api-express-adapter.ts` (33%)** maps Express errors (invalid JSON, body too large, malformed URL); no test sends such a request yet. Next integration test to add.
 - **`auth.ts` (89%)**: the errors `@CurrentAccount()` and `@CurrentRegistrant()` throw when an endpoint declares the wrong access, a programming error no request can cause.
-- **Routes paused by [ADR-004](../architecture/decisions/ADR-004.md)**: the database code for phone numbers, passwords, the lockout and verification codes (`prisma-accounts.repository.ts` 48%, `prisma-verification-codes.repository.ts` 30%) runs only through the removed routes; the `AuthService` logic behind them keeps its unit tests.
 - **`prisma-categories.repository.ts` (76%, branches 50%)**: renaming, name clashes and the race the unique index stops have no tests yet. Deleting a category in use is tested: an e2e test for the database's refusal and a unit test for the error it is turned into.
 - **`api-exception.filter.ts` (branches 63%)**: the `500` for an unexpected error and the mapping of Nest's own `403`.
 - **Production and start-up only**: HSTS in production, a missing `DATABASE_URL`, a malformed stored password hash; these need another environment or a broken dependency.
@@ -49,7 +48,7 @@ Not covered, and why:
 
 ## CI/CD
 
-[`ci.yml`](../../.github/workflows/ci.yml) runs lint, formatting and type checks, the spec check, `npm audit` and the unit tests in one job, `CI passed`, on every pull request and push. All tests with coverage (`npm run test:coverage`) run in a second job, `E2E tests`, after a merge to `main` and before every staging publish. The coverage step fails that job below 90% of lines or 80% of branches (see Bonuses); the gate rises as coverage grows.
+[`ci.yml`](../../.github/workflows/ci.yml) runs lint, formatting and type checks, the spec check, `npm audit`, the unit tests and the app's Jest tests in one job, `CI passed`, on every pull request and push. All tests with coverage (`npm run test:coverage`) run in a second job, `E2E tests`, after a merge to `main` and before every staging publish. The coverage step fails that job below 90% of lines or 80% of branches (see Bonuses); the gate rises as coverage grows.
 
 Tests run locally before pushing, review checks them with the diff, and a flaky test is fixed, not skipped.
 
@@ -58,6 +57,7 @@ Tests run locally before pushing, review checks them with the diff, and a flaky 
 | Tests | Job | Contains | Runs on |
 |---|---|---|---|
 | Unit tests | `CI passed` (required check) | `npm run test:unit`: [`tests/unit/`](../../tests/unit/), no database | every pull request and every push to `main` or `staging` |
+| App tests | `CI passed` (required check) | `npm test -- --ci` in `app/`: [`app/tests/`](../../app/tests/), Jest with jest-expo and React Native Testing Library, no API | every pull request and every push to `main` or `staging` |
 | E2E tests | `E2E tests` (not a required check) | a PostgreSQL 18 service, the Prisma migrations, the role passwords, then `npm run test:coverage`: all tests, including [`tests/e2e/`](../../tests/e2e/), with the coverage gate | a push or a manual run on `main` or `staging`, side by side with `CI passed`: after every merge to `main` and before every staging publish, which waits for it; never on a pull request |
 
 The reliability tests keep their own job, `Reliability tests`, on every pull request; it needs no database.

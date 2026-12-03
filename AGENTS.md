@@ -32,6 +32,7 @@ npm run format:check
 npm run test:unit
 npm run test:e2e
 npm run docs:generate   # after any API change; commit the updated spec, CI fails on a stale one
+(cd app && npm test)    # after any app change
 ```
 
 ## Git
@@ -94,7 +95,7 @@ Start it with `node`, not `npm start`: npm prints its own lines to stdout, which
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BEARER_TOKEN_BEARERAUTH` | a guest token | Sent as `Authorization: Bearer …` on every call. Unset, the launcher uses a guest token, enough for catalog reads. For other tools, pass the access token of a Google sign-in with the right role ([Trying It Out](docs/api/api-design.md#trying-it-out)); it expires after 60 minutes and is not renewed |
+| `BEARER_TOKEN_BEARERAUTH` | a guest token | Sent as `Authorization: Bearer …` on every call. Unset, the launcher uses a guest token, enough for catalog reads. For other tools, pass the access token of a signed-in account with the right role ([Trying It Out](docs/api/api-design.md#trying-it-out)); it expires after 60 minutes and is not renewed |
 | `API_BASE_URL` | `http://localhost:4100` | API the tools call; the default comes from `servers` in the spec |
 
 Pass tokens as environment variables, never in a committed file.

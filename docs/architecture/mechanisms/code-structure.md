@@ -28,20 +28,22 @@ src/
       schemas/                  common.ts, errors.ts
     catalog/
       catalog-api.module.ts     imports core's CatalogModule, declares the controllers
-      controllers/              events, categories, admin-categories, organizations
-      schemas/                  events.ts, categories.ts, organizations.ts
+      controllers/              events, categories, admin-categories, admin-events, admin-venues, organizations, venues
+      schemas/                  events.ts, categories.ts, organizations.ts, venues.ts
     system/
       system-api.module.ts
       controllers/  schemas/
   core/                         business logic, no HTTP
     common/                     domain-error.ts, kyiv-time.ts, kyiv-area.ts, catalog-window.ts, page.ts, slug.ts, transaction.ts, transaction-runner.ts, age.ts, durations.ts
     catalog/
-      catalog.module.ts         provides + exports EventsService, EventSessionsService, CategoriesService, OrganizationsService, ImportFreshnessService
+      catalog.module.ts         provides + exports EventsService, EventSessionsService, CategoriesService, OrganizationsService, VenuesService, ImportFreshnessService
       repositories/             events, event-sessions, categories, venues, organizations, import-runs (abstract: what core needs from storage)
-      services/                 events.service.ts, event-sessions.service.ts, categories.service.ts, organizations.service.ts, import-freshness.service.ts,
-                                category-name.ts (how a category name is saved), session-start.ts (when an event's session on a day starts)
+      services/                 events.service.ts, event-sessions.service.ts, categories.service.ts, organizations.service.ts, venues.service.ts,
+                                import-freshness.service.ts, category-name.ts (how a category name is saved), session-start.ts (when an event's
+                                session on a day starts), verified-organization.ts (only a verified organization publishes and adds venues)
       types/                    event, event-session, category, venue, organization, import-freshness
-    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it
+    jobs/                       the job queue port (adapters/job-queue.ts, abstract; types/job.ts); no Nest module, InfraModule provides it;
+                                types/audit-record.ts lists every audited action and its results, services/audit-trail.ts enqueues a record
     images/                     uploaded pictures (HLD §2.3): images.module.ts provides + exports ImagesService; adapters/image-processor.ts
                                 (abstract: reads, crops and re-encodes a picture); services/image-kinds.ts (crop shape and stored size per kind)
     system/                     HealthService behind /health; adapters/database-probe.ts (abstract: does the database answer)
@@ -60,7 +62,7 @@ src/
     stubs/                      the import's in-memory repository (imported-events) and data.ts, only for the unit test of the import catalog
     auth/                       adapters for the identity module: access tokens, Google ID tokens, password and code hashing, key files
     jobs/                       PgBossJobQueue: the job queue on pg-boss ([job queue](job-queue.md))
-    messaging/                  MessagingProvider implementations: Telegram Gateway with the TurboSMS fallback, console, disabled
+    messaging/                  MessagingProvider implementations: TurboSMS, console, disabled
     push/                       PushProvider implementation (expo-push-provider.ts)
     images/                     ImageProcessor implementation (sharp-image-processor.ts)
     providers/                  one adapter per external event provider (artwizard-, karabas-event-provider.ts), the polite HTTP client they share, import-settings.ts

@@ -3,16 +3,12 @@
 // by Daryna Halytska.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-// Used by LinkGoogle below, hidden while sign-in is Google-only (ADR-004); it also needs useCallback from react.
-// import { apiClient } from '@/api/client';
-// import { call } from '@/api/public-client';
-// import { failureMessage } from '@/auth/messages';
-// import { GoogleButton } from '@/components/auth/google-button';
 import { signOut } from '@/api/session';
+import type { ApiEventPhoto } from '@/api/images';
 import { SafetySheet } from '@/components/matching/safety-sheet';
 import { ApiPicture } from '@/components/pictures/picture';
 import { NetworkLink } from '@/components/profile/network-fields';
@@ -30,7 +26,6 @@ import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { findMockEvent, type MockEvent } from '@/mocks/events';
 import { plural } from '@/plural';
 import { toggleFavorite, useFavoriteIds } from '@/state/favorites';
-import { useSession } from '@/state/session';
 import { colors } from '@/styles/tokens';
 
 // "01.1 Обкладинка": 200 px high with a 56 px top padding (9 px below the iPhone 14 status bar); the avatar overlaps its
@@ -94,7 +89,7 @@ function ProfileTabs({ active, onSelect }: { active: ProfileTab; onSelect: (tab:
 }
 
 // A live event from the catalog or, until the screens that use them move to the API, a mock one.
-type SavedEvent = Omit<MockEvent, 'district' | 'organizer'>;
+type SavedEvent = Omit<MockEvent, 'district' | 'organizer' | 'photo'> & { photo?: ApiEventPhoto | null };
 
 function SavedEvents({ events, onOpen }: { events: SavedEvent[]; onOpen: (id: string) => void }) {
   return (
@@ -108,6 +103,7 @@ function SavedEvents({ events, onOpen }: { events: SavedEvent[]; onOpen: (id: st
           dateLabel={formatEventDate(event.startsAt, event.startTimeKnown)}
           place={event.venue.name}
           cover={eventCoverOf(event)}
+          photo={event.photo}
           favorite
           onToggleFavorite={() => toggleFavorite(event.id)}
           // The button opens the event page too, as on the catalog cards.
@@ -117,32 +113,6 @@ function SavedEvents({ events, onOpen }: { events: SavedEvent[]; onOpen: (id: st
     </View>
   );
 }
-
-// Hidden while sign-in is Google-only (ADR-004): every account signs up with Google, so there is nothing to link.
-// const linkGoogleMessages: Record<string, string> = {
-//   GOOGLE_ACCOUNT_TAKEN: 'Цей Google-акаунт уже прив’язаний до іншого профілю',
-//   GOOGLE_ALREADY_LINKED: 'До профілю вже прив’язаний інший Google-акаунт',
-// };
-//
-// // Not in Figma: links a Google account, which "Увійти через Google" on В4 then signs in with. Web build only.
-// function LinkGoogle() {
-//   const [message, setMessage] = useState<string>();
-//   const link = useCallback(async (idToken: string) => {
-//     const result = await call(() => apiClient.PUT('/api/v1/me/google', { body: { idToken } }));
-//     setMessage(
-//       result.ok
-//         ? 'Google прив’язано: тепер можна входити через нього'
-//         : ((result.code && linkGoogleMessages[result.code]) ?? failureMessage(result)),
-//     );
-//   }, []);
-//
-//   return (
-//     <View className="items-center gap-2">
-//       <GoogleButton text="continue_with" onIdToken={link} />
-//       {message && <Text className="text-center font-inter text-caption text-text-secondary">{message}</Text>}
-//     </View>
-//   );
-// }
 
 function AboutCard({ profile }: Readonly<{ profile: ReturnType<typeof useProfile> }>) {
   if (profile.loading) {
@@ -219,16 +189,18 @@ export default function ProfileScreen() {
   const favoriteIds = useFavoriteIds();
   const liveEvents = useEventsByIds(favoriteIds).data;
   const savedEvents = favoriteIds
-    .map((id) => liveEvents?.find((event) => event.id === id) ?? findMockEvent(id))
+    .map((id): SavedEvent | undefined => liveEvents?.find((event) => event.id === id) ?? findMockEvent(id))
     .filter((event): event is SavedEvent => !!event);
   useStatusBarStyle('light');
   const profile = useProfile();
-  const { role } = useSession();
 
   return (
     <View className="flex-1 bg-surface-background">
       <ScrollView
-        contentContainerStyle={{ paddingBottom: BAR_HEIGHT + tabBarSafeArea(insets.bottom) + LIST_BOTTOM_GAP }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: BAR_HEIGHT + tabBarSafeArea(insets.bottom) + LIST_BOTTOM_GAP,
+        }}
       >
         <View
           className="flex-row items-start justify-between overflow-hidden px-5"
@@ -289,12 +261,8 @@ export default function ProfileScreen() {
         </View>
 
         {tab === 'about' ? (
-          <View className="items-center gap-4 px-5 pt-2.5">
-            {Platform.OS === 'web' && role === 'admin' && (
-              <Pressable accessibilityRole="link" onPress={() => router.push('/admin')} hitSlop={8}>
-                <Text className="font-inter-medium text-label text-text-primary">Адмін-панель</Text>
-              </Pressable>
-            )}
+          // Pinned above the tab bar; a long profile pushes it down and it scrolls with the page.
+          <View className="flex-1 flex-row items-end justify-center gap-6 px-5 pt-2.5">
             <Pressable accessibilityRole="button" onPress={() => setSafetyOpen(true)} hitSlop={8}>
               <Text className="font-inter-medium text-label text-text-primary">Безпека</Text>
             </Pressable>

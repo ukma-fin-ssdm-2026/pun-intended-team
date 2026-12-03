@@ -1,13 +1,10 @@
 // Written with the help of Claude
 export type MessagingSettings =
-  | { provider: 'disabled' }
-  | { provider: 'console' }
-  | { provider: 'telegram'; telegramToken: string; turboSms?: { token: string; sender: string } };
+  { provider: 'disabled' } | { provider: 'console' } | { provider: 'turbosms'; token: string; sender: string };
 
 /**
  * Read at startup. Outside production codes go to the console by default; in production phone codes are off
- * (`disabled`) by default, since paid delivery is paused. With `telegram` the Telegram token is required, and
- * TurboSMS, when configured, is the SMS fallback.
+ * (`disabled`) unless `turbosms` is set, which needs the TurboSMS token and sender.
  * Production refuses the console unless ALLOW_TEST_ADAPTERS is `true`, which only the e2e tests set.
  */
 export function loadMessagingSettings(env: NodeJS.ProcessEnv = process.env): MessagingSettings {
@@ -22,21 +19,14 @@ export function loadMessagingSettings(env: NodeJS.ProcessEnv = process.env): Mes
     }
     return { provider };
   }
-  if (provider !== 'telegram') {
-    throw new Error('MESSAGING_PROVIDER must be disabled, console or telegram');
-  }
-  if (!env.TELEGRAM_GATEWAY_TOKEN) {
-    throw new Error('TELEGRAM_GATEWAY_TOKEN is not set: see .env.example');
+  if (provider !== 'turbosms') {
+    throw new Error('MESSAGING_PROVIDER must be disabled, console or turbosms');
   }
   if (!env.TURBOSMS_TOKEN) {
-    return { provider, telegramToken: env.TELEGRAM_GATEWAY_TOKEN };
+    throw new Error('TURBOSMS_TOKEN is not set: see .env.example');
   }
   if (!env.TURBOSMS_SENDER) {
     throw new Error('TURBOSMS_SENDER is not set: the sender name activated in TurboSMS');
   }
-  return {
-    provider,
-    telegramToken: env.TELEGRAM_GATEWAY_TOKEN,
-    turboSms: { token: env.TURBOSMS_TOKEN, sender: env.TURBOSMS_SENDER },
-  };
+  return { provider, token: env.TURBOSMS_TOKEN, sender: env.TURBOSMS_SENDER };
 }

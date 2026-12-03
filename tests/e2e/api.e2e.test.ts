@@ -14,13 +14,17 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import pg from 'pg';
 import sharp from 'sharp';
+import { ageOn } from '../../dist/core/common/age.js';
 import { addDays, fromKyivWallClock, kyivDate } from '../../dist/core/common/kyiv-time.js';
 import type { MessagingProvider } from '../../dist/core/notifications/adapters/messaging-provider.js';
 import type { PushProvider } from '../../dist/core/notifications/adapters/push-provider.js';
 import { NotificationsService } from '../../dist/core/notifications/services/notifications.service.js';
 import { PgBossJobQueue } from '../../dist/infra/jobs/pg-boss-job-queue.js';
+import { ImportPrismaService } from '../../dist/infra/prisma/import-prisma.service.js';
 import { PersonalDataCipher } from '../../dist/infra/prisma/personal-data-cipher.js';
+import { PrismaAuditLogRepository } from '../../dist/infra/prisma/prisma-audit-log.repository.js';
 import { PrismaDeviceTokensRepository } from '../../dist/infra/prisma/prisma-device-tokens.repository.js';
+import { PrismaImportedEventsRepository } from '../../dist/infra/prisma/prisma-imported-events.repository.js';
 import { PrismaNotificationsRepository } from '../../dist/infra/prisma/prisma-notifications.repository.js';
 import { PrismaService } from '../../dist/infra/prisma/prisma.service.js';
 import { PrismaTransactionRunner } from '../../dist/infra/prisma/prisma-transaction-runner.js';
@@ -371,41 +375,99 @@ function newGoogleSubject(): string {
   return String(Math.floor(Math.random() * 1e15)).padStart(21, '1');
 }
 
-/** Starts registration with a new Google account and returns its subject and registration token. */
-async function newRegistrant(): Promise<{ subject: string; token: string }> {
-  const subject = newGoogleSubject();
-  const res = await call('POST', '/api/v1/auth/google/register', { body: { idToken: await googleIdToken(subject) } });
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  return { subject, token: res.body.accessToken };
+/** A random Ukrainian number, so every registration test starts fresh. */
+function newPhone(): string {
+  return `+38050${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
 }
 
-/** Registers a new Google account and returns its subject and access token. */
-async function newAccount(): Promise<{ subject: string; token: string }> {
-  const { subject, token } = await newRegistrant();
+/** Requests a code and reads it from the server's log, which shows only the last 4 digits of the phone. */
+async function requestCode(phone: string, path = '/api/v1/auth/register'): Promise<string> {
+  const logged = serverOutput.length;
+  const res = await call('POST', path, { body: { phone } });
+  assert.equal(res.status, 202, JSON.stringify(res.body));
+  const code = await loggedCode(phone, logged);
+  if (!code) {
+    throw new Error(`No code logged for ${phone}`);
+  }
+  return code;
+}
+
+/** The code logged for `phone` after `logged` characters of server output, or undefined if none came within 2 s. */
+async function loggedCode(phone: string, logged: number): Promise<string | undefined> {
+  const pattern = new RegExp(`for \\+380\\S*${phone.slice(-4)}: (\\d{6})`);
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const code = pattern.exec(serverOutput.slice(logged))?.[1];
+    if (code) {
+      return code;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return undefined;
+}
+
+/** Moves every code sent so far a minute and more back, so a number that just got one can get the next (SEC-008). */
+async function allowNextCode(): Promise<void> {
+  await withDatabase((client) =>
+    client.query(`UPDATE verification_codes SET sent_at = sent_at - interval '2 minutes'`),
+  );
+}
+
+/** Five wrong passwords lock `phone` for 15 minutes (SEC-007). */
+async function lock(phone: string): Promise<void> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: 'not-the-password' } });
+  }
+}
+
+/** Verifies a new number and returns its phone and registration token. */
+async function newRegistrant(): Promise<{ phone: string; token: string }> {
+  const phone = newPhone();
+  const res = await call('POST', '/api/v1/auth/verify', { body: { phone, code: await requestCode(phone) } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return { phone, token: res.body.accessToken };
+}
+
+/** Registers a new number and returns its phone, access token and refresh token; the account has no password yet. */
+async function newAccount(): Promise<{ phone: string; token: string; refreshToken: string }> {
+  const { phone, token } = await newRegistrant();
   const res = await call('POST', '/api/v1/auth/complete-registration', { token, body: { dateOfBirth: '2000-05-17' } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  return { subject, token: res.body.accessToken };
+  return { phone, token: res.body.accessToken, refreshToken: res.body.refreshToken };
 }
 
-/** Registers a new account with a profile and returns its Google subject, tokens, account id and username. */
+/** Registers a new number with a password and returns its phone, password and access token. */
+async function newPasswordAccount(): Promise<{ phone: string; password: string; token: string }> {
+  const { phone, token } = await newAccount();
+  const password = 'a long passphrase';
+  const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
+  assert.equal(res.status, 204, JSON.stringify(res.body));
+  return { phone, password, token };
+}
+
+/** Registers a new number, links a new Google account and returns its phone, subject and tokens. */
+async function newGoogleAccount(): Promise<{ phone: string; subject: string; token: string; refreshToken: string }> {
+  const { phone, token, refreshToken } = await newAccount();
+  const subject = newGoogleSubject();
+  const res = await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+  assert.equal(res.status, 204, JSON.stringify(res.body));
+  return { phone, subject, token, refreshToken };
+}
+
+/** Registers a new account with a profile and returns its phone, Google subject, tokens, account id and username. */
 async function newProfile(): Promise<{
+  phone: string;
   subject: string;
   token: string;
   refreshToken: string;
   accountId: string;
   username: string;
 }> {
-  const registrant = await newRegistrant();
-  const session = await call('POST', '/api/v1/auth/complete-registration', {
-    token: registrant.token,
-    body: { dateOfBirth: '2000-05-17' },
-  });
-  assert.equal(session.status, 200, JSON.stringify(session.body));
-  const { accessToken: token, refreshToken } = session.body;
+  const { phone, subject, token, refreshToken } = await newGoogleAccount();
   const username = `u_${randomUUID().slice(0, 8)}`;
   const res = await call('POST', '/api/v1/me/profile', { token, body: { username, displayName: 'Reported' } });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  return { subject: registrant.subject, token, refreshToken, accountId: accountIdOf(token), username };
+  return { phone, subject, token, refreshToken, accountId: accountIdOf(token), username };
 }
 
 /** Reports the user and resolves the case with `action`; returns the case id. */
@@ -613,6 +675,40 @@ async function withDatabase<T>(query: (client: pg.Client) => Promise<T>): Promis
   }
 }
 
+/** Polls `check` until it returns something, as for the work of a job; fails after 30 s. */
+async function eventually<T>(what: string, check: () => Promise<T | undefined>): Promise<T> {
+  const until = Date.now() + 30_000;
+  for (;;) {
+    const value = await check();
+    if (value !== undefined) {
+      return value;
+    }
+    assert.ok(Date.now() < until, `${what} did not happen`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+interface AuditRecord {
+  actor_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  result: string;
+  ip_address: string | null;
+}
+
+/** The audit log's records that match `where`, oldest first. */
+function auditRecords(where: string, values: unknown[]): Promise<AuditRecord[]> {
+  return withDatabase(async (client) => {
+    const { rows } = await client.query<AuditRecord>(
+      `SELECT actor_id, action, target_type, target_id, result, host(ip_address) AS ip_address
+       FROM audit_logs WHERE ${where} ORDER BY id`,
+      values,
+    );
+    return rows;
+  });
+}
+
 /** A good night a day ago and a failed one now, as deploy/backup-db.sh writes them. */
 async function insertBackupNights(): Promise<{ finished_at: Date }[]> {
   const { rows } = await withDatabase((client) =>
@@ -703,6 +799,8 @@ before(async () => {
     GOOGLE_CLIENT_IDS: googleClientId,
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
     ALLOW_TEST_ADAPTERS: 'true',
+    MESSAGING_PROVIDER: 'console',
+    MIN_APP_VERSION: '1.3.0',
   };
   runOrThrow('node_modules/.bin/prisma', ['migrate', 'deploy'], apiEnv);
   await addStubAccounts(new PersonalDataCipher(dataEncryptionKey, contactHmacKey));
@@ -742,6 +840,15 @@ describe('GET /health', () => {
   });
 });
 
+// FR-033
+describe('GET /api/v1/app-version', () => {
+  test('gives the oldest app version still served, without a token', async () => {
+    const res = await call('GET', '/api/v1/app-version');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { minimumVersion: '1.3.0' });
+  });
+});
+
 // SA-05: every response, errors included, carries the security headers. The server runs in production mode here.
 describe('Security headers', () => {
   const expected = {
@@ -775,6 +882,135 @@ describe('POST /api/v1/auth/guest', () => {
     assert.equal(res.body.expiresIn, 3600);
     assert.equal((await call('GET', '/api/v1/categories', { token: res.body.accessToken })).status, 200);
     assertRejected(await call('GET', '/api/v1/listings', { token: res.body.accessToken }), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('POST /api/v1/auth/sign-in', () => {
+  test('returns an access token for the account', async () => {
+    const { phone, password } = await newPasswordAccount();
+
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.tokenType, 'Bearer');
+    assert.equal(res.body.expiresIn, 3600);
+    assert.match(res.body.refreshToken, /^[0-9a-f-]{36}\.[\w-]{43}$/);
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+  });
+
+  test('answers a wrong password and an unknown phone alike with 401', async () => {
+    const { phone } = await newPasswordAccount();
+    const wrongPassword = await call('POST', '/api/v1/auth/sign-in', {
+      body: { phone, password: 'not-the-password' },
+    });
+    const unknownPhone = await call('POST', '/api/v1/auth/sign-in', {
+      body: { phone: newPhone(), password: 'not-the-password' },
+    });
+    assertRejected(wrongPassword, 401, 'INVALID_CREDENTIALS');
+    assert.deepEqual(unknownPhone.body, wrongPassword.body);
+    assert.equal(unknownPhone.status, wrongPassword.status);
+  });
+
+  // SEC-007: six bad sign-ins; the sixth, with the right password, is refused like a wrong one.
+  test('locks an account after 5 wrong passwords, answering like a wrong password', async () => {
+    const { phone, password } = await newPasswordAccount();
+    const wrong = { phone, password: 'not-the-password' };
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      assertRejected(await call('POST', '/api/v1/auth/sign-in', { body: wrong }), 401, 'INVALID_CREDENTIALS');
+    }
+
+    const locked = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    const wrongPassword = await call('POST', '/api/v1/auth/sign-in', { body: wrong });
+    assert.equal(locked.status, wrongPassword.status);
+    assert.deepEqual(locked.body, wrongPassword.body);
+  });
+
+  // TM-09: a lock stops only password sign-in.
+  test('still signs a locked account in with Google', async () => {
+    const { phone, token } = await newPasswordAccount();
+    const subject = newGoogleSubject();
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+    await lock(phone);
+
+    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  });
+
+  test('rejects a body without a password with 400', async () => {
+    assertInvalid(await call('POST', '/api/v1/auth/sign-in', { body: { phone: newPhone() } }), 'body', 'password');
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone: '+15551234567', password: 'x' } });
+    assertInvalid(res, 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/register', () => {
+  // SEC-007: a 429 would show that a reset code went to the number, so that it has an account.
+  test('sends a code, and within a minute answers the same but sends no other', async () => {
+    const phone = newPhone();
+    assert.match(await requestCode(phone), /^\d{6}$/);
+    const logged = serverOutput.length;
+
+    const res = await call('POST', '/api/v1/auth/register', { body: { phone } });
+
+    assert.equal(res.status, 202);
+    assert.equal(await loggedCode(phone, logged), undefined);
+  });
+
+  test('answers a registered number the same as a new one', async () => {
+    const { phone } = await newAccount();
+
+    const res = await call('POST', '/api/v1/auth/register', { body: { phone } });
+
+    assert.equal(res.status, 202);
+    assert.equal(res.body, undefined);
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    assertInvalid(await call('POST', '/api/v1/auth/register', { body: { phone: '0501234567' } }), 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/verify', () => {
+  test('returns a registration token that only finishing registration accepts; the code works only once', async () => {
+    const phone = newPhone();
+    const body = { phone, code: await requestCode(phone) };
+
+    const res = await call('POST', '/api/v1/auth/verify', { body });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.expiresIn, 15 * 60);
+    assertRejected(await call('GET', '/api/v1/listings', { token: res.body.accessToken }), 401, 'UNAUTHENTICATED');
+    assertRejected(await call('POST', '/api/v1/auth/verify', { body }), 422, 'INVALID_CODE');
+  });
+
+  test('refuses even the right code after 3 wrong ones', async () => {
+    const phone = newPhone();
+    const code = await requestCode(phone);
+    const wrong = String((Number(code) + 1) % 1e6).padStart(6, '0');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      assertRejected(await call('POST', '/api/v1/auth/verify', { body: { phone, code: wrong } }), 422, 'INVALID_CODE');
+    }
+    assertRejected(await call('POST', '/api/v1/auth/verify', { body: { phone, code } }), 422, 'INVALID_CODE');
+  });
+
+  test('refuses a registered number with 409 once the code is right', async () => {
+    const { phone } = await newAccount();
+    await allowNextCode();
+
+    const res = await call('POST', '/api/v1/auth/verify', { body: { phone, code: await requestCode(phone) } });
+
+    assertRejected(res, 409, 'CONFLICT');
+  });
+
+  test('rejects a code that is not 6 digits with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/verify', { body: { phone: newPhone(), code: '12345' } });
+
+    assertInvalid(res, 'body', 'code');
   });
 });
 
@@ -844,7 +1080,17 @@ describe('POST /api/v1/auth/complete-registration', () => {
 });
 
 describe('POST /api/v1/auth/google', () => {
-  test('returns the tokens of a new session for a registered Google account', async () => {
+  test('signs in an account that linked the Google account', async () => {
+    const { subject } = await newGoogleAccount();
+
+    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+  });
+
+  // Accounts registered with Google before phone registration came back have no phone and still sign in.
+  test('returns the tokens of a new session for an account registered with Google', async () => {
     const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subjects.user) } });
 
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -854,7 +1100,7 @@ describe('POST /api/v1/auth/google', () => {
     assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
   });
 
-  test('refuses a Google account that is not registered with 401', async () => {
+  test('refuses a Google account no account linked with 401', async () => {
     const res = await call('POST', '/api/v1/auth/google', {
       body: { idToken: await googleIdToken(newGoogleSubject()) },
     });
@@ -873,90 +1119,88 @@ describe('POST /api/v1/auth/google', () => {
   });
 });
 
-describe('POST /api/v1/auth/google/register', () => {
-  async function register(subject: string) {
-    return call('POST', '/api/v1/auth/google/register', { body: { idToken: await googleIdToken(subject) } });
-  }
+describe('PUT /api/v1/me/google', () => {
+  test('links a Google account, and linking it again changes nothing', async () => {
+    const { token } = await newAccount();
+    const body = { idToken: await googleIdToken(newGoogleSubject()) };
 
-  test('registers a new Google account, which signs in with Google once registration is complete', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    assert.equal(registered.status, 200, JSON.stringify(registered.body));
+    const first = await call('PUT', '/api/v1/me/google', { token, body });
+    const again = await call('PUT', '/api/v1/me/google', { token, body });
 
-    const completed = await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
-    });
-    assert.equal(completed.status, 200, JSON.stringify(completed.body));
-
-    const signedIn = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
-    assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
+    assert.equal(first.status, 204, JSON.stringify(first.body));
+    assert.equal(again.status, 204, JSON.stringify(again.body));
   });
 
-  test('returns a registration token that only finishing registration accepts', async () => {
-    const { token } = await newRegistrant();
+  test('refuses a Google account another account linked with 409', async () => {
+    const subject = newGoogleSubject();
+    const owner = await newAccount();
+    await call('PUT', '/api/v1/me/google', { token: owner.token, body: { idToken: await googleIdToken(subject) } });
+    const { token } = await newAccount();
 
-    assertRejected(await call('GET', '/api/v1/listings', { token }), 401, 'UNAUTHENTICATED');
+    const res = await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
+
+    assertRejected(res, 409, 'GOOGLE_ACCOUNT_TAKEN');
   });
 
-  test('continues a registration that was not completed', async () => {
-    const subject = newGoogleSubject();
-    await register(subject);
+  test('refuses a second Google account with 409', async () => {
+    const { token } = await newAccount();
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } });
 
-    const again = await register(subject);
-
-    assert.equal(again.status, 200, JSON.stringify(again.body));
-    const completed = await call('POST', '/api/v1/auth/complete-registration', {
-      token: again.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
-    });
-    assert.equal(completed.status, 200, JSON.stringify(completed.body));
-  });
-
-  test('does not sign in before registration is complete', async () => {
-    const subject = newGoogleSubject();
-    await register(subject);
-
-    const res = await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } });
-
-    assertRejected(res, 401, 'INVALID_CREDENTIALS');
-  });
-
-  test('refuses a Google account that is already registered with 409', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2000-05-17' },
+    const res = await call('PUT', '/api/v1/me/google', {
+      token,
+      body: { idToken: await googleIdToken(newGoogleSubject()) },
     });
 
-    assertRejected(await register(subject), 409, 'GOOGLE_ACCOUNT_TAKEN');
+    assertRejected(res, 409, 'GOOGLE_ALREADY_LINKED');
   });
 
-  // SAFE-001: the pending account is removed, so the Google account can register again.
-  test('lets an underage Google account start again after it is refused', async () => {
-    const subject = newGoogleSubject();
-    const registered = await register(subject);
-    const underage = await call('POST', '/api/v1/auth/complete-registration', {
-      token: registered.body.accessToken,
-      body: { dateOfBirth: '2015-01-01' },
-    });
-    assertRejected(underage, 422, 'UNDERAGE');
-
-    assert.equal((await register(subject)).status, 200);
-  });
-
-  test('refuses an ID token issued to another app with 422', async () => {
+  test('rejects an ID token issued to another app with 422', async () => {
+    const { token } = await newAccount();
     const idToken = await googleIdToken(newGoogleSubject(), { audience: 'another-app' });
 
-    const res = await call('POST', '/api/v1/auth/google/register', { body: { idToken } });
-
-    assertRejected(res, 422, 'INVALID_GOOGLE_TOKEN');
+    assertRejected(await call('PUT', '/api/v1/me/google', { token, body: { idToken } }), 422, 'INVALID_GOOGLE_TOKEN');
   });
 
-  test('rejects a body without an ID token with 400', async () => {
-    assertInvalid(await call('POST', '/api/v1/auth/google/register', { body: {} }), 'body', 'idToken');
+  test('rejects a guest with 401', async () => {
+    const idToken = await googleIdToken(newGoogleSubject());
+
+    assertRejected(
+      await call('PUT', '/api/v1/me/google', { token: tokens.guest, body: { idToken } }),
+      401,
+      'UNAUTHENTICATED',
+    );
   });
+});
+
+// An API of its own with the production default, where phone codes are switched off.
+describe('Phone codes switched off', () => {
+  let noCodes: { child: ChildProcess; url: string };
+
+  before(async () => {
+    noCodes = await startApi({ MESSAGING_PROVIDER: '' });
+  });
+
+  after(() => {
+    noCodes?.child.kill();
+  });
+
+  const codeEndpoints = [
+    ['/api/v1/auth/register', 'registration'],
+    ['/api/v1/auth/password-reset', 'a password reset'],
+  ];
+
+  for (const [path, flow] of codeEndpoints) {
+    test(`refuses ${flow} with 503 PHONE_CODES_UNAVAILABLE`, async () => {
+      const res = await fetch(noCodes.url + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone: newPhone() }),
+      });
+
+      assert.equal(res.status, 503);
+      assert.equal((await res.json()).error.code, 'PHONE_CODES_UNAVAILABLE');
+    });
+  }
 });
 
 // SEC-007, TM-08: an API of its own with a limit of 2, so the rest of the suite keeps its budget.
@@ -980,11 +1224,11 @@ describe('Per-IP limit on the auth endpoints', () => {
   }
 
   test('refuses a third sign-in from one IP within a minute with 429 and Retry-After', async () => {
-    const attempt = { idToken: 'not-a-google-id-token' };
-    await post('/api/v1/auth/google', attempt);
-    await post('/api/v1/auth/google', attempt);
+    const attempt = { phone: newPhone(), password: 'not-the-password' };
+    await post('/api/v1/auth/sign-in', attempt);
+    await post('/api/v1/auth/sign-in', attempt);
 
-    const res = await post('/api/v1/auth/google', attempt);
+    const res = await post('/api/v1/auth/sign-in', attempt);
 
     assert.equal(res.status, 429);
     assert.equal((await res.json()).error.code, 'RATE_LIMITED');
@@ -992,7 +1236,14 @@ describe('Per-IP limit on the auth endpoints', () => {
   });
 
   // The limit counts a request before its body is checked, so an empty body is enough.
-  const limitedEndpoints = [['POST', '/api/v1/auth/google/register']];
+  const limitedEndpoints = [
+    ['POST', '/api/v1/auth/register'],
+    ['POST', '/api/v1/auth/verify'],
+    ['POST', '/api/v1/auth/google'],
+    ['POST', '/api/v1/auth/password-reset'],
+    ['POST', '/api/v1/auth/password-reset/confirm'],
+    ['PUT', '/api/v1/me/password'],
+  ];
 
   for (const [method, path] of limitedEndpoints) {
     test(`refuses a third ${method} ${path} from one IP within a minute with 429`, async () => {
@@ -1051,6 +1302,26 @@ describe('Per-IP limit behind a reverse proxy', () => {
     assert.ok(!statuses.includes(429), String(statuses));
   });
 
+  // SEC-004
+  test('records the address the proxy forwarded on a failed sign-in', async () => {
+    await signInFrom(trusting, '203.0.113.4');
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords('ip_address = $1', ['203.0.113.4']);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(records, [
+      {
+        actor_id: null,
+        action: 'account.google_sign_in',
+        target_type: null,
+        target_id: null,
+        result: 'failed: invalid Google token',
+        ip_address: '203.0.113.4',
+      },
+    ]);
+  });
+
   test('still limits one client behind a trusted proxy', async () => {
     await signInFrom(trusting, '203.0.113.9');
     await signInFrom(trusting, '203.0.113.9');
@@ -1060,6 +1331,153 @@ describe('Per-IP limit behind a reverse proxy', () => {
 
   test('refuses to start with TRUST_PROXY=true', async () => {
     await assert.rejects(startApi({ TRUST_PROXY: 'true' }), /exited with code/);
+  });
+});
+
+describe('POST /api/v1/auth/password-reset', () => {
+  test('sends no code to a number without an account, and answers it like one with an account', async () => {
+    const phone = newPhone();
+    const logged = serverOutput.length;
+
+    const res = await call('POST', '/api/v1/auth/password-reset', { body: { phone } });
+
+    assert.equal(res.status, 202, JSON.stringify(res.body));
+    assert.equal(res.body, undefined);
+    assert.equal(await loggedCode(phone, logged), undefined);
+  });
+
+  test('rejects a number that is not Ukrainian with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/password-reset', { body: { phone: '0501234567' } });
+
+    assertInvalid(res, 'body', 'phone');
+  });
+});
+
+describe('POST /api/v1/auth/password-reset/confirm', () => {
+  // SEC-007: a reset lifts the lock, so a user locked out by someone else can get back in.
+  // TM-01: it also signs out whoever signed in with the old password.
+  test('replaces the password, lifts a lock, ends the other sessions and signs in; the code works only once', async () => {
+    const { phone, password: oldPassword, token: earlierSession } = await newPasswordAccount();
+    const password = 'a new long passphrase';
+    await lock(phone);
+    await allowNextCode();
+    const body = { phone, code: await requestCode(phone, '/api/v1/auth/password-reset'), password };
+
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', { body });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+    assertRejected(await call('GET', '/api/v1/listings', { token: earlierSession }), 401, 'UNAUTHENTICATED');
+    assertRejected(await call('POST', '/api/v1/auth/password-reset/confirm', { body }), 422, 'INVALID_CODE');
+    const signInWithOld = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: oldPassword } });
+    assertRejected(signInWithOld, 401, 'INVALID_CREDENTIALS');
+    assert.equal((await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } })).status, 200);
+  });
+
+  test('rejects a new password shorter than 8 characters with 400', async () => {
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', {
+      body: { phone: newPhone(), code: '123456', password: 'short' },
+    });
+
+    assertInvalid(res, 'body', 'password');
+  });
+
+  test('does not accept a registration code', async () => {
+    const phone = newPhone();
+    const code = await requestCode(phone);
+
+    const res = await call('POST', '/api/v1/auth/password-reset/confirm', {
+      body: { phone, code, password: 'a new long passphrase' },
+    });
+
+    assertRejected(res, 422, 'INVALID_CODE');
+  });
+});
+
+describe('PUT /api/v1/me/password', () => {
+  const password = 'a long passphrase';
+
+  test('sets the first password of a new account, which then signs in with it', async () => {
+    const { phone, token } = await newAccount();
+
+    const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.equal((await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } })).status, 200);
+  });
+
+  test('changes a password only with the right current one', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    const newPassword = 'another long passphrase';
+
+    const withoutCurrent = await call('PUT', '/api/v1/me/password', { token, body: { password: newPassword } });
+    const withWrongCurrent = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: newPassword, currentPassword: 'not-the-password' },
+    });
+    const withCurrent = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: newPassword, currentPassword: password },
+    });
+
+    assertRejected(withoutCurrent, 422, 'WRONG_PASSWORD');
+    assertRejected(withWrongCurrent, 422, 'WRONG_PASSWORD');
+    assert.equal(withCurrent.status, 204, JSON.stringify(withCurrent.body));
+    const signIn = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password: newPassword } });
+    assert.equal(signIn.status, 200);
+  });
+
+  test('ends the other sessions of the account, but not this one', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    const other = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    const res = await call('PUT', '/api/v1/me/password', {
+      token,
+      body: { password: 'another long passphrase', currentPassword: password },
+    });
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.equal((await call('GET', '/api/v1/listings', { token })).status, 200);
+    assertRejected(await call('GET', '/api/v1/listings', { token: other.body.accessToken }), 401, 'UNAUTHENTICATED');
+    const refresh = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: other.body.refreshToken } });
+    assertRejected(refresh, 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  // SEC-007: a stolen session must not give unlimited guesses at the password.
+  test('counts wrong current passwords towards the sign-in lockout', async () => {
+    const { phone, token } = await newAccount();
+    await call('PUT', '/api/v1/me/password', { token, body: { password } });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await call('PUT', '/api/v1/me/password', {
+        token,
+        body: { password: 'another long passphrase', currentPassword: 'not-the-password' },
+      });
+    }
+
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    assertRejected(res, 401, 'INVALID_CREDENTIALS');
+  });
+
+  test('rejects a password shorter than 8 characters with 400', async () => {
+    const { token } = await newAccount();
+
+    assertInvalid(await call('PUT', '/api/v1/me/password', { token, body: { password: 'short' } }), 'body', 'password');
+  });
+
+  // Accounts registered with Google before phone registration have no number to sign in with.
+  test('refuses an account without a phone number with 422', async () => {
+    const res = await call('PUT', '/api/v1/me/password', { token: tokens.user, body: { password } });
+
+    assertRejected(res, 422, 'PHONE_REQUIRED');
+  });
+
+  test('rejects a guest with 401', async () => {
+    const res = await call('PUT', '/api/v1/me/password', { token: tokens.guest, body: { password } });
+
+    assertRejected(res, 401, 'UNAUTHENTICATED');
   });
 });
 
@@ -1401,6 +1819,88 @@ describe('PUT /api/v1/events/{id}', () => {
   });
 });
 
+// The price tag of the event card (#423): whole hryvnias, read back from the catalog and the event page.
+describe('Event price', () => {
+  const day = inDays(3);
+  const pricedEvent = {
+    ...newEvent,
+    title: 'Film quiz night with tickets',
+    startsAt: `${day}T19:00:00+02:00`,
+    endsAt: `${day}T21:00:00+02:00`,
+    priceMin: 300,
+    priceMax: 700,
+  };
+
+  async function publish(body: object): Promise<string> {
+    const res = await call('POST', '/api/v1/events', { token: tokens.org, body });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id;
+  }
+
+  async function priceInCatalog(id: string): Promise<unknown> {
+    const query = `venueId=${filmClubVenue}&from=${day}&to=${day}&limit=20`;
+    const res = await call('GET', `/api/v1/events?${query}`, { token: tokens.guest });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const event = res.body.items.find((item: { id: string }) => item.id === id);
+    assert.ok(event, `${id} is not in the catalog`);
+    return [event.priceMin, event.priceMax];
+  }
+
+  async function priceOnPage(id: string): Promise<unknown> {
+    const res = await call('GET', `/api/v1/events/${id}`, { token: tokens.guest });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return [res.body.priceMin, res.body.priceMax];
+  }
+
+  test('publishes an event with a range and returns it from the catalog and the event page', async () => {
+    const id = await publish(pricedEvent);
+
+    assert.deepEqual(await priceInCatalog(id), [300, 700]);
+    assert.deepEqual(await priceOnPage(id), [300, 700]);
+  });
+
+  test('returns an event published without a price with both fields null', async () => {
+    const { priceMin: _min, priceMax: _max, ...body } = pricedEvent;
+
+    const id = await publish(body);
+
+    assert.deepEqual(await priceInCatalog(id), [null, null]);
+    assert.deepEqual(await priceOnPage(id), [null, null]);
+  });
+
+  test('replaces the price on PUT, and makes it unknown when an edit leaves it out', async () => {
+    const id = await publish(pricedEvent);
+
+    const free = await call('PUT', `/api/v1/events/${id}`, {
+      token: tokens.org,
+      body: { ...pricedEvent, priceMin: 0, priceMax: null },
+    });
+    assert.equal(free.status, 200, JSON.stringify(free.body));
+    assert.deepEqual([free.body.priceMin, free.body.priceMax], [0, null]);
+    assert.deepEqual(await priceInCatalog(id), [0, null]);
+
+    const { priceMin: _min, priceMax: _max, ...withoutPrice } = pricedEvent;
+    const unknown = await call('PUT', `/api/v1/events/${id}`, { token: tokens.org, body: withoutPrice });
+    assert.equal(unknown.status, 200, JSON.stringify(unknown.body));
+    assert.deepEqual(await priceOnPage(id), [null, null]);
+  });
+
+  const invalid = [
+    { price: { priceMin: -1, priceMax: null }, field: 'priceMin', title: 'a negative price' },
+    { price: { priceMin: 449.5, priceMax: null }, field: 'priceMin', title: 'a price that is not whole hryvnias' },
+    { price: { priceMin: null, priceMax: 700 }, field: 'priceMax', title: 'a highest price without a lowest one' },
+    { price: { priceMin: 700, priceMax: 300 }, field: 'priceMax', title: 'a highest price below the lowest' },
+  ];
+  for (const { price, field, title } of invalid) {
+    test(`rejects ${title} with 400 on POST and PUT`, async () => {
+      const body = { ...pricedEvent, ...price };
+
+      assertInvalid(await call('POST', '/api/v1/events', { token: tokens.org, body }), 'body', field);
+      assertInvalid(await call('PUT', `/api/v1/events/${filmNight}`, { token: tokens.org, body }), 'body', field);
+    });
+  }
+});
+
 describe('POST /api/v1/events/{id}/cancel', () => {
   test('cancels the organization’s own event', async () => {
     const created = await call('POST', '/api/v1/events', { token: tokens.org, body: newEvent });
@@ -1411,6 +1911,125 @@ describe('POST /api/v1/events/{id}/cancel', () => {
 
   test('rejects an id that is not a UUID with 400', async () => {
     assertInvalid(await call('POST', '/api/v1/events/not-a-uuid/cancel', { token: tokens.org }), 'params', 'id');
+  });
+});
+
+describe('GET /api/v1/me/events', () => {
+  test('lists the organization’s events that have not ended, cancelled ones too, soonest first', async () => {
+    const upcoming = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${inDays(3)}T19:00:00+03:00`, endsAt: `${inDays(3)}T21:00:00+03:00` },
+    });
+    const ended = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${inDays(-1)}T19:00:00+03:00`, endsAt: `${inDays(-1)}T21:00:00+03:00` },
+    });
+    assert.equal(upcoming.status, 201, JSON.stringify(upcoming.body));
+    assert.equal(ended.status, 201, JSON.stringify(ended.body));
+
+    const res = await call('GET', '/api/v1/me/events', { token: tokens.org });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const ids = res.body.items.map((event: { id: string }) => event.id);
+    assert.ok(ids.includes(upcoming.body.id));
+    assert.ok(ids.includes(cancelledFilmEvent));
+    assert.ok(!ids.includes(ended.body.id), 'an ended event is not listed');
+    assert.ok(!ids.includes(arsenalExhibition), 'an imported event is not listed');
+    const starts = res.body.items.map((event: { startsAt: string }) => Date.parse(event.startsAt));
+    assert.deepEqual(
+      starts,
+      [...starts].sort((a, b) => a - b),
+    );
+  });
+
+  test('is empty for an account that is not an organization', async () => {
+    const res = await call('GET', '/api/v1/me/events', { token: tokens.user });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.items, []);
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await call('GET', '/api/v1/me/events', { token: tokens.guest }), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('Organization venues', () => {
+  const newVenue = {
+    name: 'Kyiv Film Studio yard',
+    address: '44 Peremohy Ave, Kyiv',
+    location: { lat: 50.4555, lng: 30.4407 },
+  };
+
+  test('lists only the organization’s own venues', async () => {
+    const res = await call('GET', '/api/v1/me/venues', { token: tokens.org });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const ids = res.body.items.map((venue: { id: string }) => venue.id);
+    assert.ok(ids.includes(filmClubVenue));
+    assert.ok(!ids.includes(arsenalVenue), 'an imported venue is not listed');
+    assert.ok(!ids.includes(newGalleryHall), 'another organization’s venue is not listed');
+  });
+
+  test('is empty for an account that is not an organization', async () => {
+    const res = await call('GET', '/api/v1/me/venues', { token: tokens.user });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.items, []);
+  });
+
+  test('adds a venue that the organization can then publish an event at', async () => {
+    const created = await call('POST', '/api/v1/me/venues', { token: tokens.org, body: newVenue });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.deepEqual({ ...created.body, id: undefined }, { ...newVenue, id: undefined });
+
+    assert.equal(created.headers.get('location'), `/api/v1/me/venues/${created.body.id}`);
+    const fetched = await call('GET', `/api/v1/me/venues/${created.body.id}`, { token: tokens.org });
+    assert.deepEqual(fetched.body, created.body);
+
+    const listed = await call('GET', '/api/v1/me/venues', { token: tokens.org });
+    assert.ok(listed.body.items.some((venue: { id: string }) => venue.id === created.body.id));
+    const others = await call('GET', '/api/v1/me/venues', { token: tokens.orgPending });
+    assert.ok(!others.body.items.some((venue: { id: string }) => venue.id === created.body.id));
+
+    const event = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, venueId: created.body.id },
+    });
+    assert.equal(event.status, 201, JSON.stringify(event.body));
+    assert.equal(event.body.venue.id, created.body.id);
+  });
+
+  test('answers 404 for another organization’s venue and an imported one', async () => {
+    for (const id of [newGalleryHall, arsenalVenue]) {
+      assertRejected(await call('GET', `/api/v1/me/venues/${id}`, { token: tokens.org }), 404, 'NOT_FOUND');
+    }
+  });
+
+  test('rejects an organization that is not verified, and a regular user, with 422', async () => {
+    for (const token of [tokens.orgPending, tokens.user]) {
+      assertRejected(
+        await call('POST', '/api/v1/me/venues', { token, body: newVenue }),
+        422,
+        'ORGANIZATION_NOT_VERIFIED',
+      );
+    }
+  });
+
+  test('rejects a point outside Kyiv with 422', async () => {
+    const body = { ...newVenue, location: { lat: 49.8419, lng: 24.0315 } };
+    assertRejected(await call('POST', '/api/v1/me/venues', { token: tokens.org, body }), 422, 'VENUE_OUTSIDE_CITY');
+  });
+
+  test('rejects a body without a name or location with 400, one details entry each', async () => {
+    const res = await call('POST', '/api/v1/me/venues', { token: tokens.org, body: { address: newVenue.address } });
+    assertInvalid(res, 'body', 'name');
+    assertInvalid(res, 'body', 'location');
+    assert.equal(res.body.error.details.length, 2, JSON.stringify(res.body.error.details));
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(
+      await call('POST', '/api/v1/me/venues', { token: tokens.guest, body: newVenue }),
+      401,
+      'UNAUTHENTICATED',
+    );
   });
 });
 
@@ -1526,8 +2145,8 @@ describe('Applications', () => {
   // Born 2000-05-17 (newProfile), so 26 in the autumn of 2026.
   async function newCompleteProfile(
     gender: 'female' | 'male' | 'other' = 'female',
-  ): Promise<{ token: string; accountId: string; username: string }> {
-    const { token, accountId, username } = await newProfile();
+  ): Promise<{ phone: string; token: string; accountId: string; username: string }> {
+    const { phone, token, accountId, username } = await newProfile();
     const genderFields = gender === 'other' ? { gender, genderDescription: 'Небінарна людина' } : { gender };
     for (const [method, path, body] of [
       ['PATCH', '/api/v1/me/profile', { communicationFormat: 'friends', ...genderFields }],
@@ -1541,7 +2160,7 @@ describe('Applications', () => {
       const res = await call(method, path, { token, body });
       assert.equal(res.status, 200, JSON.stringify(res.body));
     }
-    return { token, accountId, username };
+    return { phone, token, accountId, username };
   }
 
   async function newEventAt(startsAt: string, endsAt: string): Promise<string> {
@@ -2048,7 +2667,7 @@ describe('Applications', () => {
     const contacts = await call('GET', `/api/v1/matches/${match.id}/contacts`, { token: waiting.token });
     assert.equal(contacts.status, 200, JSON.stringify(contacts.body));
     assert.deepEqual(contacts.body, {
-      phone: null,
+      phone: newcomer.phone,
       linkedAccounts: [{ network: 'telegram', username: 'nearby_e2e', url: 'https://t.me/nearby_e2e' }],
     });
     assert.equal((await answer(newcomer.token, match.id, 'accept')).body.status, 'mutual');
@@ -2074,6 +2693,41 @@ describe('Applications', () => {
     assert.equal((await contactsOf(waiting.token)).status, 200);
     // Each user acknowledges for themselves.
     assertRejected(await contactsOf(newcomer.token), 422, 'SAFETY_NOTICE_REQUIRED');
+  });
+
+  // SEC-004: the first reveal to each participant, however often they open the contacts.
+  test('records the first contact reveal to each participant in the audit log', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    await answer(waiting.token, match.id, 'accept');
+    await answer(newcomer.token, match.id, 'accept');
+    await acknowledgeSafetyNotice(waiting.token);
+    const contactsOf = (token: string) => call('GET', `/api/v1/matches/${match.id}/contacts`, { token });
+    const revealsOf = () => auditRecords(`action = 'match.contacts_reveal' AND target_id = $1`, [match.id]);
+    const finishedJobs = () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ finished: number }>(
+          `SELECT count(*)::int AS finished FROM pgboss.job
+           WHERE name = 'audit.record' AND data->>'targetId' = $1 AND state::text = 'completed'`,
+          [match.id],
+        );
+        return rows[0]?.finished ?? 0;
+      });
+
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('Recording the reveal', async () => ((await revealsOf()).length > 0 ? true : undefined));
+    assert.equal((await contactsOf(waiting.token)).status, 200);
+    await eventually('The second job', async () => ((await finishedJobs()) >= 2 ? true : undefined));
+
+    assert.deepEqual(await revealsOf(), [
+      {
+        actor_id: waiting.accountId,
+        action: 'match.contacts_reveal',
+        target_type: 'match',
+        target_id: match.id,
+        result: 'revealed',
+        ip_address: null,
+      },
+    ]);
   });
 
   // UC-001 A3, matching.md rule 5, FR-020
@@ -2257,6 +2911,458 @@ describe('Applications', () => {
     assertRejected(await call('GET', `/api/v1/matches/${match.id}`, { token: tokens.user }), 404, 'NOT_FOUND');
     assertRejected(await answer(tokens.user, match.id, 'accept'), 404, 'NOT_FOUND');
     assertRejected(await answer(tokens.user, match.id, 'decline'), 404, 'NOT_FOUND');
+  });
+
+  // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
+  describe('after the event changes (event.changed)', () => {
+    // Without push_status: notifications.deliver may change it while a test reads the inbox.
+    const inboxOf = (accountId: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ type: string; payload: Record<string, unknown> }>(
+          'SELECT type, payload FROM notifications WHERE account_id = $1 ORDER BY created_at',
+          [accountId],
+        );
+        return rows;
+      });
+
+    const sessionsOf = (eventId: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ status: string; starts_at: Date }>(
+          'SELECT status, starts_at FROM event_sessions WHERE event_id = $1 ORDER BY starts_at',
+          [eventId],
+        );
+        return rows.map(({ status, starts_at }) => ({ status, startsAt: starts_at.toISOString() }));
+      });
+
+    const finishedJobsOf = (eventId: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ finished: number }>(
+          `SELECT count(*)::int AS finished FROM pgboss.job
+           WHERE name = 'event.changed' AND data->>'eventId' = $1 AND state::text = 'completed'`,
+          [eventId],
+        );
+        return rows[0]?.finished ?? 0;
+      });
+
+    const proposalsOf = (applicationId: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ status: string; cancel_reason: string | null }>(
+          `SELECT status::text AS status, cancel_reason::text AS cancel_reason FROM matches
+           WHERE application_a_id = $1 OR application_b_id = $1`,
+          [applicationId],
+        );
+        return rows;
+      });
+
+    /** Enqueues the job as a producer would, outside the API. */
+    /** The organization moves the event to start at 18:00 on `day`; gives the new start. */
+    async function startAt18(eventId: string, day: string): Promise<string> {
+      const at18 = fromKyivWallClock(`${day}T18:00:00Z`).toISOString();
+      const edited = await call('PUT', `/api/v1/events/${eventId}`, {
+        token: tokens.org,
+        body: { ...newEvent, startsAt: at18, endsAt: at21(day) },
+      });
+      assert.equal(edited.status, 200, JSON.stringify(edited.body));
+      return at18;
+    }
+
+    async function enqueueEventChanged(eventId: string, change: string): Promise<void> {
+      const queue = new PgBossJobQueue(mainDatabaseUrl(), { sendOnly: true });
+      queue.onApplicationBootstrap();
+      try {
+        await queue.enqueue('event.changed', { eventId, change });
+      } finally {
+        await queue.onModuleDestroy();
+      }
+    }
+
+    const applicationOf = async (token: string, id: string) =>
+      (await call('GET', `/api/v1/applications/${id}`, { token })).body;
+
+    test('a cancelled event cancels its application and session and tells the applicant once, also when the job runs twice', async () => {
+      const { token, accountId } = await newCompleteProfile();
+      const start = at19(inDays(9));
+      const eventId = await newEventAt(start, at21(inDays(9)));
+      const applied = await apply(token, eventId);
+      assert.equal(applied.status, 201, JSON.stringify(applied.body));
+
+      const cancelled = await call('POST', `/api/v1/events/${eventId}/cancel`, { token: tokens.org });
+      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+
+      const application = await eventually('Cancelling the application', async () => {
+        const body = await applicationOf(token, applied.body.id);
+        return body.status === 'cancelled' ? body : undefined;
+      });
+      assert.deepEqual(application.sessions, applied.body.sessions, 'it still says which day it was for');
+      assert.deepEqual(
+        (await call('GET', '/api/v1/me/applications', { token })).body,
+        [],
+        'no longer among the active',
+      );
+      assert.deepEqual(await sessionsOf(eventId), [{ status: 'cancelled', startsAt: start }]);
+      const inbox = [
+        {
+          type: 'event_changed',
+          payload: {
+            eventId,
+            applicationId: applied.body.id,
+            change: 'cancelled',
+            sessions: [{ from: start, to: null }],
+            applicationCancelled: true,
+          },
+        },
+      ];
+      assert.deepEqual(await inboxOf(accountId), inbox);
+      assertRejected(await apply(token, eventId), 422, 'EVENT_CANCELLED');
+
+      await enqueueEventChanged(eventId, 'cancelled');
+      await eventually('The second job', async () => ((await finishedJobsOf(eventId)) >= 2 ? true : undefined));
+      assert.deepEqual(await inboxOf(accountId), inbox, 'the second job tells nobody again');
+      assert.equal((await applicationOf(token, applied.body.id)).status, 'cancelled');
+    });
+
+    test('an event moved to another time moves its session, keeps the application and tells the applicant', async () => {
+      const { token, accountId } = await newCompleteProfile();
+      const day = inDays(10);
+      const eventId = await newEventAt(at19(day), at21(day));
+      const applied = await apply(token, eventId);
+      assert.equal(applied.status, 201, JSON.stringify(applied.body));
+      const at20 = fromKyivWallClock(`${day}T20:00:00Z`).toISOString();
+      const at22 = fromKyivWallClock(`${day}T22:00:00Z`).toISOString();
+
+      const edited = await call('PUT', `/api/v1/events/${eventId}`, {
+        token: tokens.org,
+        body: { ...newEvent, startsAt: at20, endsAt: at22 },
+      });
+      assert.equal(edited.status, 200, JSON.stringify(edited.body));
+
+      const [notification] = await eventually('Telling the applicant', async () => {
+        const inbox = await inboxOf(accountId);
+        return inbox.length > 0 ? inbox : undefined;
+      });
+      assert.deepEqual(notification?.payload, {
+        eventId,
+        applicationId: applied.body.id,
+        change: 'rescheduled',
+        sessions: [{ from: at19(day), to: at20 }],
+        applicationCancelled: false,
+      });
+      assert.deepEqual(await sessionsOf(eventId), [
+        { status: 'cancelled', startsAt: at19(day) },
+        { status: 'scheduled', startsAt: at20 },
+      ]);
+      const application = await applicationOf(token, applied.body.id);
+      assert.equal(application.status, 'in_pool');
+      assert.equal(application.sessions[0].startsAt, at20);
+    });
+
+    test('a shared day moved earlier cancels the pending proposal for the change, and both wait in the pool again', async () => {
+      const day = inDays(12);
+      const eventId = await newEventAt(at19(day), at21(day));
+      const first = await newCompleteProfile();
+      const second = await newCompleteProfile();
+      const waiting = await apply(first.token, eventId);
+      const paired = await apply(second.token, eventId);
+      assert.equal(paired.body.status, 'paired', 'the two are proposed to each other at once');
+      const at18 = await startAt18(eventId, day);
+
+      const proposals = await eventually('Cancelling the proposal', async () => {
+        const rows = await proposalsOf(waiting.body.id);
+        return rows[0]?.status === 'cancelled' ? rows : undefined;
+      });
+      assert.deepEqual(proposals, [{ status: 'cancelled', cancel_reason: 'event_changed' }]);
+      for (const [token, id] of [
+        [first.token, waiting.body.id],
+        [second.token, paired.body.id],
+      ] as const) {
+        const application = await applicationOf(token, id);
+        assert.equal(application.status, 'in_pool');
+        assert.deepEqual(
+          application.sessions.map(({ startsAt }: { startsAt: string }) => startsAt),
+          [at18],
+        );
+      }
+    });
+
+    /** Two new users who apply to the event, are proposed to each other at once and both accept. */
+    async function mutualMatchAt(eventId: string) {
+      const first = await newCompleteProfile();
+      const second = await newCompleteProfile();
+      const applications = [await apply(first.token, eventId), await apply(second.token, eventId)];
+      assert.equal(applications[1]?.body.status, 'paired', 'the two are proposed to each other at once');
+      const [match] = (await call('GET', '/api/v1/me/matches', { token: first.token })).body;
+      for (const { token } of [first, second]) {
+        assert.equal((await call('POST', `/api/v1/matches/${match.id}/accept`, { token })).status, 200);
+      }
+      assert.equal((await call('GET', `/api/v1/matches/${match.id}`, { token: first.token })).body.status, 'mutual');
+      return { first, second, matchId: match.id as string, applicationId: applications[0]!.body.id as string };
+    }
+
+    test('a mutual match on a cancelled event is cancelled, both are told once, also when the job runs twice', async () => {
+      const day = inDays(16);
+      const eventId = await newEventAt(at19(day), at21(day));
+      const { first, second, matchId, applicationId } = await mutualMatchAt(eventId);
+
+      assert.equal((await call('POST', `/api/v1/events/${eventId}/cancel`, { token: tokens.org })).status, 200);
+
+      const proposals = await eventually('Cancelling the match', async () => {
+        const rows = await proposalsOf(applicationId);
+        return rows[0]?.status === 'cancelled' ? rows : undefined;
+      });
+      assert.deepEqual(proposals, [{ status: 'cancelled', cancel_reason: 'event_cancelled' }]);
+      assert.equal((await call('GET', `/api/v1/matches/${matchId}`, { token: first.token })).body.status, 'cancelled');
+      assert.equal((await call('GET', `/api/v1/matches/${matchId}/contacts`, { token: first.token })).status, 404);
+      const told = async () =>
+        [...(await inboxOf(first.accountId)), ...(await inboxOf(second.accountId))].map(({ type, payload }) => [
+          type,
+          payload.change,
+          payload.match,
+        ]);
+      const inbox = [
+        ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
+        ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
+      ];
+      assert.deepEqual(await told(), inbox);
+
+      await enqueueEventChanged(eventId, 'cancelled');
+      await eventually('The second job', async () => ((await finishedJobsOf(eventId)) >= 2 ? true : undefined));
+      assert.deepEqual(await told(), inbox, 'the second job tells nobody again');
+      assert.deepEqual(await proposalsOf(applicationId), proposals);
+    });
+
+    test('a mutual match whose day moved to another time is kept, and both are told', async () => {
+      const day = inDays(17);
+      const eventId = await newEventAt(at19(day), at21(day));
+      const { first, second, matchId, applicationId } = await mutualMatchAt(eventId);
+      const at18 = await startAt18(eventId, day);
+
+      const application = await eventually('Moving the application', async () => {
+        const body = await applicationOf(first.token, applicationId);
+        return body.sessions[0]?.startsAt === at18 ? body : undefined;
+      });
+      assert.equal(application.status, 'paired');
+      assert.deepEqual(await proposalsOf(applicationId), [{ status: 'mutual', cancel_reason: null }]);
+      const match = (await call('GET', `/api/v1/matches/${matchId}`, { token: second.token })).body;
+      assert.deepEqual(
+        match.days.map(({ startsAt }: { startsAt: string }) => startsAt),
+        [at18],
+      );
+      for (const { accountId } of [first, second]) {
+        assert.deepEqual(
+          (await inboxOf(accountId)).map(({ payload }) => [payload.change, payload.match]),
+          [['rescheduled', { id: matchId, cancelled: false }]],
+        );
+      }
+    });
+
+    test('a moved day that only one side waits on leaves their pending proposal as it is', async () => {
+      // 19:00 on two days; the second day's session is put at 18:00 by hand, as an earlier schedule would have it.
+      const firstDay = inDays(14);
+      const secondDay = inDays(15);
+      const eventId = await newEventAt(at19(firstDay), at21(secondDay));
+      const first = await newCompleteProfile();
+      const second = await newCompleteProfile();
+      const waiting = await apply(first.token, eventId, { ...answers, dates: [firstDay] });
+      const paired = await apply(second.token, eventId, { ...answers, dates: [firstDay, secondDay] });
+      assert.equal(paired.body.status, 'paired', 'the two are proposed to each other at once');
+      await withDatabase((client) =>
+        client.query(
+          `UPDATE event_sessions SET starts_at = starts_at - interval '1 hour' WHERE event_id = $1 AND starts_at = $2`,
+          [eventId, at19(secondDay)],
+        ),
+      );
+
+      await enqueueEventChanged(eventId, 'rescheduled');
+      await eventually('The job', async () => ((await finishedJobsOf(eventId)) >= 1 ? true : undefined));
+
+      assert.deepEqual(await proposalsOf(waiting.body.id), [{ status: 'proposed', cancel_reason: null }]);
+      assert.equal((await applicationOf(first.token, waiting.body.id)).status, 'paired');
+      const moved = await applicationOf(second.token, paired.body.id);
+      assert.equal(moved.status, 'paired');
+      assert.deepEqual(
+        moved.sessions.map(({ startsAt }: { startsAt: string }) => startsAt),
+        [at19(firstDay), at19(secondDay)],
+      );
+    });
+
+    test('moved to another hour and back: the first session is scheduled again, and every round runs once', async () => {
+      const day = inDays(10);
+      const at20 = fromKyivWallClock(`${day}T20:00:00Z`).toISOString();
+      const at22 = fromKyivWallClock(`${day}T22:00:00Z`).toISOString();
+      const eventId = await newEventAt(at19(day), at21(day));
+      const first = await newCompleteProfile();
+      const second = await newCompleteProfile();
+      // Answers that do not suit each other well enough for an instant match, so a round pairs them.
+      await apply(first.token, eventId, { desiredCompany: 'friends', afterEventPlans: [] });
+      await apply(second.token, eventId);
+      const edit = (startsAt: string, endsAt: string) =>
+        call('PUT', `/api/v1/events/${eventId}`, { token: tokens.org, body: { ...newEvent, startsAt, endsAt } });
+
+      assert.equal((await edit(at20, at22)).status, 200);
+      await eventually('The move', async () => ((await finishedJobsOf(eventId)) >= 1 ? true : undefined));
+      assert.equal((await edit(at19(day), at21(day))).status, 200);
+      await eventually('The move back', async () => ((await finishedJobsOf(eventId)) >= 2 ? true : undefined));
+
+      const sessions = await withDatabase(async (client) => {
+        const { rows } = await client.query<{ id: string; status: string; starts_at: Date }>(
+          'SELECT id, status, starts_at FROM event_sessions WHERE event_id = $1 ORDER BY starts_at',
+          [eventId],
+        );
+        return rows;
+      });
+      assert.deepEqual(
+        sessions.map(({ status, starts_at }) => [status, starts_at.toISOString()]),
+        [
+          ['scheduled', at19(day)],
+          ['cancelled', at20],
+        ],
+      );
+      const rounds = (sessionId: string) =>
+        withDatabase(async (client) => {
+          const { rows } = await client.query<{ start_after: Date; state: string }>(
+            `SELECT start_after, state::text AS state FROM pgboss.job
+             WHERE name = 'matching.round' AND data->>'sessionId' = $1 ORDER BY start_after`,
+            [sessionId],
+          );
+          return rows;
+        });
+      const [first19, moved20] = sessions;
+      const offsetsHours = [7 * 24, 3 * 24, 24, 6];
+      const roundsAt = (start: string) =>
+        offsetsHours.map((hours) => new Date(Date.parse(start) - hours * 60 * 60 * 1000).toISOString());
+      assert.deepEqual(
+        (await rounds(first19!.id)).map(({ start_after }) => start_after.toISOString()),
+        roundsAt(at19(day)),
+        'the first session keeps its four rounds, none planned twice',
+      );
+      assert.deepEqual(
+        (await rounds(moved20!.id)).map(({ start_after }) => start_after.toISOString()),
+        roundsAt(at20),
+        'the session of the move had its own rounds',
+      );
+
+      // Every round job is due now: the first session's run once each, the cancelled session's do nothing.
+      await withDatabase((client) =>
+        client.query(
+          `UPDATE pgboss.job SET start_after = now() WHERE name = 'matching.round' AND data->>'sessionId' = ANY($1)`,
+          [[first19!.id, moved20!.id]],
+        ),
+      );
+      const states = await eventually('Running the rounds', async () => {
+        const all = [...(await rounds(first19!.id)), ...(await rounds(moved20!.id))].map(({ state }) => state);
+        return all.every((state) => state === 'completed') ? all : undefined;
+      });
+      assert.equal(states.length, 8);
+      const { rows } = await withDatabase((client) =>
+        client.query(
+          `SELECT m.status, m.source FROM matches m JOIN applications a ON a.id = m.application_a_id WHERE a.event_id = $1`,
+          [eventId],
+        ),
+      );
+      assert.deepEqual(rows, [{ status: 'proposed', source: 'round' }], 'the first round paired them, once');
+    });
+
+    test('an edit that changes no session time enqueues nothing', async () => {
+      const day = inDays(11);
+      const eventId = await newEventAt(at19(day), at21(day));
+
+      const edited = await call('PUT', `/api/v1/events/${eventId}`, {
+        token: tokens.org,
+        body: { ...newEvent, title: 'Film quiz night, with prizes', startsAt: at19(day), endsAt: at21(day) },
+      });
+
+      assert.equal(edited.status, 200, JSON.stringify(edited.body));
+      const { rows } = await withDatabase((client) =>
+        client.query(`SELECT id FROM pgboss.job WHERE name = 'event.changed' AND data->>'eventId' = $1`, [eventId]),
+      );
+      assert.deepEqual(rows, []);
+    });
+
+    // ADR-006, decision 10: as the import does it, with its own role, connection and send-only queue (`--once`).
+    test('the import cancels 100 events and enqueues their jobs in one transaction, and a rolled back one leaves no job', async (t) => {
+      const provider = `e2e-bulk-${randomUUID().slice(0, 8)}`;
+      await withDatabase((client) =>
+        client.query(
+          `INSERT INTO events (title, description, category_id, venue_id, starts_at, ends_at, source, status, provider, external_id)
+           SELECT 'Bulk ' || n, 'Gone from the list.', $1, $2, now() + interval '5 days', now() + interval '5 days 2 hours',
+                  'import', 'published', $3, 'bulk-' || n
+           FROM generate_series(1, 101) AS n`,
+          [concerts, arsenalVenue, provider],
+        ),
+      );
+      const statuses = () =>
+        withDatabase(async (client) => {
+          const { rows } = await client.query<{ status: string; events: number }>(
+            'SELECT status, count(*)::int AS events FROM events WHERE provider = $1 GROUP BY status ORDER BY status',
+            [provider],
+          );
+          return Object.fromEntries(rows.map(({ status, events }) => [status, events]));
+        });
+      const jobs = () =>
+        withDatabase(async (client) => {
+          const { rows } = await client.query<{ change: string }>(
+            `SELECT data->>'change' AS change FROM pgboss.job
+             WHERE name = 'event.changed' AND data->>'eventId' IN (SELECT id::text FROM events WHERE provider = $1)`,
+            [provider],
+          );
+          return rows.map(({ change }) => change);
+        });
+
+      const importUrl = process.env.IMPORT_DATABASE_URL;
+      process.env.IMPORT_DATABASE_URL = runDatabaseUrl('IMPORT_DATABASE_URL');
+      const prisma = new ImportPrismaService();
+      process.env.IMPORT_DATABASE_URL = importUrl;
+      const repository = new PrismaImportedEventsRepository(prisma);
+      const transactions = new PrismaTransactionRunner(prisma);
+      const queue = new PgBossJobQueue(runDatabaseUrl('IMPORT_DATABASE_URL'), { sendOnly: true });
+      queue.onApplicationBootstrap();
+      const range = {
+        from: new Date().toISOString(),
+        to: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+      const cancelUnseen = (commit: boolean) =>
+        transactions.run(async (tx) => {
+          const cancelled = await repository.cancelUnseen(provider, ['bulk-101'], range, tx);
+          await queue.enqueueMany(
+            'event.changed',
+            cancelled.map((eventId) => ({ eventId, change: 'cancelled' })),
+            tx,
+          );
+          if (!commit) {
+            throw new Error('rolled back');
+          }
+          return cancelled.length;
+        });
+      try {
+        await assert.rejects(cancelUnseen(false), /rolled back/);
+        assert.deepEqual(await statuses(), { published: 101 });
+        assert.deepEqual(await jobs(), []);
+
+        const started = performance.now();
+        const cancelled = await cancelUnseen(true);
+        const elapsedMs = Math.round(performance.now() - started);
+        t.diagnostic(`cancelling 100 events with their event.changed jobs took ${elapsedMs} ms in one transaction`);
+
+        assert.equal(cancelled, 100);
+        assert.deepEqual(await statuses(), { cancelled: 100, published: 1 });
+        assert.deepEqual(
+          await jobs(),
+          Array.from({ length: 100 }, () => 'cancelled'),
+        );
+        assert.ok(elapsedMs < 5_000, `${elapsedMs} ms is over the 5 s a Prisma transaction may take`);
+      } finally {
+        await queue.onModuleDestroy();
+        await prisma.$disconnect();
+        // The API would take these one by one; they have no applicants, so they are removed instead of awaited.
+        await withDatabase((client) =>
+          client.query(
+            `DELETE FROM pgboss.job WHERE name = 'event.changed' AND state::text = 'created'
+               AND data->>'eventId' IN (SELECT id::text FROM events WHERE provider = $1)`,
+            [provider],
+          ),
+        );
+      }
+    });
   });
 });
 
@@ -2890,7 +3996,7 @@ describe('Organization verification', () => {
 
     const res = await call('PUT', '/api/v1/me/organization', { token, body: request });
 
-    const pending = { ...request, verificationStatus: 'pending', verifiedAt: null };
+    const pending = { ...request, verificationStatus: 'pending', verifiedAt: null, logo: null };
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.deepEqual(res.body, pending);
     assert.deepEqual((await call('GET', '/api/v1/me/organization', { token })).body, pending);
@@ -3001,6 +4107,189 @@ describe('Organization verification', () => {
     assertRejected(await call('GET', '/api/v1/admin/organizations', { token: tokens.user }), 404, 'NOT_FOUND');
     assertRejected(await decide(accountId, 'approve', tokens.user), 404, 'NOT_FOUND');
     assertRejected(await call('GET', '/api/v1/me/organization', { token: tokens.guest }), 401, 'UNAUTHENTICATED');
+  });
+});
+
+// FR-027: the admin panel lists every account, event, venue and organization.
+describe('Admin panel lists', () => {
+  const podilFilmClub = { accountId: stubAccounts.org.id, name: 'Podil Film Club' };
+
+  async function listAll(path: string): Promise<Response['body'][]> {
+    let items: Response['body'][] = [];
+    for (let offset = 0, hasMore = true; hasMore; offset += 20) {
+      const separator = path.includes('?') ? '&' : '?';
+      const page = await call('GET', `${path}${separator}offset=${offset}`, { token: tokens.admin });
+      assert.equal(page.status, 200, JSON.stringify(page.body));
+      items = [...items, ...page.body.items];
+      hasMore = page.body.page.hasMore;
+    }
+    return items;
+  }
+
+  test('lists an account with its profile, organization and age, never its phone or date of birth', async () => {
+    const items = await listAll('/api/v1/admin/accounts?search=OLENA_K');
+
+    assert.deepEqual(items, [
+      {
+        id: stubAccounts.user.id,
+        role: 'user',
+        status: 'active',
+        signInMethods: ['google'],
+        age: ageOn(kyivDate(), stubAccounts.user.dateOfBirth),
+        createdAt: items[0]?.createdAt,
+        profile: { username: 'olena_k', displayName: 'Olena' },
+        organization: null,
+      },
+    ]);
+  });
+
+  test('finds an account by its id, with its organization request', async () => {
+    const items = await listAll(`/api/v1/admin/accounts?search=${stubAccounts.org.id}`);
+
+    assert.deepEqual(
+      items.map(({ id, organization }) => ({ id, organization })),
+      [{ id: stubAccounts.org.id, organization: { name: 'Podil Film Club', verificationStatus: 'verified' } }],
+    );
+  });
+
+  test('lists only the administrators with role=admin, newest first', async () => {
+    const items = await listAll('/api/v1/admin/accounts?role=admin');
+
+    assert.ok(items.length > 0);
+    assert.ok(
+      items.every((item) => item.role === 'admin'),
+      JSON.stringify(items),
+    );
+    assert.ok(items.some((item) => item.id === stubAccounts.admin.id));
+    const created = items.map((item) => item.createdAt);
+    assert.deepEqual(created, [...created].sort().reverse());
+  });
+
+  test('gives an empty page when nothing matches the search', async () => {
+    const res = await call('GET', '/api/v1/admin/accounts?search=no-such-user-anywhere', { token: tokens.admin });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { items: [], page: { limit: 20, offset: 0, hasMore: false } });
+  });
+
+  test('gives one account with its profile as other users see it', async () => {
+    const res = await call('GET', `/api/v1/admin/accounts/${stubAccounts.user.id}`, { token: tokens.admin });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.profile.username, 'olena_k');
+    assert.equal(res.body.profile.description, 'Cinema, galleries and long walks.');
+    assert.ok(res.body.profile.interests.some((interest: { id: string }) => interest.id === interestFilms));
+    assert.equal(res.body.organization, null);
+    assert.equal('dateOfBirth' in res.body, false);
+    assert.equal('phone' in res.body, false);
+  });
+
+  test('lists upcoming events in any status, with who added them', async () => {
+    const items = await listAll('/api/v1/admin/events');
+
+    const byId = new Map(items.map((item) => [item.id, item]));
+    assert.deepEqual(byId.get(cancelledFilmEvent)?.organization, podilFilmClub);
+    assert.equal(byId.get(cancelledFilmEvent)?.status, 'cancelled');
+    assert.equal(byId.get(arsenalExhibition)?.organization, null);
+    const starts = items.map((item) => item.startsAt);
+    assert.deepEqual(starts, [...starts].sort());
+  });
+
+  test('lists past events latest first, and filters events', async () => {
+    const pastEvent = randomUUID();
+    await withDatabase((client) =>
+      client.query(
+        `INSERT INTO events (id, category_id, venue_id, organization_id, source, title, description, starts_at, ends_at)
+         VALUES ($1, $2, $3, $4, 'organization', 'Last year''s film night', '', now() - interval '400 days',
+                 now() - interval '399 days')`,
+        [pastEvent, concerts, filmClubVenue, stubAccounts.org.id],
+      ),
+    );
+
+    const past = await listAll('/api/v1/admin/events?period=past');
+    const filtered = await listAll(
+      `/api/v1/admin/events?organizationId=${stubAccounts.org.id}&status=cancelled&search=SILENT`,
+    );
+
+    assert.ok(past.some((item) => item.id === pastEvent));
+    assert.ok(!past.some((item) => item.id === arsenalExhibition));
+    assert.deepEqual(
+      filtered.map((item) => item.id),
+      [cancelledFilmEvent],
+    );
+  });
+
+  test('gives one event, a cancelled one too', async () => {
+    const res = await call('GET', `/api/v1/admin/events/${cancelledFilmEvent}`, { token: tokens.admin });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.status, 'cancelled');
+    assert.deepEqual(res.body.organization, podilFilmClub);
+  });
+
+  test('lists venues, imported ones too, and filters them', async () => {
+    const arsenal = await listAll('/api/v1/admin/venues?search=lavrska');
+    const newGallery = await listAll(`/api/v1/admin/venues?organizationId=${stubAccounts.orgPending.id}`);
+
+    assert.deepEqual(
+      arsenal.map(({ id, source, organization }) => ({ id, source, organization })),
+      [{ id: arsenalVenue, source: 'import', organization: null }],
+    );
+    assert.deepEqual(
+      newGallery.map(({ id, organization }) => ({ id, organization })),
+      [{ id: newGalleryHall, organization: { accountId: stubAccounts.orgPending.id, name: 'New Gallery' } }],
+    );
+  });
+
+  test('gives one venue with the organization that owns it', async () => {
+    const res = await call('GET', `/api/v1/admin/venues/${filmClubVenue}`, { token: tokens.admin });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.name, 'Natalka Park lawn');
+    assert.deepEqual(res.body.organization, podilFilmClub);
+  });
+
+  test('filters organizations by name and status, and gives one organization', async () => {
+    const items = await listAll('/api/v1/admin/organizations?search=podil&status=verified');
+    const one = await call('GET', `/api/v1/admin/organizations/${stubAccounts.org.id}`, { token: tokens.admin });
+
+    assert.deepEqual(
+      items.map((item) => item.accountId),
+      [stubAccounts.org.id],
+    );
+    assert.equal(one.status, 200, JSON.stringify(one.body));
+    assert.equal(one.body.name, 'Podil Film Club');
+    assert.equal(one.body.account.id, stubAccounts.org.id);
+  });
+
+  test('answers 404 to an id that does not exist', async () => {
+    for (const path of ['accounts', 'events', 'venues', 'organizations']) {
+      const res = await call('GET', `/api/v1/admin/${path}/${randomUUID()}`, { token: tokens.admin });
+      assertRejected(res, 404, 'NOT_FOUND');
+    }
+  });
+
+  test('rejects an unknown filter value and an empty search with 400', async () => {
+    assertInvalid(await call('GET', '/api/v1/admin/accounts?role=owner', { token: tokens.admin }), 'query', 'role');
+    assertInvalid(await call('GET', '/api/v1/admin/events?period=soon', { token: tokens.admin }), 'query', 'period');
+    assertInvalid(await call('GET', '/api/v1/admin/venues?search=%20', { token: tokens.admin }), 'query', 'search');
+    assertInvalid(await call('GET', '/api/v1/admin/accounts/not-a-uuid', { token: tokens.admin }), 'params', 'id');
+  });
+
+  // SEC-001
+  test('answers a user who is not an administrator with 404, and a guest with 401', async () => {
+    for (const path of [
+      '/api/v1/admin/accounts',
+      `/api/v1/admin/accounts/${stubAccounts.user.id}`,
+      '/api/v1/admin/events',
+      `/api/v1/admin/events/${filmNight}`,
+      '/api/v1/admin/venues',
+      `/api/v1/admin/venues/${filmClubVenue}`,
+      `/api/v1/admin/organizations/${stubAccounts.org.id}`,
+    ]) {
+      assertRejected(await call('GET', path, { token: tokens.user }), 404, 'NOT_FOUND');
+      assertRejected(await call('GET', path, { token: tokens.guest }), 401, 'UNAUTHENTICATED');
+    }
   });
 });
 
@@ -3130,6 +4419,30 @@ describe('GET /api/v1/me/profile', () => {
 
   test('answers 404 when the account has no profile yet', async () => {
     assertRejected(await call('GET', '/api/v1/me/profile', { token: tokens.admin }), 404, 'NOT_FOUND');
+  });
+
+  // The app shows the number next to the sharePhone switch; accounts registered with Google have none.
+  test("returns the account's own phone number, or null without one", async () => {
+    const { phone, token } = await newProfile();
+
+    const own = await call('GET', '/api/v1/me/profile', { token });
+    const google = await call('GET', '/api/v1/me/profile', { token: tokens.user });
+
+    assert.equal(own.body.phone, phone);
+    assert.equal(google.body.phone, null);
+  });
+
+  test('says whether the account signs in with Google', async () => {
+    const { token } = await newAccount();
+    const username = `u_${randomUUID().slice(0, 8)}`;
+    await call('POST', '/api/v1/me/profile', { token, body: { username, displayName: 'Linking' } });
+    const before = await call('GET', '/api/v1/me/profile', { token });
+    await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } });
+
+    const after = await call('GET', '/api/v1/me/profile', { token });
+
+    assert.equal(before.body.googleLinked, false);
+    assert.equal(after.body.googleLinked, true);
   });
 
   test('rejects a request without a token with 401', async () => {
@@ -3616,11 +4929,116 @@ describe('PUT and DELETE /api/v1/me/profile/cover', () => {
   });
 });
 
+describe('Event covers', () => {
+  const upcoming = () => ({
+    ...newEvent,
+    startsAt: `${inDays(5)}T19:00:00+03:00`,
+    endsAt: `${inDays(5)}T21:00:00+03:00`,
+  });
+
+  test('an organization adds a cover cut to 2:1 and kept whole, which a guest sees in the catalog', async () => {
+    const created = await call('POST', '/api/v1/events', { token: tokens.org, body: upcoming() });
+    assert.equal(created.body.photo, null);
+
+    const res = await upload(
+      `/api/v1/events/${created.body.id}/photo`,
+      await testPicture({ width: 400, height: 300 }),
+      {
+        token: tokens.org,
+      },
+    );
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const { photo } = res.body;
+    assert.deepEqual([photo.width, photo.height], [400, 300]);
+    assert.deepEqual(photo.crop, { left: 0, top: 50, width: 400, height: 200 });
+    const seen = await call('GET', `/api/v1/events/${created.body.id}`, { token: tokens.guest });
+    assert.deepEqual(seen.body.photo, photo);
+    assert.equal((await getImage(photo.id, tokens.guest)).status, 200);
+    const own = await call('GET', '/api/v1/me/events', { token: tokens.org });
+    assert.deepEqual(own.body.items.find((event: { id: string }) => event.id === created.body.id).photo, photo);
+  });
+
+  test('replacing and removing the cover deletes the old picture', async () => {
+    const created = await call('POST', '/api/v1/events', { token: tokens.org, body: upcoming() });
+    const path = `/api/v1/events/${created.body.id}/photo`;
+    const first = await upload(path, await testPicture(), { token: tokens.org });
+    const second = await upload(path, await testPicture(), { token: tokens.org });
+
+    const removed = await call('DELETE', path, { token: tokens.org });
+
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal(removed.body.photo, null);
+    for (const { body } of [first, second]) {
+      assert.equal((await getImage(body.photo.id, tokens.org)).status, 404);
+    }
+  });
+
+  test('answers 404 to another organization and 422 for a cancelled event', async () => {
+    const created = await call('POST', '/api/v1/events', { token: tokens.org, body: upcoming() });
+    const other = await upload(`/api/v1/events/${created.body.id}/photo`, await testPicture(), {
+      token: tokens.orgPending,
+    });
+    const cancelled = await upload(`/api/v1/events/${cancelledFilmEvent}/photo`, await testPicture(), {
+      token: tokens.org,
+    });
+
+    assertRejected(other, 404, 'NOT_FOUND');
+    assertRejected(cancelled, 422, 'EVENT_CANCELLED');
+  });
+});
+
+describe('Organization logos', () => {
+  /** A new account with a pending organization request. */
+  async function newOrganization(): Promise<string> {
+    const { token } = await newProfile();
+    const requested = await call('PUT', '/api/v1/me/organization', {
+      token,
+      body: {
+        name: 'Riverside Stage',
+        description: 'Open-air concerts.',
+        officialLink: 'https://riverside.example.org',
+      },
+    });
+    assert.equal(requested.status, 200, JSON.stringify(requested.body));
+    assert.equal(requested.body.logo, null);
+    return token;
+  }
+
+  test('a pending organization adds a square logo, which a guest may load', async () => {
+    const token = await newOrganization();
+
+    const res = await upload('/api/v1/me/organization/logo', await testPicture({ width: 400, height: 300 }), { token });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual([res.body.logo.width, res.body.logo.height], [300, 300]);
+    assert.deepEqual((await call('GET', '/api/v1/me/organization', { token })).body.logo, res.body.logo);
+    assert.equal((await getImage(res.body.logo.id, tokens.guest)).status, 200);
+  });
+
+  test('removing the logo deletes its picture', async () => {
+    const token = await newOrganization();
+    const uploaded = await upload('/api/v1/me/organization/logo', await testPicture(), { token });
+
+    const removed = await call('DELETE', '/api/v1/me/organization/logo', { token });
+
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal(removed.body.logo, null);
+    assert.equal((await getImage(uploaded.body.logo.id, token)).status, 404);
+  });
+
+  test('answers 404 to an account without an organization request', async () => {
+    const { token } = await newProfile();
+
+    assertRejected(await upload('/api/v1/me/organization/logo', await testPicture(), { token }), 404, 'NOT_FOUND');
+  });
+});
+
 describe('GET /api/v1/images/{id}', () => {
-  test('answers 401 to a guest, 404 for an unknown id and 400 for an id that is not a UUID', async () => {
+  test('answers 404 to a guest for a picture of a person, 404 for an unknown id and 400 for an id that is not a UUID', async () => {
     const { token } = await newProfile();
     const uploaded = await upload('/api/v1/me/profile/photo', await testPicture(), { token });
-    assert.equal((await getImage(uploaded.body.photo.id, tokens.guest)).status, 401);
+    assert.equal((await getImage(uploaded.body.photo.id, tokens.guest)).status, 404);
     assertRejected(await call('GET', `/api/v1/images/${randomUUID()}`, { token }), 404, 'NOT_FOUND');
     assertInvalid(await call('GET', '/api/v1/images/not-a-uuid', { token }), 'params', 'id');
   });
@@ -4057,7 +5475,7 @@ describe('Push tokens', () => {
   });
 
   test('sign-out removes the token of the session and keeps the other sessions’ tokens', async () => {
-    const { subject, token } = await newAccount();
+    const { subject, token } = await newGoogleAccount();
     const other = await newSession(subject);
     const pushToken = newPushToken();
     const otherPushToken = newPushToken();
@@ -4082,7 +5500,7 @@ describe('Push tokens', () => {
   });
 
   test('a refresh with a wrong secret ends the session and removes its token', async () => {
-    const { subject } = await newAccount();
+    const { subject } = await newGoogleAccount();
     const session = await newSession(subject);
     const pushToken = newPushToken();
     await register(session.accessToken, pushToken);
@@ -4116,23 +5534,35 @@ describe('Push tokens', () => {
 
 // SEC-003: the columns hold ciphertext; the API never shows them, so the test reads them directly.
 describe('Personal data at rest', () => {
-  test('stores the date of birth only encrypted, and no phone number for a Google account', async () => {
-    const { token } = await newAccount();
+  test('stores the phone number and the date of birth only encrypted', async () => {
+    const { phone, token } = await newAccount();
 
-    const account = await withDatabase(
-      async (client) =>
-        (
-          await client.query('SELECT contact_identifier, contact_hash, date_of_birth FROM accounts WHERE id = $1', [
-            accountIdOf(token),
-          ])
-        ).rows[0],
-    );
+    const { account, codes } = await withDatabase(async (client) => {
+      const accounts = await client.query(
+        'SELECT contact_identifier, contact_hash, date_of_birth FROM accounts WHERE id = $1',
+        [accountIdOf(token)],
+      );
+      const sent = await client.query('SELECT contact FROM verification_codes WHERE contact_hash = $1', [
+        accounts.rows[0]?.contact_hash,
+      ]);
+      return { account: accounts.rows[0], codes: sent.rows };
+    });
 
-    assert.equal(account.contact_identifier, null);
-    assert.equal(account.contact_hash, null);
-    assert.ok(Buffer.isBuffer(account.date_of_birth));
     // newAccount registers with this date of birth.
-    assert.equal(account.date_of_birth.includes('2000-05-17'), false);
+    const secrets = [phone, phone.slice(1), '2000-05-17'];
+    const stored = [
+      account.contact_identifier,
+      account.contact_hash,
+      account.date_of_birth,
+      ...codes.map((c) => c.contact),
+    ];
+    assert.equal(codes.length, 1);
+    for (const value of stored) {
+      assert.ok(Buffer.isBuffer(value));
+      for (const secret of secrets) {
+        assert.equal(value.includes(secret), false, `a stored value contains ${secret}`);
+      }
+    }
   });
 });
 
@@ -4171,24 +5601,58 @@ describe('Parallel requests', () => {
     assert.equal(stored.length, 1, bodies);
   });
 
-  // Whether the requests actually collide is up to timing; the repository's unit tests cover the collision itself.
-  test('create one account when one Google account registers 5 times at once', async () => {
-    const idToken = await googleIdToken(newGoogleSubject());
+  // SEC-008
+  test('send one code when one number registers 10 times at once', async () => {
+    const phone = newPhone();
     await openConnections();
+    const logged = serverOutput.length;
 
-    const responses = await parallel(5, () => call('POST', '/api/v1/auth/google/register', { body: { idToken } }));
+    const responses = await parallel(10, () => call('POST', '/api/v1/auth/register', { body: { phone } }));
 
-    assert.ok(
-      responses.every((res) => res.status === 200),
-      JSON.stringify(responses.map((res) => res.body)),
+    assert.ok(responses.every((res) => res.status === 202));
+    const codes = serverOutput.slice(logged).match(new RegExp(`for \\+380\\S*${phone.slice(-4)}: \\d{6}`, 'g'));
+    assert.equal(codes?.length, 1);
+  });
+
+  // SEC-007: five failures lock the account only if no one overwrites another.
+  test('lock an account after 5 wrong passwords sent at once', async () => {
+    const { phone, password } = await newPasswordAccount();
+
+    await parallel(5, () => call('POST', '/api/v1/auth/sign-in', { body: { phone, password: 'not-the-password' } }));
+
+    assertRejected(
+      await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } }),
+      401,
+      'INVALID_CREDENTIALS',
     );
-    const [first, ...others] = responses;
-    const complete = (token: string) =>
-      call('POST', '/api/v1/auth/complete-registration', { token, body: { dateOfBirth: '2000-05-17' } });
-    assert.equal((await complete(first?.body.accessToken)).status, 200);
-    for (const res of others) {
-      assertRejected(await complete(res.body.accessToken), 409, 'CONFLICT');
-    }
+  });
+
+  // Both requests can pass the service's checks; then the unique index stops one, with the same answer.
+  test('link one Google account to only one of two accounts asking at once', async () => {
+    const subject = newGoogleSubject();
+    const [first, second] = [await newAccount(), await newAccount()];
+
+    const responses = await Promise.all(
+      [first, second].map(async ({ token }) =>
+        call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } }),
+      ),
+    );
+
+    const statuses = responses.map((res) => res.status).sort();
+    assert.deepEqual(statuses, [204, 409], JSON.stringify(responses.map((res) => res.body)));
+    assert.equal(responses.find((res) => res.status === 409)?.body.error.code, 'GOOGLE_ACCOUNT_TAKEN');
+  });
+
+  test('link only one of two Google accounts one account sends at once', async () => {
+    const { token } = await newAccount();
+
+    const responses = await parallel(2, async () =>
+      call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(newGoogleSubject()) } }),
+    );
+
+    const statuses = responses.map((res) => res.status).sort();
+    assert.deepEqual(statuses, [204, 409], JSON.stringify(responses.map((res) => res.body)));
+    assert.equal(responses.find((res) => res.status === 409)?.body.error.code, 'GOOGLE_ALREADY_LINKED');
   });
 });
 
@@ -4769,13 +6233,143 @@ describe('Event import', () => {
   });
 });
 
+// SEC-004
+describe('Audit log', () => {
+  test('records a sign-in with Google with the account and the address it came from', async () => {
+    const { subject, accountId } = await newProfile();
+    await newSession(subject);
+
+    const [record] = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND actor_id = $1`, [accountId]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.equal(record?.result, 'signed in');
+    assert.equal(record?.target_type, 'account');
+    assert.equal(record?.target_id, accountId);
+    assert.ok(record?.ip_address, 'no IP address recorded');
+  });
+
+  test('records a failed sign-in of a banned account', async () => {
+    const { subject, accountId, username } = await newProfile();
+    await reportAndResolve(username, accountId, 'ban');
+
+    assertRejected(
+      await call('POST', '/api/v1/auth/google', { body: { idToken: await googleIdToken(subject) } }),
+      401,
+      'INVALID_CREDENTIALS',
+    );
+
+    const records = await eventually('Recording the sign-in', async () => {
+      const found = await auditRecords(`action = 'account.google_sign_in' AND target_id = $1 AND actor_id IS NULL`, [
+        accountId,
+      ]);
+      return found.length > 0 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ result }) => result),
+      ['failed: account banned'],
+    );
+  });
+
+  test('records who added, changed and deleted a category', async () => {
+    const { id } = await newCategory();
+    const patched = await call('PATCH', `/api/v1/admin/categories/${id}`, {
+      token: tokens.admin,
+      body: { name: `E2E ${randomUUID().slice(0, 8)}` },
+    });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.equal((await call('DELETE', `/api/v1/admin/categories/${id}`, { token: tokens.admin })).status, 204);
+
+    const records = await eventually('Recording the changes', async () => {
+      const found = await auditRecords('target_id = $1', [id]);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.deepEqual(
+      records.map(({ action, result }) => [action, result]),
+      [
+        ['category.create', 'created'],
+        ['category.update', 'updated'],
+        ['category.delete', 'deleted'],
+      ],
+    );
+    for (const record of records) {
+      assert.equal(record.actor_id, stubAccounts.admin.id);
+      assert.equal(record.target_type, 'category');
+    }
+  });
+
+  test('writes the record of a retried job once', async () => {
+    const ownUrl = process.env.MAIN_DATABASE_URL;
+    process.env.MAIN_DATABASE_URL = mainDatabaseUrl();
+    const prisma = new PrismaService();
+    process.env.MAIN_DATABASE_URL = ownUrl;
+    const jobId = randomUUID();
+    const categoryId = randomUUID();
+    try {
+      const repository = new PrismaAuditLogRepository(prisma);
+      const entry = {
+        actorId: stubAccounts.admin.id,
+        action: 'category.delete' as const,
+        targetType: 'category' as const,
+        targetId: categoryId,
+        result: 'deleted' as const,
+      };
+
+      await repository.record(entry, jobId);
+      await repository.record(entry, jobId);
+    } finally {
+      await prisma.$disconnect();
+    }
+
+    assert.equal((await auditRecords('target_id = $1', [categoryId])).length, 1);
+  });
+
+  // OQ-002
+  test('deletes the records older than 90 days on the retention job', async () => {
+    const marker = randomUUID();
+    await withDatabase((client) =>
+      client.query(
+        `INSERT INTO audit_logs (created_at, action, target_id, result) VALUES
+           (now() - interval '91 days', 'e2e.retention', $1, 'old'),
+           (now() - interval '89 days', 'e2e.retention', $1, 'recent')`,
+        [marker],
+      ),
+    );
+    const queue = new PgBossJobQueue(mainDatabaseUrl(), { sendOnly: true });
+    queue.onApplicationBootstrap();
+    try {
+      await queue.enqueue('moderation.retention', {});
+    } finally {
+      await queue.onModuleDestroy();
+    }
+
+    const kept = await eventually('Deleting the old record', async () => {
+      const found = await auditRecords('target_id = $1', [marker]);
+      return found.length === 1 ? found : undefined;
+    });
+    assert.equal(kept[0]?.result, 'recent');
+  });
+});
+
 // SEC-002, SEC-004: last, so the log holds what every test above did.
 describe('Server log', () => {
-  test('contains no access token', () => {
-    const secrets = Object.values(tokens);
+  test('contains no password or access token', () => {
+    const passwords = ['a long passphrase', 'a new long passphrase', 'another long passphrase', 'not-the-password'];
+    const secrets = [...passwords, ...Object.values(tokens)];
 
     for (const secret of secrets) {
       assert.equal(serverOutput.includes(secret), false, `the log contains ${secret.slice(0, 12)}…`);
+    }
+  });
+
+  test('has no audit record with a password, a token or contact details', async () => {
+    const contacts = [...stubProfiles.map(({ telegram }) => telegram), 'nearby_e2e'];
+    const forbidden = ['a long passphrase', ...Object.values(tokens), ...contacts];
+    const records = JSON.stringify(await auditRecords('true', []));
+
+    assert.ok(records.length > 2, 'the audit log is empty');
+    for (const value of forbidden) {
+      assert.equal(records.includes(value), false, `the audit log contains ${value.slice(0, 12)}…`);
     }
   });
 });

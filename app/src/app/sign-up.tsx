@@ -1,152 +1,100 @@
 // Written with the help of Claude
-// AI Usage: sign-up screen based on the Figma "В5 Реєстрація" frame, with Google instead of the phone number.
-import { Redirect, Stack, useRouter } from 'expo-router';
+// AI Usage: sign-up screen from the Figma "В5 Реєстрація" frame, connected to the auth API; reviewed by Daryna
+// Halytska.
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { call, publicClient } from '@/api/public-client';
-import { startSession } from '@/api/session';
-import { failureSnackbar, googleSnackbars, messages } from '@/auth/messages';
-import { AuthLayout } from '@/components/auth/auth-layout';
+import { codesUnavailableSnackbar, failureSnackbar, messages } from '@/auth/messages';
+import { formatPhoneInput, PHONE_PREFIX, toApiPhone } from '@/auth/phone';
+import { AuthFooter, AuthLayout } from '@/components/auth/auth-layout';
+import { BirthDateSheet, bornBefore, MIN_AGE } from '@/components/auth/birth-date-sheet';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { TextField } from '@/components/ui/text-field';
-import { useSignIn } from '@/hooks/use-sign-in';
-import { finishGoogleRegistration, googleProfile, googleRegistrationToken } from '@/state/google-registration';
+import { kyivDay, type KyivDay } from '@/dates';
+import { startAuthFlow } from '@/state/auth-flow';
 import { colors } from '@/styles/tokens';
 
-const MIN_AGE = 18;
-
-// "ДД.ММ.РРРР" → whether the person is under 18 today; an incomplete date is not an error yet.
-function isUnderAge(value: string, today = new Date()) {
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
-  if (!match) return false;
-  const [, day, month, year] = match.map(Number);
-  const adulthood = new Date(year + MIN_AGE, month - 1, day);
-  return adulthood > today;
+// "2000-05-17" → "17.05.2000".
+function formatBirthDate(day: KyivDay) {
+  return day.split('-').reverse().join('.');
 }
 
-// "ДД.ММ.РРРР" → "РРРР-ММ-ДД"; undefined unless it is a real date.
-function toIsoDate(value: string): string | undefined {
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
-  if (!match) return undefined;
-  const [, day, month, year] = match;
-  const date = new Date(`${year}-${month}-${day}T00:00:00Z`);
-  return date.getUTCDate() === Number(day) && date.getUTCMonth() + 1 === Number(month)
-    ? `${year}-${month}-${day}`
-    : undefined;
-}
-
-// Shown only to a Google account that has no Nearby account yet; the Google button sends it here with the ID token.
+// The date of birth is checked by the API only after the code, on В6.
 export default function SignUpScreen() {
   const router = useRouter();
-  const openCatalog = useSignIn();
-  const [idToken] = useState(googleRegistrationToken);
-  const [birthDate, setBirthDate] = useState('');
+  // "Для організацій" opens it with `account=organization`; В4 passes it on.
+  const { account } = useLocalSearchParams<{ account?: string }>();
+  const forOrganization = account === 'organization';
+  const [phone, setPhone] = useState(PHONE_PREFIX);
+  const [birthDate, setBirthDate] = useState<KyivDay>();
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [phoneError, setPhoneError] = useState<string>();
   const [loading, setLoading] = useState(false);
-  const [serverUnderAge, setServerUnderAge] = useState(false);
   const { snackbar, show, hide } = useSnackbar();
+  const underAge = !!birthDate && birthDate > bornBefore(kyivDay(new Date()), MIN_AGE);
 
-  // E.g. the web page was reloaded: the token lived in memory only.
-  if (!idToken) return <Redirect href="/onboarding" />;
-
-  const { name, email } = googleProfile(idToken);
-  const underAge = isUnderAge(birthDate) || serverUnderAge;
-  const dateOfBirth = toIsoDate(birthDate);
-  const ready = !!dateOfBirth && !underAge && agreed;
-
-  const createAccount = async () => {
-    if (!dateOfBirth) return;
+  const submit = async () => {
+    const apiPhone = toApiPhone(phone);
+    setPhoneError(apiPhone ? undefined : messages.phone);
+    if (!apiPhone || !birthDate || underAge) return;
     hide();
     setLoading(true);
-    const registered = await call(() => publicClient.POST('/api/v1/auth/google/register', { body: { idToken } }));
-    if (!registered.ok) {
-      if (registered.status === 409) {
-        // The account was finished meanwhile, e.g. on another device: sign in with the same token.
-        const signedIn = await call(() => publicClient.POST('/api/v1/auth/google', { body: { idToken } }));
-        setLoading(false);
-        if (signedIn.ok) {
-          finishGoogleRegistration();
-          await startSession(signedIn.data);
-          openCatalog();
-        } else {
-          show(failureSnackbar(signedIn));
-        }
-        return;
-      }
-      setLoading(false);
-      if (registered.status === 429) router.push('/too-many-attempts');
-      else if (registered.status === 422) show(googleSnackbars.expired);
-      else show(failureSnackbar(registered));
-      return;
-    }
-    const completed = await call(() =>
-      publicClient.POST('/api/v1/auth/complete-registration', {
-        body: { dateOfBirth },
-        headers: { Authorization: `Bearer ${registered.data.accessToken}` },
-      }),
-    );
+    const result = await call(() => publicClient.POST('/api/v1/auth/register', { body: { phone: apiPhone } }));
     setLoading(false);
-    if (!completed.ok) {
-      if (completed.status === 422) setServerUnderAge(true);
-      else show(failureSnackbar(completed));
-      return;
+    if (result.ok) {
+      startAuthFlow({ purpose: 'register', phone: apiPhone, dateOfBirth: birthDate, forOrganization });
+      router.push('/verify-code');
+    } else if (result.status === 429) {
+      router.push('/too-many-attempts');
+    } else if (result.status === 400) {
+      setPhoneError(messages.phone);
+    } else {
+      show(result.status === 503 ? codesUnavailableSnackbar : failureSnackbar(result));
     }
-    finishGoogleRegistration();
-    await startSession(completed.data);
-    router.replace('/profile-setup');
   };
 
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <AuthLayout
-        title="Ще один крок"
-        subtitle="Nearby лише для людей від 18 років, тож нам потрібна дата народження."
+        title="Створімо акаунт"
+        subtitle="Ми надішлемо тобі код, щоб переконатися, що ти справді існуєш."
         footer={
-          <Button
-            label="Створити акаунт"
-            variant="dark"
-            disabled={!ready}
-            loading={loading}
-            onPress={() => void createAccount()}
-          />
+          <View className="gap-4">
+            <Button
+              label="Надіслати код"
+              variant="dark"
+              onPress={() => void submit()}
+              loading={loading}
+              disabled={phone === PHONE_PREFIX || !birthDate || underAge || !agreed}
+            />
+            <AuthFooter
+              question="Вже є акаунт?"
+              link="Увійти"
+              onPress={() => router.replace({ pathname: '/sign-in', params: forOrganization ? { account } : {} })}
+            />
+          </View>
         }
       >
-        {/* The Google account that is registering, so someone with two accounts sees which one it is. */}
-        <View className="flex-row items-center gap-3 rounded-2xl border border-border-default px-3.5 py-3">
-          <View className="size-10 items-center justify-center rounded-full bg-brand-coral">
-            <Text className="font-inter-semibold text-body text-text-on-dark">
-              {(name ?? email ?? '?').charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          <View className="flex-1">
-            {name && <Text className="font-inter-semibold text-body text-text-primary">{name}</Text>}
-            {email && (
-              <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
-                {email}
-              </Text>
-            )}
-          </View>
-        </View>
+        <TextField
+          label="Номер телефону"
+          value={phone}
+          onChangeText={(value) => setPhone(formatPhoneInput(value))}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          error={phoneError}
+        />
         <TextField
           label="Дата народження"
           placeholder="ДД.ММ.РРРР"
-          value={birthDate}
-          onChangeText={(value) => {
-            setBirthDate(value);
-            setServerUnderAge(false);
-          }}
-          keyboardType="number-pad"
-          error={
-            underAge
-              ? messages.underage
-              : birthDate.length === 10 && !dateOfBirth
-                ? 'Введи дату як ДД.ММ.РРРР'
-                : undefined
-          }
+          value={birthDate ? formatBirthDate(birthDate) : ''}
+          list={{ open: calendarOpen, onPress: () => setCalendarOpen(true) }}
+          error={underAge ? messages.underage : undefined}
         />
         <View className="flex-row items-center gap-2.5">
           <Pressable
@@ -168,6 +116,9 @@ export default function SignUpScreen() {
           </Text>
         </View>
       </AuthLayout>
+      {calendarOpen && (
+        <BirthDateSheet visible value={birthDate} onClose={() => setCalendarOpen(false)} onPick={setBirthDate} />
+      )}
       {snackbar && <Snackbar {...snackbar} />}
     </>
   );

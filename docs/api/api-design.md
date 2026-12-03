@@ -35,8 +35,12 @@ An event in the city that users can go to together. It is posted by a verified o
 | `startsAt`, `endsAt` | date-time | |
 | `startTimeKnown` | boolean | False for an imported event whose provider gives no time of day, such as an ArtWizard exhibition run without opening hours: `startsAt` is then a default opening time, 12:00 in Europe/Kyiv, that only orders the event and its sessions, and a client shows the dates without a time. Always true for an organization's event; not part of the `POST` and `PUT` bodies |
 | `endTimeKnown` | boolean | False for an imported event whose provider gives no end: `endsAt` is then the end of its start day in Europe/Kyiv, and a client shows only the start. Always true for an organization's event; not part of the `POST` and `PUT` bodies |
+| `photo` | `{ id, width, height, crop }` or `null` | The cover an organization uploaded: the whole picture and the 2:1 area it picked for the catalog card; a box of another shape shows more around it. `null` for imported events, which link `imageUrl` |
+| `priceMin`, `priceMax` | integer \| null | The ticket price in whole hryvnias. Both `null`: the price is unknown, and the event page shows no price. `priceMin` alone: one price. `priceMin` 0 and `priceMax` `null` or 0: free. Both set: a range from `priceMin` to `priceMax`, which is never below it. An imported event takes them from its provider, rounded with `Math.round`; an ArtWizard event written as 0 to 0 gets an unknown price, since ArtWizard writes that for paid events too ([ADR-006](../architecture/decisions/ADR-006.md), decision 12). In the `POST` and `PUT` bodies they are optional, from 0 to 1 000 000; `priceMax` needs `priceMin` and must not be below it (`400` otherwise) |
 | `source` | `organization` \| `import` | |
 | `status` | `published` \| `cancelled` | A cancelled event stays readable, so users who picked it see why it is gone |
+
+The app shows the price as a tag on the cover of the event page, not on the event card (`priceLabel` in `app/src/price.ts`): "450 ₴" for one price, or for `priceMax` equal to `priceMin`; "300–700 ₴" for a range, with an en dash and no spaces around it, also from free ("0–500 ₴"); "Безкоштовно" for a free event; no tag for an unknown price. Thousands are separated with a non-breaking space ("1 200–2 500 ₴"), and the space before "₴" is non-breaking too.
 
 Related to: Category, Venue, Organization (none for imported events), Listing.
 
@@ -118,7 +122,9 @@ The signed-in user's own profile, built step by step during onboarding (FR-002, 
 | `communicationFormat` | `friends` \| `dating` \| `company` \| `null` | `null` until the user picks one |
 | `gender` | `female` \| `male` \| `other` \| `null` | `null` until the user picks one; profiles made before it was asked have none. Returned only to the owner |
 | `genderDescription` | string or `null` | The user's own words for `other`, 1 to 50 characters; `PATCH` requires it with `other` and refuses it otherwise, and a new gender other than `other` clears it |
-| `sharePhone` | boolean | Default `true`: whether the phone number is revealed on a mutual match; no account has one while sign-in is Google-only ([ADR-004](../architecture/decisions/ADR-004.md)) |
+| `phone` | string or `null` | The account's own number, `+380XXXXXXXXX`; `null` for an account registered with Google |
+| `googleLinked` | boolean | Whether the account signs in with Google: linked with `PUT /me/google`, or registered with Google |
+| `sharePhone` | boolean | Default `true`: whether the phone number is revealed on a mutual match; accounts registered with Google have none |
 | `age` | integer | Whole years, computed on the server from the account's date of birth. The date itself is never returned (data model §4) |
 | `interests` | `[{ id, name }]` | Empty until the user picks some |
 | `linkedAccounts` | `[{ network, username, url }]` | Social networks a mutual match sees: `network` is `telegram`, `instagram`, `whatsapp`, `tiktok` or `facebook`, at most one each; `username` is the bare handle (for WhatsApp, the phone number digits), stored encrypted; `url` is the profile link. Empty until set during onboarding |
@@ -129,7 +135,7 @@ The signed-in user's own profile, built step by step during onboarding (FR-002, 
 
 Related to: Account (`age` comes from its date of birth), Interest, Image. A match's `partner` has the same `photo` and `cover`.
 
-A mutual match needs a contact to reveal, and while sign-in is Google-only there is no phone number, so the contact is a linked network: `PUT /me/profile/linked-accounts` refuses an empty list, and `sharePhone` plays no part in the check.
+A mutual match needs a contact to reveal, and the phone number can be hidden or missing, so the contact is a linked network: `PUT /me/profile/linked-accounts` refuses an empty list, and `sharePhone` plays no part in the check.
 
 ### Interest
 
@@ -172,6 +178,7 @@ A regular account asks to become an organization; only a verified organization p
 | `officialLink` | string or `null` | An `http` or `https` address, up to 500 characters, where the administrator can check the organization |
 | `verificationStatus` | `pending` \| `verified` \| `rejected` \| `revoked` | `revoked` has no endpoint yet |
 | `verifiedAt` | date-time or `null` | Set when verified |
+| `logo` | `{ id, width, height }` or `null` | A square shown as a circle |
 | `accountId`, `account` | UUID, `{ id, username, displayName }` | Admin responses only: the account that sent the request |
 
 Related to: Account (the organization's account, the administrator who verified it), Event, Venue.
@@ -208,7 +215,7 @@ One row of the signed-in user's inbox ([notifications](../architecture/mechanism
 |---|---|---|
 | `id` | UUID | |
 | `type` | `match_proposed` \| `match_mutual` \| `respond_soon` \| `not_a_match` \| `continue_matching` \| `removed_from_matching` \| `no_match_found` \| `event_reminder` \| `event_changed` \| `report_received` | The [catalogue](../architecture/mechanisms/notifications.md#catalogue); the app picks the text by it |
-| `payload` | object | Details by type; never contact details, which a mutual match reads from `/matches`. `report_received` has none, so `{}` |
+| `payload` | object | Details by type; never contact details, which a mutual match reads from `/matches`. `report_received` has none, so `{}`. `event_changed` has `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the application's days that changed as `{ from, to }`, with `to` null for a day the event no longer has, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match ([matching](../architecture/mechanisms/matching.md), rule 10) |
 | `readAt` | date-time or `null` | When the caller first marked it read |
 | `createdAt` | date-time | |
 
@@ -224,18 +231,26 @@ Each endpoint lists every status it can return. `429` (rate limit) and `500` can
 
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
-| `POST` | `/api/v1/auth/google/register` | Anyone, no token | `200` a registration token | `400`, `409`, `422` |
+| `POST` | `/api/v1/auth/register` | Anyone, no token | `202`, a code is sent to the phone | `400`, `503` |
+| `POST` | `/api/v1/auth/verify` | Anyone, no token | `200` a registration token | `400`, `409`, `422` |
 | `POST` | `/api/v1/auth/complete-registration` | The registration token | `200` the tokens of the new account's first session | `400`, `401`, `404`, `409`, `422` |
+| `POST` | `/api/v1/auth/sign-in` | Anyone, no token | `200` the tokens of a new session | `400`, `401` |
 | `POST` | `/api/v1/auth/google` | Anyone, no token | `200` the tokens of a new session | `400`, `401` |
+| `POST` | `/api/v1/auth/password-reset` | Anyone, no token | `202`, a code is sent if the number has an account | `400`, `503` |
+| `POST` | `/api/v1/auth/password-reset/confirm` | Anyone, no token | `200` the tokens of a new session | `400`, `422` |
 | `POST` | `/api/v1/auth/refresh` | Anyone, no token | `200` a new access token and refresh token | `400`, `401`, `409` |
 | `POST` | `/api/v1/auth/sign-out` | Signed-in user | `204` | `401` |
 | `POST` | `/api/v1/auth/guest` | Anyone, no token | `200` a guest token | — |
+| `PUT` | `/api/v1/me/password` | Signed-in user with a phone number | `204` | `400`, `401`, `422` |
+| `PUT` | `/api/v1/me/google` | Signed-in user | `204` | `400`, `401`, `409`, `422` |
 
-Sign-up and sign-in are Google-only for now ([ADR-004](../architecture/decisions/ADR-004.md)); the phone and password endpoints are removed until codes can be paid for. Registration takes two calls: `google/register` checks the ID token from Google Sign-In and returns a registration token, valid for 15 minutes, that only `complete-registration` accepts; `complete-registration` takes the date of birth and activates the account. Under 18, the registration is removed and the Google account can start again. A Google account that is already registered gets `409 GOOGLE_ACCOUNT_TAKEN`; `POST /auth/google` signs it in. Accounts are never matched by email.
+Registration takes three calls: `register` sends a one-time code by SMS to a `+380` number; `verify` checks the code and returns a registration token, valid for 15 minutes, that only `complete-registration` accepts; `complete-registration` takes the date of birth and activates the account. Under 18, the registration is removed and the number can start again. A code has 6 digits, is valid for 10 minutes, works once and dies after 3 wrong attempts; a number gets one code a minute and at most five in 24 hours, for registration and reset together, and a request over either limit is answered the same but sends nothing (SEC-008).
 
-`google/register`, `google` and `refresh` take 20 requests a minute per IP each. Every token response is `{ accessToken, tokenType: "Bearer", expiresIn }`; the ones that sign in add `refreshToken`.
+A new account has no sign-in method yet: the app sets a password with `PUT /me/password` (8 to 128 characters; changing it needs `currentPassword`) and / or links Google with `PUT /me/google`, which takes the ID token from Google Sign-In. Google does not create accounts: `POST /auth/google` signs in only a Google account linked this way, or one of the accounts registered with Google before phone registration, which have no phone number. Accounts are never matched by email. A forgotten password is replaced with a code: `password-reset` sends one, `password-reset/confirm` takes it with the new password.
 
-A sign-in starts a session (SEC-005). `refresh` renews it with the refresh token and replaces that token, so the app keeps the new one. The replaced token still works for 60 seconds, so an app whose answer was lost can send it again; it gets new tokens, and the ones whose answer was lost stop working. A wrong refresh token for the session, such as a replaced one used again later, ends the session. Of two refreshes with the same token at once, the second gets `409 CONFLICT` and changes nothing; the app keeps its token and tries again. `sign-out` ends the current session. An ended session's access token gets `401` on the next request, before it expires.
+`register` and `password-reset` answer the same whether or not the number has an account or reached a code limit, and `sign-in` answers a wrong password, an unknown number and a locked account alike (SEC-007). Five wrong passwords in 15 minutes lock password sign-in and password changes for 15 minutes; a wrong `currentPassword` in `PUT /me/password` counts too. Google sign-in and password reset still work. `register`, `verify`, `sign-in`, `google`, both reset calls, `PUT /me/password` and `refresh` take 20 requests a minute per IP each. Every token response is `{ accessToken, tokenType: "Bearer", expiresIn }`; the ones that sign in add `refreshToken`.
+
+A sign-in starts a session (SEC-005). `refresh` renews it with the refresh token and replaces that token, so the app keeps the new one. The replaced token still works for 60 seconds, so an app whose answer was lost can send it again; it gets new tokens, and the ones whose answer was lost stop working. A wrong refresh token for the session, such as a replaced one used again later, ends the session. Of two refreshes with the same token at once, the second gets `409 CONFLICT` and changes nothing; the app keeps its token and tries again. `sign-out` ends the current session, a new password ends every other session, and a password reset ends them all. An ended session's access token gets `401` on the next request, before it expires.
 
 ### Events
 
@@ -246,8 +261,13 @@ A sign-in starts a session (SEC-005). `refresh` renews it with the refresh token
 | `POST` | `/api/v1/events` | Verified organization | `201` the event + `Location` header | `400`, `401`, `422` |
 | `PUT` | `/api/v1/events/{id}` | The organization that posted it | `200` the updated event | `400`, `401`, `404`, `422` |
 | `POST` | `/api/v1/events/{id}/cancel` | The organization that posted it | `200` the event, now `cancelled` | `400`, `401`, `404` |
+| `PUT` | `/api/v1/events/{id}/photo` | The organization that posted it | `200` the event | `400`, `401`, `404`, `413`, `415`, `422` |
+| `DELETE` | `/api/v1/events/{id}/photo` | The organization that posted it | `200` the event | `400`, `401`, `404`, `422` |
+| `GET` | `/api/v1/me/events` | Signed-in user | `200` a page of the organization's events | `400`, `401` |
 
-`PUT /api/v1/events/{id}` **replaces** the editable fields (FR-010): its body is the same as `POST`'s (`title`, `description`, `categoryId`, `venueId`, `startsAt`, `endsAt`), and every field is required. An event is not a draft that grows step by step, so the client sends the whole edited form and does not have to guess which fields it forgot to send; `status` and `source` cannot be sent, so an edit cannot cancel an event (that is `POST /events/{id}/cancel`). Only the organization that posted the event may edit it: anyone else, including another verified organization, gets the same `404` as for a missing event. A cancelled event cannot be edited (`422 EVENT_CANCELLED`). Missing or invalid fields give a `400` with one `details` entry per field.
+`PUT /api/v1/events/{id}` **replaces** the editable fields (FR-010): its body is the same as `POST`'s (`title`, `description`, `categoryId`, `venueId`, `startsAt`, `endsAt`, and the optional `priceMin` and `priceMax`), and every other field is required. A price left out is `null`, so an edit that leaves it out makes the price unknown: the app sends back the price the event has. An event is not a draft that grows step by step, so the client sends the whole edited form and does not have to guess which fields it forgot to send; `status` and `source` cannot be sent, so an edit cannot cancel an event (that is `POST /events/{id}/cancel`). Only the organization that posted the event may edit it: anyone else, including another verified organization, gets the same `404` as for a missing event. A cancelled event cannot be edited (`422 EVENT_CANCELLED`). Missing or invalid fields give a `400` with one `details` entry per field.
+
+`GET /api/v1/me/events` lists the caller's own events that have not ended, published and cancelled, soonest first, with no catalog window (О1, FR-009). An account that is not an organization gets an empty page.
 
 The page of `GET /api/v1/events` carries `lastUpdatedAt` for the "last updated" notice (FR-014). It is `null` while the imported events are current. While the latest ended import run of a provider failed, a run still going not counting, the catalog keeps serving that provider's events of its last succeeded run, and `lastUpdatedAt` is when that run finished, from `import_runs` (HLD I4); the oldest such time if several providers failed. The same holds for a provider whose last succeeded run finished more than 30 hours ago (one daily run and some slack), since then the import has stopped running, e.g. its container is down, and no failed run is written. A failed provider that never succeeded has no events and gives no time. The app shows it as "Оновлено <date, time>" above the list. The value is the same on every page and with every filter. It is a field of the catalog page and not an endpoint of its own, so the catalog gets the one timestamp it shows with the request it already makes (catalog access, rule 1), and provider names stay inside the server.
 
@@ -270,10 +290,23 @@ Dates are clamped because a user scrolling the date picker too far should just s
 | `GET` | `/api/v1/me/organization` | Signed-in user | `200` the request and its status | `401`, `404` |
 | `PUT` | `/api/v1/me/organization` | Signed-in user | `200` the request, now `pending` | `400`, `401`, `409` |
 | `GET` | `/api/v1/admin/organizations` | Administrator | `200` a page of requests | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/organizations/{accountId}` | Administrator | `200` the request with its account | `400`, `401`, `404` |
 | `POST` | `/api/v1/admin/organizations/{accountId}/approve` | Administrator | `200` the organization, now `verified` | `400`, `401`, `404`, `409` |
 | `POST` | `/api/v1/admin/organizations/{accountId}/reject` | Administrator | `200` the organization, now `rejected` | `400`, `401`, `404`, `409` |
+| `PUT` | `/api/v1/me/organization/logo` | Signed-in user with a request | `200` the organization | `400`, `401`, `404`, `413`, `415`, `422` |
+| `DELETE` | `/api/v1/me/organization/logo` | Signed-in user with a request | `200` the organization | `401`, `404` |
 
-`PUT /me/organization` takes `{ name, description, officialLink }`, all required. It saves the first request, replaces a pending one, or sends a rejected one again; each time the request becomes `pending`. A verified or revoked organization gets `409 CONFLICT`. `GET /me/organization` answers `404` before the first request. The admin list shows pending requests first, oldest first, then the verified, rejected and revoked ones. Approve sets `verified` and records the administrator (`verified_by`) and the time (`verifiedAt`); reject sets `rejected`, and the account may send the request again. Both work only on a pending request (`409 CONFLICT` otherwise), and an administrator cannot decide their own request (`409 CANNOT_DECIDE_OWN_REQUEST`). Every decision and every refused attempt writes a row to the audit log (SEC-004). Revoking a verification and notifying the account are not built yet.
+`PUT /me/organization` takes `{ name, description, officialLink }`, all required. It saves the first request, replaces a pending one, or sends a rejected one again; each time the request becomes `pending`. A verified or revoked organization gets `409 CONFLICT`. `GET /me/organization` answers `404` before the first request. The admin list shows pending requests first, oldest first, then the verified, rejected and revoked ones; `search` (part of the name) and `status` filter it. Approve sets `verified` and records the administrator (`verified_by`) and the time (`verifiedAt`); reject sets `rejected`, and the account may send the request again. Both work only on a pending request (`409 CONFLICT` otherwise), and an administrator cannot decide their own request (`409 CANNOT_DECIDE_OWN_REQUEST`). Every decision and every refused attempt writes a row to the audit log (SEC-004). Revoking a verification and notifying the account are not built yet.
+
+### Venues
+
+| Method | Path | Who | Success | Errors |
+|---|---|---|---|---|
+| `GET` | `/api/v1/me/venues` | Signed-in user | `200` a page of the organization's venues | `400`, `401` |
+| `GET` | `/api/v1/me/venues/{id}` | The organization that added it | `200` the venue | `400`, `401`, `404` |
+| `POST` | `/api/v1/me/venues` | Verified organization | `201` the venue + `Location` header | `400`, `401`, `422` |
+
+An organization publishes events only at its own venues (FR-009), so it adds them here. `POST` takes `{ name, address, location: { lat, lng } }`, all required: the name up to 100 characters, the address up to 200, and the point the organization placed on the map, which must be in Kyiv (`422 VENUE_OUTSIDE_CITY`). The list is ordered by name; an account that is not an organization gets an empty page. Another organization's venue and an imported one get `404`. Venues cannot be edited or deleted yet.
 
 ### Listings
 
@@ -303,9 +336,9 @@ Dates are clamped because a user scrolling the date picker too far should just s
 
 `POST` takes `{ dates?, desiredCompany, afterEventPlans, preferredGender?, ageMin?, ageMax? }` and puts the caller in the event's pool. A single-day event has one session and needs no `dates`; an event that runs on several days has one session per day, and `dates` lists the days the caller can go, at most 366. A day must lie within the catalog window, today and the next 28 days, as the catalog does: a run of shows until May takes applications for the coming four weeks, and a later day gives `422 INVALID_SESSION_DAY`. A single-day event has no such limit. The first application to a day creates its session. Every day must be valid and open, or nothing is created. The caller needs a complete profile (`isComplete`), checked before anything else, so the app can send the user to finish it (use case E1). A day takes applications until its cutoff: an hour before it starts, or for a session of 3 hours or more, such as a museum day, 2 hours before it ends ([matching](../architecture/mechanisms/matching.md), rules 3 and 9). A caller who already has an active application for the event (`in_pool`, `paired` or `paused`) gets `409 ALREADY_APPLIED`. `nextRoundAt` gives the time of the next round, so the user is never left without an answer (PERF-003).
 
-`GET /me/applications` lists the active applications, and those that found no match by their cutoff (`no_match`) until the caller dismisses them, soonest first day first; it is not paginated. Dismiss takes a `no_match` application out of that list; dismissing it again changes nothing, and any other status answers `409 CONFLICT` (FR-018). Withdraw takes an application waiting in the pool (`in_pool` or `paused`) out of it on all its days (FR-031); withdrawing it again changes nothing, and the caller may apply to the event again. A `paired` application with a proposal still waiting for an answer is withdrawn too: the proposal is `cancelled` and the other user returns to the pool (use case A5). An application with a mutual match, or with another status, answers `409 CONFLICT`. Someone else's application is a `404`.
+`GET /me/applications` lists the active applications, and those that found no match by their cutoff (`no_match`) until the caller dismisses them, soonest first day first; it is not paginated. An application cancelled because its event was cancelled, or its days are gone, leaves the list; `GET /applications/{id}` still shows it, `cancelled`, with the days it had, and the user may apply again once the event takes applications ([matching](../architecture/mechanisms/matching.md), rule 10). Dismiss takes a `no_match` application out of that list; dismissing it again changes nothing, and any other status answers `409 CONFLICT` (FR-018). Withdraw takes an application waiting in the pool (`in_pool` or `paused`) out of it on all its days (FR-031); withdrawing it again changes nothing, and the caller may apply to the event again. A `paired` application with a proposal still waiting for an answer is withdrawn too: the proposal is `cancelled` and the other user returns to the pool (use case A5). An application with a mutual match, or with another status, answers `409 CONFLICT`. Someone else's application is a `404`.
 
-A proposal moves both applications to `paired`. `GET /me/matches` lists the caller's matches still waiting for answers and the mutual ones, soonest shared day first; it is not paginated. Accept and decline take the same per-event lock as the rounds, so no answer crosses a round (rule 7). Accepting when the other has accepted makes the match `mutual`; accepting again changes nothing. Declining, even after accepting, sends both users back to the pool and keeps them apart at this event (rule 5); declining again changes nothing. A match that is no longer waiting for answers, including a mutual one for decline, answers `409 CONFLICT`. The contacts are `{ phone, linkedAccounts }` of the other user: `phone` only if they share it, so `null` while sign-in is Google-only. Until the match is mutual they answer `404`, as does any match the caller is not part of (SEC-001). A mutual match answers `422 SAFETY_NOTICE_REQUIRED` until the caller has acknowledged the safety notice with `POST /me/profile/safety-notice` (SAFE-002). One acknowledgment per user unlocks all their matches. Its body `{ dontShowAgain }` sets `safetyNotice` to `hidden` when true and to `acknowledged` when false. Nothing expires a proposal past `validUntil` yet; it shows as `expired` and can no longer be answered, but its two applications stay `paired` until one of them is withdrawn.
+A proposal moves both applications to `paired`. `GET /me/matches` lists the caller's matches still waiting for answers and the mutual ones, soonest shared day first; it is not paginated. Accept and decline take the same per-event lock as the rounds, so no answer crosses a round (rule 7). Accepting when the other has accepted makes the match `mutual`; accepting again changes nothing. Declining, even after accepting, sends both users back to the pool and keeps them apart at this event (rule 5); declining again changes nothing. A match that is no longer waiting for answers, including a mutual one for decline, answers `409 CONFLICT`. The contacts are `{ phone, linkedAccounts }` of the other user: `phone` only if they share it and have one, otherwise `null`. Until the match is mutual they answer `404`, as does any match the caller is not part of (SEC-001). A mutual match answers `422 SAFETY_NOTICE_REQUIRED` until the caller has acknowledged the safety notice with `POST /me/profile/safety-notice` (SAFE-002). One acknowledgment per user unlocks all their matches. Its body `{ dontShowAgain }` sets `safetyNotice` to `hidden` when true and to `acknowledged` when false. A mutual match whose event, or every shared day, is cancelled becomes `cancelled`: it leaves `GET /me/matches`, and its contacts answer `404` ([matching](../architecture/mechanisms/matching.md), rule 10). Nothing expires a proposal past `validUntil` yet; it shows as `expired` and can no longer be answered, but its two applications stay `paired` until one of them is withdrawn.
 
 ### Profile and Interests
 
@@ -320,9 +353,9 @@ A proposal moves both applications to `paired`. `GET /me/matches` lists the call
 | `PUT` | `/api/v1/me/profile/photo`, `/api/v1/me/profile/cover` | Signed-in user | `200` the updated profile | `400`, `401`, `404`, `413`, `415`, `422` |
 | `DELETE` | `/api/v1/me/profile/photo`, `/api/v1/me/profile/cover` | Signed-in user | `200` the updated profile | `401`, `404` |
 | `POST` | `/api/v1/me/profile/safety-notice` | Signed-in user | `200` the profile with the new `safetyNotice` | `400`, `401`, `404` |
-| `GET` | `/api/v1/images/{id}` | Signed-in user | `200` the picture, `image/webp` | `400`, `401`, `404` |
+| `GET` | `/api/v1/images/{id}` | Signed-in user; a guest for event covers and logos | `200` the picture, `image/webp` | `400`, `401`, `404` |
 
-**Pictures.** An upload sends the picture itself as the body with its `Content-Type` (`image/jpeg`, `image/png` or `image/webp`, up to 10 MB), not JSON or a form, and the area the user picked in the crop preview as fractions of the picture in the query: `cropLeft`, `cropTop`, `cropWidth`, `cropHeight`, measured after the EXIF rotation. The server cuts the largest area of the exact shape inside it, around its centre: a square for the photo, 390:200 for the cover, 2:1 for a listing. Another `Content-Type` is `415 UNSUPPORTED_MEDIA_TYPE`, a file that is not such a picture `422 INVALID_IMAGE`. A new upload replaces the old picture, which is deleted; `DELETE` without a picture changes nothing. Pictures are served only through `GET /images/{id}`, never as public links (TM-14); an id never changes its picture, so the response is cached for good (`Cache-Control: private, max-age=31536000, immutable`). How they are stored: [HLD §2.3](../architecture/high-level-design.md#23-uploaded-pictures).
+**Pictures.** An upload sends the picture itself as the body with its `Content-Type` (`image/jpeg`, `image/png` or `image/webp`, up to 10 MB), not JSON or a form, and the area the user picked in the crop preview as fractions of the picture in the query: `cropLeft`, `cropTop`, `cropWidth`, `cropHeight`, measured after the EXIF rotation. The server cuts the largest area of the exact shape inside it, around its centre: a square for the photo and an organization's logo, 390:200 for the cover, 2:1 for a listing and an event's cover. Another `Content-Type` is `415 UNSUPPORTED_MEDIA_TYPE`, a file that is not such a picture `422 INVALID_IMAGE`. A new upload replaces the old picture, which is deleted; `DELETE` without a picture changes nothing. Pictures are served only through `GET /images/{id}`, never as public links (TM-14). A guest token gets only event covers and organization logos, which the catalog shows, and `404` for a picture of a person; an id never changes its picture, so the response is cached for good (`Cache-Control: private, max-age=31536000, immutable`). How they are stored: [HLD §2.3](../architecture/high-level-design.md#23-uploaded-pictures).
 
 Onboarding goes in steps (FR-002). The first step, `POST /me/profile`, takes only the required `username` and `displayName`. Every later step and the edit screen use `PATCH /me/profile`, which takes any of `displayName`, `username`, `description`, `occupation`, `communicationFormat`, `gender` with `genderDescription` for `other`, and `sharePhone`; only the fields sent change, and an empty body is a `400`. `PUT /me/profile/interests` takes `{ "interestIds": [...] }` and replaces the whole set, so the client sends what the user ticked rather than adding and removing one by one; a repeated id counts once, an empty list clears the set. Ids come from `GET /interests`; an unknown one is `422 REFERENCE_NOT_FOUND` and nothing changes. `PUT /me/profile/linked-accounts` takes `{ "linkedAccounts": [{ "network", "username" }] }` and replaces the whole set the same way; a `network` that appears twice is a `400`, an empty list is `422 CONTACT_REQUIRED`. `username` may be a nickname with or without `@` or a pasted profile link (`t.me/…`, `instagram.com/…`, `tiktok.com/@…`, `facebook.com/…` or `facebook.com/profile.php?id=…`, `wa.me/…`); the server keeps the bare handle. A username that does not fit its social network, or a link to a page that is not a profile (a post, a group, an invite), is `422 INVALID_SOCIAL_HANDLE` with `details` naming it. The rules live in `core/profiles/services/social-networks.ts`, so every entry point applies them.
 
@@ -373,14 +406,23 @@ A profile that does not exist yet is a `404` on `GET` and `PATCH`, and on the in
 |---|---|---|---|---|
 | `GET` | `/api/v1/admin/stats` | Administrator | `200` `{ users, events, matches, openReports, backup }` | `401`, `404` |
 | `GET` | `/api/v1/admin/backups` | Administrator | `200` `{ status, items }` | `401`, `404` |
+| `GET` | `/api/v1/admin/accounts` | Administrator | `200` a page of accounts | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/accounts/{id}` | Administrator | `200` the account with its profile and organization | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/events` | Administrator | `200` a page of events | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/events/{id}` | Administrator | `200` the event | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/venues` | Administrator | `200` a page of venues | `400`, `401`, `404` |
+| `GET` | `/api/v1/admin/venues/{id}` | Administrator | `200` the venue | `400`, `401`, `404` |
 
 `users` counts active accounts; `events` counts published events that have not ended; `matches` counts every match proposed; `openReports` counts open report cases (FR-030). `backup` is `{ lastSucceededAt, overdue }`: `overdue` when the last nightly backup failed or is more than 26 hours old; `null` where none has run. `/admin/backups` gives the same status and the last 30 nights, newest first. A failed night carries a reason code (`unreachable`, `auth_failed`, `timeout`, `locked`, `unreadable`, `failed`); hosts, users and error messages stay in the server log.
+
+The admin panel lists everything in pages of 20 ([pagination](#pagination)). Accounts come newest first, filtered by `role`, `status` and `search`: an account id, or part of a username or display name. An account shows its role, status, sign-in methods, age, registration time, profile and organization request; never its phone number or date of birth. Events come in any status, imported or not: `period=upcoming` (the default) lists those not ended, soonest first, `past` the ended ones, latest first; `search` (part of the title), `source`, `status`, `organizationId`, `venueId` and `categoryId` filter them. Venues come by name, imported ones too, filtered by `search` (part of the name or address), `source` and `organizationId`. Events and venues carry `organization: { accountId, name }`, `null` for imported ones. Searches ignore letter case; an empty `search` is a `400`.
 
 ### System
 
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | `GET` | `/health` | Anyone, no token | `200` `{ "status": "healthy", "checks": { "database": "up" } }` | `503` with the same body, `"status": "unhealthy"` and the dependency that is down (`"database": "down"`), not an `ErrorResponse`; the database must answer within 2 s, and the cause is only logged |
+| `GET` | `/api/v1/app-version` | Anyone, no token | `200` `{ "minimumVersion": "1.2.0" }`: the oldest phone app version still served, from `MIN_APP_VERSION`; the app asks it at launch and shows the update screen when it is older (FR-033) | — |
 
 `400` on an endpoint with an `{id}` covers an id that is not a UUID. The `422` codes of each endpoint are listed under [business-rule codes](#business-rule-codes-422).
 
@@ -448,7 +490,7 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | Status | `code` | When |
 |---|---|---|
 | `400 Bad Request` | `VALIDATION_ERROR` | Params, query or body do not match the schema, and `details` lists every invalid field. Also a body that is not valid JSON or a URL with broken encoding; those have no `details`, since no single field is at fault. A body with fields the endpoint does not accept gets one `details` entry with an empty `field`; the unknown names are not echoed back |
-| `401 Unauthorized` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` | `UNAUTHENTICATED`: no access token, an invalid or expired one, one of an ended session, or a registration token outside `complete-registration`. `INVALID_CREDENTIALS`: sign-in with an invalid Google ID token or a Google account that is not registered. `INVALID_REFRESH_TOKEN`: the session expired or was ended, or the refresh token was already replaced; the app signs in again |
+| `401 Unauthorized` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN` | `UNAUTHENTICATED`: no access token, an invalid or expired one, one of an ended session, or a registration token outside `complete-registration`. `INVALID_CREDENTIALS`: sign-in with a wrong phone number or password, or a Google account no account linked; it does not say which. `INVALID_REFRESH_TOKEN`: the session expired or was ended, or the refresh token was already replaced; the app signs in again |
 | `404 Not Found` | `NOT_FOUND` | The resource does not exist, **or the caller may not access it**, or no route matches (including a wrong method on an existing path) |
 | `409 Conflict` | `CONFLICT`, or one code per business rule (see below) | The request conflicts with the current state, e.g. a duplicate category name, or deleting a category that is in use |
 | `413 Content Too Large` | `PAYLOAD_TOO_LARGE` | The body is larger than 100 kB, or an uploaded picture larger than 10 MB |
@@ -456,7 +498,7 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | `422 Unprocessable Content` | one code per business rule | The body is valid, but a business rule forbids the action |
 | `429 Too Many Requests` | `RATE_LIMITED` | A rate limit was hit (SEC-007), with `Retry-After` in seconds |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | Anything unexpected; details are logged, never returned |
-| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: codes to phone numbers are paused |
+| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: `POST /auth/register` while codes to phone numbers are switched off (`MESSAGING_PROVIDER=disabled`) or TurboSMS refused the SMS, and `POST /auth/password-reset` while codes are switched off; a reset SMS goes out after the answer, so its failure is only logged |
 
 **No `403`.** A caller who may not access a resource gets the same `404` as if it did not exist, so the API never reveals that it exists (SEC-001, e.g. a match that is not mutual yet).
 
@@ -464,19 +506,23 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 
 | `code` | Endpoint | When |
 |---|---|---|
-| `ORGANIZATION_NOT_VERIFIED` | `POST /events`, `PUT /events/{id}` | The caller is not an organization, or its verification is not `verified` |
+| `ORGANIZATION_NOT_VERIFIED` | `POST /events`, `PUT /events/{id}`, `PUT` and `DELETE /events/{id}/photo`, `POST /me/venues` | The caller is not an organization, or its verification is not `verified` |
 | `REFERENCE_NOT_FOUND` | `POST /events`, `PUT /events/{id}`, `POST /listings`, `PUT /me/profile/interests`, `POST /reports` | A referenced category is missing or deactivated, a venue is not one of the organization's own, a referenced event does not exist, an interest id is not in the list, no user has the reported username, or no active listing has the reported id. The message names which |
 | `EVENT_ENDS_BEFORE_START` | `POST /events`, `PUT /events/{id}` | `endsAt` is not after `startsAt` |
+| `VENUE_OUTSIDE_CITY` | `POST /me/venues` | The venue's location is outside Kyiv |
 | `UNDERAGE` | `POST /auth/complete-registration` | The date of birth is less than 18 years ago, by the Kyiv date (SAFE-001); the registration is removed |
-| `INVALID_GOOGLE_TOKEN` | `POST /auth/google/register` | The Google ID token is invalid, expired or issued to another app |
-| `EVENT_CANCELLED` | `PUT /events/{id}`, `POST /listings`, `POST /events/{id}/applications` | The event is cancelled, so it can no longer be edited, have listings posted for it or take applications |
+| `INVALID_CODE` | `POST /auth/verify`, `POST /auth/password-reset/confirm` | The code is wrong, expired, already used, or has failed 3 times |
+| `WRONG_PASSWORD` | `PUT /me/password` | The account has a password and `currentPassword` is missing or wrong, or the account is locked after five wrong passwords |
+| `PHONE_REQUIRED` | `PUT /me/password` | The account has no phone number to sign in with: one registered with Google before phone registration |
+| `INVALID_GOOGLE_TOKEN` | `PUT /me/google` | The Google ID token is invalid, expired or issued to another app |
+| `EVENT_CANCELLED` | `PUT /events/{id}`, `PUT` and `DELETE /events/{id}/photo`, `POST /listings`, `POST /events/{id}/applications` | The event is cancelled, so it can no longer be edited, have its cover changed, have listings posted for it or take applications |
 | `CONTACT_REQUIRED` | `PUT /me/profile/linked-accounts` | The list is empty; a profile keeps at least one network for a mutual match to see |
 | `INVALID_SOCIAL_HANDLE` | `PUT /me/profile/linked-accounts` | A username does not fit its social network, or a link points at a page that is not a profile; `details` names the field, e.g. `linkedAccounts.1.username` |
 | `LISTING_DATE_IN_PAST` | `POST /listings` | `date` is before today, Kyiv time |
 | `CANNOT_REPORT_SELF` | `POST /reports` | The username or the listing is the caller's own |
 | `PROFILE_INCOMPLETE` | `POST /events/{id}/applications` | The profile lacks a communication format, an interest or a linked account, or there is no profile; the app sends the user to complete it |
 | `APPLICATIONS_CLOSED` | `POST /events/{id}/applications` | The cutoff of a picked day has passed: an hour before it starts, or for a session of 3 hours or more, 2 hours before it ends |
-| `INVALID_IMAGE` | `PUT /me/profile/photo`, `PUT /me/profile/cover`, `PUT /listings/{id}/photo` | The file is not a JPEG, PNG or WebP picture, is broken, or has over 60 megapixels |
+| `INVALID_IMAGE` | `PUT /me/profile/photo`, `PUT /me/profile/cover`, `PUT /listings/{id}/photo`, `PUT /events/{id}/photo`, `PUT /me/organization/logo` | The file is not a JPEG, PNG or WebP picture, is broken, or has over 60 megapixels |
 | `INVALID_SESSION_DAY` | `POST /events/{id}/applications` | The event does not run on one of `dates`, one of them is after the catalog window, or the event runs on several days and `dates` is missing |
 
 A reference that cannot be used is a `422`, not a `404`: the URL exists, it is a value in the body that is wrong.
@@ -488,7 +534,8 @@ A reference that cannot be used is a `422`, not a `404`: the URL exists, it is a
 | `USERNAME_TAKEN` | `POST /me/profile`, `PATCH /me/profile` | Another profile already has this username; the comparison ignores letter case (unique index on `lower(username)`) |
 | `PROFILE_EXISTS` | `POST /me/profile` | The account already has a profile; continue with `PATCH` |
 | `ALREADY_APPLIED` | `POST /events/{id}/applications` | The caller already has an active application for this event |
-| `GOOGLE_ACCOUNT_TAKEN` | `POST /auth/google/register` | The Google account is already registered; sign in with `POST /auth/google` |
+| `GOOGLE_ACCOUNT_TAKEN` | `PUT /me/google` | Another account linked this Google account |
+| `GOOGLE_ALREADY_LINKED` | `PUT /me/google` | The account has another Google account linked; linking the same one again changes nothing |
 | `CANNOT_RESOLVE_OWN_CASE` | `POST /admin/report-cases/{id}/ban`, `…/remove-listing`, `…/dismiss` | The case is about the calling administrator or their listing; another administrator resolves it |
 | `CANNOT_BAN_ADMIN` | `POST /admin/report-cases/{id}/ban` | The reported user is an administrator; their role is removed in the database first |
 | `CANNOT_DECIDE_OWN_REQUEST` | `POST /admin/organizations/{accountId}/approve`, `…/reject` | The request is the calling administrator's own; another administrator decides it |
@@ -500,10 +547,10 @@ The server needs its key files: run `npm run keys:generate` and copy the key lin
 Get a token from an Auth endpoint, then in Swagger UI (`/api-docs`) click **Authorize** and paste the `accessToken`; with curl, send `Authorization: Bearer <token>`. Access tokens last 60 minutes; `POST /api/v1/auth/refresh` with the `refreshToken` gets a new one.
 
 - **Guest** (catalog reads only): `POST /api/v1/auth/guest`.
-- **Your account:** sign up or sign in with Google in the app's web build, then copy the `accessToken` from the response of `/auth/google` or `/auth/complete-registration` in the browser's network tab. There are no shared development accounts.
+- **New account:** `POST /api/v1/auth/register`, read the code in the server's console, `POST /api/v1/auth/verify`, then `POST /api/v1/auth/complete-registration` with the registration token and `PUT /api/v1/me/password` with the access token. With `MESSAGING_PROVIDER=turbosms` and the TurboSMS variables in `.env`, the code arrives by SMS instead. There are no shared development accounts.
 - **Administrator:** set your account's `role` to `admin` in the database ([local database](../../README.md#local-database)), then sign in again: the role is part of the access token.
 
-Everything is in the database. A new local database has no events, venues, organizations or listings, and the e2e tests insert their own; the development seed went with the phone sign-in ([ADR-004](../architecture/decisions/ADR-004.md)) and comes back with it ([#354](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/354)).
+Everything is in the database. A new local database has no events, venues, organizations or listings, and the e2e tests insert their own; there is no development seed yet ([#354](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/354)).
 
 ## AI Usage Note
 

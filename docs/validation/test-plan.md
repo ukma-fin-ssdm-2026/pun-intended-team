@@ -16,7 +16,7 @@
 **Out of scope:**
 
 - **Code delivery from the messaging provider to the phone:** SEC-008 puts it outside our control, since it depends on the carrier; tests stop at the hand-over to the provider.
-- **The live external services** (Telegram Gateway, TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
+- **The live external services** (TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
 - **The Expo client UI, beyond `app/tests/`:** the client's Jest tests cover single components and hooks; screens and navigation are not tested.
 - **Notifications** (FR-023, FR-024): designed but not built yet; rows are added once they are implemented.
 - **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 2026-11-03 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
@@ -67,8 +67,6 @@ Testing under this plan is complete when all of the following hold:
 
 ## Test Cases
 
-*Paused:* the endpoint has no route while sign-in is Google-only ([ADR-004](../architecture/decisions/ADR-004.md)); its test returns with the route.
-
 | № | Component/function | Level | Type | Expected result / acceptance criterion | Owner | Requirement | Status |
 |---|---|---|---|---|---|---|---|
 | TC-01 | `ListingsService.create` | Unit | Negative | A listing dated yesterday is rejected and nothing is stored | Viktoriia Baran | FR-021 | done |
@@ -87,10 +85,10 @@ Testing under this plan is complete when all of the following hold:
 | TC-14 | `match(pool, exclusions, seed)` | Unit | Negative | Property test over generated pools: zero pairings where A → B without B → A, and zero users in two pairings of one round | Vlad Redchuk | FR-017, FUNC-002 | done |
 | TC-15 | Contact reveal | Integration | Negative | A contact request for a match with only one acceptance is answered with `404`, as if the match did not exist | Viktoriia Baran | FR-019, SEC-001 | done |
 | TC-16 | `AuthService.verify` | Unit | Negative | After 3 failed attempts even the right code is refused with `INVALID_CODE` and is not marked used | Viktoriia Baran | FR-005, SEC-008 | done |
-| TC-17 | `POST /auth/verify` | Integration | Negative | After 3 wrong codes the right code is refused with `422 INVALID_CODE` | Viktoriia Baran | FR-005, SEC-008 | paused |
-| TC-18 | `POST /auth/register` | Integration | Negative | A second request for the same number within a minute is answered with `202` like the first, and no second code is sent | Viktoriia Baran | FR-005, SEC-008 | paused |
+| TC-17 | `POST /auth/verify` | Integration | Negative | After 3 wrong codes the right code is refused with `422 INVALID_CODE` | Viktoriia Baran | FR-005, SEC-008 | done |
+| TC-18 | `POST /auth/register` | Integration | Negative | A second request for the same number within a minute is answered with `202` like the first, and no second code is sent | Viktoriia Baran | FR-005, SEC-008 | done |
 | TC-19 | `afterSignIn` | Unit | Negative | The 5th failed sign-in within 15 minutes locks the account for 15 minutes and clears the count | Viktoriia Baran | FR-001, SEC-007 | done |
-| TC-20 | `POST /auth/sign-in` | Integration | Negative | After 5 wrong passwords the right password is refused with `401` and the same body as a wrong password | Viktoriia Baran | FR-001, SEC-007 | paused |
+| TC-20 | `POST /auth/sign-in` | Integration | Negative | After 5 wrong passwords the right password is refused with `401` and the same body as a wrong password | Viktoriia Baran | FR-001, SEC-007 | done |
 | TC-21 | `SessionsService.end` | Unit | Positive | Sign-out revokes the session with the current time as its revocation time | Viktoriia Baran | FR-001, SEC-005 | done |
 | TC-22 | `POST /auth/sign-out` | Integration | Negative | Sign-out answers `204`; then its access token gets `401` and its refresh token `401 INVALID_REFRESH_TOKEN`, while another session of the account still gets `200` | Viktoriia Baran | FR-001, SEC-005 | done |
 | TC-23 | `POST /auth/complete-registration` | Integration | Positive | Someone who turns 18 today is activated with `200`, and the returned access token reads listings with `200` | Viktoriia Baran | FR-001, FR-005, SAFE-001 | done |
@@ -169,6 +167,11 @@ Testing under this plan is complete when all of the following hold:
 | TC-96 | `GET /me/matches`, `GET /matches/{id}`, `POST /matches/{id}/accept`, `…/decline`, `POST /applications/{id}/withdraw` | Integration | Positive | A proposal shows the other user's public profile and answers without contacts; the first acceptance stays hidden from the other, and the second makes the match mutual. A decline returns both applications to the pool and keeps the pair apart at the event; withdrawing an application with a pending proposal cancels it and returns the other user to the pool | Viktoriia Baran | FR-019, FR-020, FR-031 | done |
 | TC-97 | `POST /matches/{id}/accept`, `…/decline`, `GET /matches/{id}`, `POST /applications/{id}/withdraw`, `POST /events/{id}/applications` | Integration | Negative | Accepting a declined match and declining a mutual one get `409 CONFLICT`, as does withdrawing an application with a mutual match; a match the caller is not part of is `404`; two users one of whom reported the other, and a banned user, are never proposed | Viktoriia Baran | FR-019, FR-020, SEC-001 | done |
 | TC-98 | Matches store, accept and decline (client) | Unit | Positive | The store keeps the matches soonest shared day first and drops a declined one; an answer puts in the match the API returned and has the applications loaded again, and a withdrawal has the matches loaded again | Viktoriia Baran | FR-019 | done |
+| TC-99 | Profile drafts (client) | Unit | Positive | A value typed in profile setup, its contacts step or the editor is saved as a draft shortly after the change and at once when the form closes, read back when the form opens again, removed when the values match the saved ones, after a successful save and on sign-out; "Скинути" deletes it | Viktoriia Baran | FR-004 | done |
+| TC-100 | Supported browsers and app versions (client) | Unit | Negative | A browser without `Array.prototype.at` gets the unsupported notice, and one with it loads; a build older than the API's minimum version gets the update screen, and one the API still serves, or one that cannot reach the API, loads as usual | Viktoriia Baran | FR-033 | done |
+| TC-101 | `GET /api/v1/app-version` | Integration | Positive | Without a token, the API answers the oldest app version it still serves, from `MIN_APP_VERSION` | Viktoriia Baran | FR-033 | done |
+| TC-102 | `AuthService`, `CategoriesService`, `MatchesService`, `AuditLogService` | Unit | Positive | Every sign-in, failed sign-in, password change and reset, category change and first contact reveal enqueues `audit.record` with actor, action, target, result and, for sign-ins and passwords, the IP address; `once` records a reveal only the first time; the retention deletes what is older than 90 days | Viktoriia Baran | FR-001, FR-019, FR-029 | done |
+| TC-103 | `POST /auth/google`, `/admin/categories`, `GET /matches/{id}/contacts`, `moderation.retention` | Integration | Positive | Each action has a matching `audit_logs` record, with the address a trusted proxy forwarded; a second contact reveal adds none; the retention job deletes a 91-day-old record and keeps an 89-day-old one; no record holds a password, a token or contact details | Viktoriia Baran | FR-001, FR-019, FR-029 | done |
 
 Owners marked TBD are assigned when the team schedules the test.
 

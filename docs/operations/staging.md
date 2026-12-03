@@ -23,8 +23,8 @@ The server's `.env` is rendered on every deploy from [`deploy/staging.env`](../.
 | `SSH_KEY` | secret | The private half of the deploy key |
 | `POSTGRES_PASSWORD`, `NEARBY_MAIN_PASSWORD`, `NEARBY_IMPORT_PASSWORD`, `NEARBY_BACKUP_PASSWORD` | secret | Each from `openssl rand -hex 24` |
 | `GOOGLE_CLIENT_IDS` | variable | As in the local `.env` |
-| `TURBOSMS_SENDER` | variable | Optional |
-| `TELEGRAM_GATEWAY_TOKEN`, `TURBOSMS_TOKEN` | secret | Optional; codes are switched off ([ADR-004](../architecture/decisions/ADR-004.md)) |
+| `TURBOSMS_SENDER` | variable | `Nearby`, the sender name activated in TurboSMS |
+| `TURBOSMS_TOKEN` | secret | The TurboSMS API token ([external services](external-services.md#phone-codes)) |
 | `ARTWIZARD_API_KEY` | secret | Optional. The key for ArtWizard's events API, passed to the import container only ([ADR-006](../architecture/decisions/ADR-006.md)). Without it the deploy still succeeds; the import's ArtWizard run fails with "ARTWIZARD_API_KEY is not set" and Karabas is still imported |
 
 The `staging` environment only releases its secrets to jobs running from the `staging` branch: under Deployment branches and tags it allows the branch `staging` alone, and administrators cannot bypass that. Create it this way before the first deploy; a job that names a missing environment creates it without any rules.

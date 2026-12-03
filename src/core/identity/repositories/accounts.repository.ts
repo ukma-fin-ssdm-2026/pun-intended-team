@@ -1,7 +1,10 @@
 // Written with the help of Claude
+import type { Page, PageRequest } from '../../common/page.ts';
 import type { Transaction } from '../../common/transaction.ts';
 import type {
   Account,
+  AccountFilter,
+  AccountOverview,
   AccountRecord,
   AccountStatus,
   GoogleLinkResult,
@@ -12,6 +15,11 @@ import type {
 export abstract class AccountsRepository {
   abstract findById(accountId: string): Promise<Account | undefined>;
 
+  /** Newest first. */
+  abstract findOverviews(filter: AccountFilter, page: PageRequest): Promise<Page<AccountOverview>>;
+
+  abstract findOverview(accountId: string): Promise<AccountOverview | undefined>;
+
   abstract findByPhone(phone: string): Promise<Account | undefined>;
 
   /** Undefined when no account has this phone or the account has no password. */
@@ -19,9 +27,6 @@ export abstract class AccountsRepository {
 
   /** Creates the account without sign-in methods; the user adds them after registration. */
   abstract create(account: AccountRecord): Promise<Account>;
-
-  /** Creates a pending account with the Google sign-in method; a parallel request for the same subject gets its account. */
-  abstract createWithGoogle(subject: string): Promise<Account>;
 
   /** Saves the date of birth of a pending account and makes it active. */
   abstract activate(accountId: string, dateOfBirth: string): Promise<void>;

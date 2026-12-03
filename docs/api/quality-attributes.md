@@ -276,7 +276,7 @@ curl -i -X POST http://localhost:4100/api/v1/admin/categories \
 
 **Dates.** The stub dates count from the day the server starts: events in 13, 16 and 20 days (the last one cancelled), listings in 7 and 16 days. The item counts in the *Actual* column therefore stay the same whenever the log is run.
 
-Tokens come from `POST /api/v1/auth/guest`, or from a Google sign-in for every other caller ([Trying It Out](api-design.md#trying-it-out)); `$ADMIN_TOKEN` above is an account whose `role` is set to `admin`. They last 60 minutes. Since sign-in is Google-only ([ADR-004](../architecture/decisions/ADR-004.md)) there are no seeded accounts: the stub listings, organizations and venues belong to accounts that only the e2e tests create, so the rows for their owners and for organizations are checked by `npm run test:e2e`, not by hand.
+Tokens come from `POST /api/v1/auth/guest`, or from a sign-in for every other caller ([Trying It Out](api-design.md#trying-it-out)); `$ADMIN_TOKEN` above is an account whose `role` is set to `admin`. They last 60 minutes. There are no seeded accounts: the stub listings, organizations and venues belong to accounts that only the e2e tests create, so the rows for their owners and for organizations are checked by `npm run test:e2e`, not by hand.
 
 **Input classes:**
 

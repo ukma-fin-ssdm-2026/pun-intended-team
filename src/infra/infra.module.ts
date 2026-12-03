@@ -40,10 +40,8 @@ import { loadCodeHmacKey, loadContactHmacKey, loadDataEncryptionKey, loadSigning
 import { PgBossJobQueue } from './jobs/pg-boss-job-queue.ts';
 import { ConsoleMessagingProvider } from './messaging/console-messaging-provider.ts';
 import { DisabledMessagingProvider } from './messaging/disabled-messaging-provider.ts';
-import { FallbackMessagingProvider } from './messaging/fallback-messaging-provider.ts';
 import { loadMessagingSettings } from './messaging/messaging-settings.ts';
-import { TelegramGatewaySender } from './messaging/telegram-gateway-sender.ts';
-import { TurboSmsSender } from './messaging/turbosms-sender.ts';
+import { TurboSmsMessagingProvider } from './messaging/turbosms-messaging-provider.ts';
 import { PersonalDataCipher } from './prisma/personal-data-cipher.ts';
 import { PrismaAccountsRepository } from './prisma/prisma-accounts.repository.ts';
 import { PrismaApplicationsRepository } from './prisma/prisma-applications.repository.ts';
@@ -95,7 +93,11 @@ const repositories = [
 ];
 
 const adapters = [
-  { provide: TransactionRunner, useClass: PrismaTransactionRunner },
+  {
+    provide: TransactionRunner,
+    useFactory: (prisma: PrismaService) => new PrismaTransactionRunner(prisma),
+    inject: [PrismaService],
+  },
   { provide: DatabaseProbe, useClass: PrismaDatabaseProbe },
   { provide: JobQueue, useFactory: jobQueue },
   { provide: MessagingProvider, useFactory: messagingProvider },
@@ -131,11 +133,7 @@ function messagingProvider(): MessagingProvider {
   if (settings.provider === 'console') {
     return new ConsoleMessagingProvider();
   }
-  const { telegramToken, turboSms } = settings;
-  return new FallbackMessagingProvider([
-    new TelegramGatewaySender(telegramToken),
-    ...(turboSms ? [new TurboSmsSender(turboSms.token, turboSms.sender)] : []),
-  ]);
+  return new TurboSmsMessagingProvider(settings.token, settings.sender);
 }
 
 export function personalDataCipher(): PersonalDataCipher {

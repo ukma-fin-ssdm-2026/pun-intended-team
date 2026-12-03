@@ -83,6 +83,10 @@ export interface ProfileDetails extends ProfileImages {
   communicationFormat: CommunicationFormat | null;
   gender: Gender | null;
   genderDescription: string | null;
+  /** The account's own number; null for an account registered with Google under ADR-004. */
+  phone: string | null;
+  /** Whether the account signs in with a Google account. */
+  googleLinked: boolean;
   sharePhone: boolean;
   /** Whole years, computed from the account's date of birth; the date itself is never returned. */
   age: number;

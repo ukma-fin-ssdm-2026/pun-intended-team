@@ -1,10 +1,13 @@
 // Written with the help of Claude
 // AI Usage: update required screen from the Figma "С2 Потрібне оновлення" frame; reviewed by Daryna Halytska.
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import { SystemState } from '@/components/system-state';
 import { Icon } from '@/components/ui/icon';
+import { config } from '@/config';
 import { colors } from '@/styles/tokens';
+
+const { updateUrl } = config;
 
 export default function UpdateRequiredScreen() {
   return (
@@ -17,8 +20,7 @@ export default function UpdateRequiredScreen() {
       }
       title="Час оновитися"
       description="Ми додали нові можливості й виправили помилки. Онови Nearby, щоб продовжити."
-      // "Оновити" has no prototype link; the store link comes with the release builds.
-      action={{ label: 'Оновити', onPress: () => {} }}
+      action={updateUrl ? { label: 'Оновити', onPress: () => void Linking.openURL(updateUrl) } : undefined}
     />
   );
 }

@@ -5,9 +5,10 @@ import type { ImageSource } from 'expo-image';
 import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 
+import type { ApiEventPhoto } from '@/api/images';
 import { EventCover } from '@/components/ui/event-cover';
-import { Glass } from '@/components/ui/glass';
 import { Icon } from '@/components/ui/icon';
+import { OverlayBadge } from '@/components/ui/overlay-badge';
 import { colors, shadows } from '@/styles/tokens';
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   // Without a cover image, or when it fails to load, the card shows the coral gradient, as the lecture card on the
   // Figma catalog.
   cover?: ImageSource;
+  // The cover an organization uploaded, instead of `cover`.
+  photo?: ApiEventPhoto | null;
   // "В обране": the heart is filled in brand/coral while the event is a favourite.
   favorite: boolean;
   onToggleFavorite: () => void;
@@ -28,7 +31,17 @@ type Props = {
 
 const accessibilityActions = [{ name: 'activate' }, { name: 'favorite', label: 'В обране' }];
 
-export function EventCard({ title, category, dateLabel, place, cover, favorite, onToggleFavorite, onPress }: Props) {
+export function EventCard({
+  title,
+  category,
+  dateLabel,
+  place,
+  cover,
+  photo,
+  favorite,
+  onToggleFavorite,
+  onPress,
+}: Props) {
   const coverRef = useRef<View>(null);
 
   // A pressable card groups its content for screen readers, so the heart is offered as its action.
@@ -42,7 +55,7 @@ export function EventCard({ title, category, dateLabel, place, cover, favorite, 
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${title}, ${category}, ${dateLabel}, ${place}`}
+      accessibilityLabel={[title, category, dateLabel, place].join(', ')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       onPress={onPress}
@@ -50,19 +63,13 @@ export function EventCard({ title, category, dateLabel, place, cover, favorite, 
       style={{ boxShadow: shadows.small }}
     >
       <View className="h-[170px] overflow-hidden rounded-2xl">
-        {/* What the glass blurs on Android; the glass itself stays outside. */}
+        {/* What the badges blur on Android; the badges themselves stay outside. The price is on the event page only. */}
         <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
-          <EventCover cover={cover} />
+          <EventCover cover={cover} photo={photo} />
         </BlurTargetView>
-        <Glass
-          className="absolute left-2.5 top-2.5 h-9 min-w-[72px] items-center justify-center px-4"
-          radius={18}
-          fill="rgba(18, 18, 18, 0.45)"
-          tone="dark"
-          blurTarget={coverRef}
-        >
+        <OverlayBadge className="absolute left-2.5 top-2.5 min-w-[72px] px-4" blurTarget={coverRef}>
           <Text className="font-inter-semibold text-tag text-text-on-dark">{category}</Text>
-        </Glass>
+        </OverlayBadge>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="В обране"
@@ -70,14 +77,7 @@ export function EventCard({ title, category, dateLabel, place, cover, favorite, 
           onPress={onToggleFavorite}
           className="absolute right-2.5 top-2.5"
         >
-          <Glass
-            className="size-9 items-center justify-center"
-            radius={18}
-            fill="rgba(255, 255, 255, 0.28)"
-            border="rgba(255, 255, 255, 0.4)"
-            tone="light"
-            blurTarget={coverRef}
-          >
+          <OverlayBadge className="size-9" blurTarget={coverRef}>
             {/* Active: the same Solar heart filled and outlined in brand/coral, so the icon does not move when toggled. */}
             <Icon
               name="heart"
@@ -85,7 +85,7 @@ export function EventCard({ title, category, dateLabel, place, cover, favorite, 
               color={favorite ? colors.brand.coral : colors.text['on-dark']}
               filled={favorite}
             />
-          </Glass>
+          </OverlayBadge>
         </Pressable>
       </View>
 
