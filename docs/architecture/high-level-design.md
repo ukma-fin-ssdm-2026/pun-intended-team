@@ -18,12 +18,12 @@ This section and the next describe the target design. The **Status** column says
 
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
-| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (no issue yet); some screens still read mock data (#486) |
-| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance, and the check with 2 instances has not been run (no issue yet) |
+| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (#562); some screens still read mock data (#486) |
+| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance, and the check with 2 instances has not been run (#564) |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
-| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (no issue yet) |
+| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (#563) |
 | EXT-03 | TurboSMS | Verification codes by SMS (FR-005, SEC-008); see [authentication](mechanisms/authentication.md), rule 6. | built |
 | EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). | built |
 
@@ -34,8 +34,8 @@ This section and the next describe the target design. The **Status** column says
 | identity | Registration by code, password and Google sign-in ([ADR-007](decisions/ADR-007.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | built |
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
-| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — proposals do not expire and there are no strikes, see `matching.expire` in I3 (no issue yet); no match notifications, see notifications |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent only for a report received, an event change and no match found. No new-match or "respond soon" notifications (FR-023, no issue yet), no reminders (FR-024, #506) |
+| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — proposals do not expire and there are no strikes, see `matching.expire` in I3 (#559); no match notifications (#560); a ban does not cancel matches (#558) |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent only for a report received, an event change and no match found. No new-match or "respond soon" notifications (FR-023, #560), no reminders (FR-024, #506) |
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
@@ -111,14 +111,14 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 |---|---|---|---|---|---|
 | `matching.round` | matching | matching | `sessionId` | delayed, at each round offset | built |
 | `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool with no match | built |
-| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | partial — enqueued, but no handler: an overdue proposal only reads as `expired`, both applications stay paired, and there are no strikes (no issue yet) |
-| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") | partial — immediate only; reminders (#506), "respond soon" (no issue yet) |
+| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | partial — enqueued, but no handler: an overdue proposal only reads as `expired`, both applications stay paired, and there are no strikes (#559) |
+| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") | partial — immediate only; reminders (#506), "respond soon" (#560) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
-| `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (no issue yet) |
+| `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (#558) |
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
 | `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | built |
-| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built (no issue yet) |
+| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built (#561) |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
 
