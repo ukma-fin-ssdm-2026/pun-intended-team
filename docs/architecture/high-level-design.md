@@ -18,7 +18,7 @@ This section and the next describe the target design. The **Status** column says
 
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
-| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (#562); some screens still read mock data (#486) |
+| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (#562) |
 | CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance, and the check with 2 instances has not been run (#564) |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
@@ -39,13 +39,14 @@ This section and the next describe the target design. The **Status** column says
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
+| listing-requests | "Хочу піти" on a post: requests, the author's answer, contact reveal | FR-020, FR-021, SEC-001, SAFE-002 | built |
 | admin | Platform statistics | FR-030 | built |
 
 Mechanism details: [matching](mechanisms/matching.md) · [notifications](mechanisms/notifications.md) · [authentication](mechanisms/authentication.md) · [catalog access](mechanisms/catalog-access.md) · [database access](mechanisms/database-access.md) · [job queue](mechanisms/job-queue.md) · [code structure](mechanisms/code-structure.md) · [testing](mechanisms/testing.md).
 
 ### 2.2 Module Dependencies
 
-Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
+Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, listing-requests, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
 
 Of the jobs in the last column, `event.changed` and `audit.record` are built; `user.banned` is not, see I3.
 
@@ -54,6 +55,7 @@ Of the jobs in the last column, `event.changed` and `audit.record` are built; `u
 | matching | profiles (interests, contacts, safety acknowledgment), catalog (sessions), identity (phone number for the contact reveal), moderation (exclusions), notifications | `event.changed`, `user.banned` |
 | moderation | listings (remove), identity (revoke on ban), profiles (find the reported user by username, names in cases), notifications | `audit.record` |
 | admin | `stats()` of every other module | — |
+| listing-requests | listings (the listing asked about, the author's listings), moderation (exclusions), profiles (complete profile, public profiles, contacts, safety acknowledgment), notifications | — |
 | listings | catalog (event and category references), profiles (author's name and photo), images (photos) | — |
 | profiles | images (photo and cover) | — |
 | catalog | — | — |
@@ -100,7 +102,7 @@ Modules call each other only through their exported NestJS services and never re
 
 - `notifications.notify(userId, type, payload, dedupeKey, tx)` — writes the inbox row in the caller's transaction and enqueues delivery; a repeated `dedupeKey` writes and enqueues nothing
 - `notifications.sendCode(contact, code)` — synchronous, the only direct send (SEC-008)
-- `moderation.exclusionsFor(userIds)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020
+- `moderation.exclusionsFor(userIds, tx)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020: matching leaves them out of its pool, and listing-requests hides a request between them
 - `catalog.getByIds(sessionIds)` — start, cutoff and status of sessions, for rounds and proposals
 
 ### I3 — Job Catalogue (pg-boss, in CMP-04)
@@ -141,6 +143,8 @@ Each process connects with its own database role; the import role can write only
 | `MessagingProvider.sendCode(contact, code)` | notifications | SMS through TurboSMS | built |
 | `GoogleIdTokens.verify(idToken)` → the Google subject id, or none for an invalid token | identity | Google | built |
 | `ImageProcessor.measure(content)`, `encode(content, options)` — reads, crops and re-encodes a picture | images | sharp (libvips), in process | built |
+| `Geocoder.locate(venue)` → coordinates, or none | CMP-03 | Nominatim (OpenStreetMap, ODbL), at most 1 request every 2 s | built |
+| `PlaceLookup.describe(point)` → `{ name, address }`, or none — names the point of a listing's place picker | listings | Nominatim `/reverse` (OpenStreetMap, ODbL), at most 1 request every 2 s, so that with the import's geocoder (also every 2 s) the app stays within 1 request/s; recent points cached, the same point asked at once looked up once, at most 5 points waiting | built |
 
 ## 4. How Components Communicate
 
