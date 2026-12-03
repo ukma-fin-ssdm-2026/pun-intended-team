@@ -52,6 +52,7 @@ function makeService() {
     create: mock.fn((record: EventRecord): Promise<Event> => Promise.resolve(anEvent({ ...record }))),
     update: mock.fn((id: string, changes: EventChanges) => Promise.resolve({ ...anEvent({ id }), ...changes })),
     setPhoto: mock.fn((id: string, photoId: string | null) => Promise.resolve(anEvent({ id, photoId }))),
+    save: mock.fn<(accountId: string, eventId: string) => Promise<void>>(() => Promise.resolve()),
   };
   const organizationsRepository = {
     findByAccountId: mock.fn((): Promise<Organization | undefined> => Promise.resolve(anOrganization())),
@@ -483,5 +484,34 @@ describe('EventsService.removePhoto', () => {
 
     assert.equal(eventsRepository.setPhoto.mock.callCount(), 0);
     assert.equal(imagesService.remove.mock.callCount(), 0);
+  });
+});
+
+describe('EventsService.save', () => {
+  test('saves the event for the account', async () => {
+    const { service, eventsRepository } = makeService();
+
+    await service.save(ACCOUNT_ID, EVENT_ID);
+
+    assert.equal(eventsRepository.save.mock.callCount(), 1);
+    assert.deepEqual(eventsRepository.save.mock.calls[0]?.arguments, [ACCOUNT_ID, EVENT_ID]);
+  });
+
+  test('rejects an event that does not exist and saves nothing', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() => Promise.resolve(undefined));
+
+    await assert.rejects(service.save(ACCOUNT_ID, EVENT_ID), isDomainError('NOT_FOUND'));
+
+    assert.equal(eventsRepository.save.mock.callCount(), 0);
+  });
+
+  test('saves a cancelled event too', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() => Promise.resolve(anEvent({ status: 'cancelled' })));
+
+    await service.save(ACCOUNT_ID, EVENT_ID);
+
+    assert.equal(eventsRepository.save.mock.callCount(), 1);
   });
 });

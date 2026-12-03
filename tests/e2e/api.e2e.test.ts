@@ -1952,6 +1952,62 @@ describe('GET /api/v1/me/events', () => {
   });
 });
 
+describe('PUT /api/v1/events/{id}/save', () => {
+  const saveEvent = (token: string, id = filmNight) => call('PUT', `/api/v1/events/${id}/save`, { token });
+
+  async function savedIds(token: string): Promise<string[]> {
+    const { rows } = await withDatabase((client) =>
+      client.query(`SELECT event_id FROM saved_events WHERE account_id = $1`, [accountIdOf(token)]),
+    );
+    return rows.map((row: { event_id: string }) => row.event_id);
+  }
+
+  test('saves the event for the caller only', async () => {
+    const { token } = await newAccount();
+    const { token: otherToken } = await newAccount();
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+    assert.deepEqual(await savedIds(otherToken), []);
+  });
+
+  test('saving again changes nothing', async () => {
+    const { token } = await newAccount();
+    await saveEvent(token);
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('saving twice at once keeps one', async () => {
+    const { token } = await newAccount();
+
+    const results = await Promise.all([saveEvent(token), saveEvent(token)]);
+
+    assert.deepEqual(
+      results.map(({ status }) => status),
+      [204, 204],
+    );
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('rejects an event that does not exist with 404', async () => {
+    assertRejected(await saveEvent(tokens.user, '00000000-0000-4000-8000-000000000000'), 404, 'NOT_FOUND');
+  });
+
+  test('rejects an id that is not a UUID with 400', async () => {
+    assertInvalid(await saveEvent(tokens.user, 'not-a-uuid'), 'params', 'id');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await saveEvent(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
 describe('Organization venues', () => {
   const newVenue = {
     name: 'Kyiv Film Studio yard',
