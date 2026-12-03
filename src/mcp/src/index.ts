@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-02T09:27:23.907Z
+ * Generated on: 2026-12-02T11:06:37.753Z
  */
 
 import { existsSync } from 'node:fs';
@@ -373,6 +373,36 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     deprecated: false,
     annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
   }],
+  ["getOrganization", {
+    name: "getOrganization",
+    title: "Get an organization’s page",
+    description: `Get a verified organization as its page shows it: name, description, site, Instagram and logo. An organization that is not verified is not found. Needs an access token: a guest token or a signed-in account.
+(Tags: Organizations)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The organization’s id: `organizer.id` of its events"}},"required":["id"]},
+    method: "get",
+    pathTemplate: "/api/v1/organizations/{id}",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Organizations"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
+  ["listOrganizationEvents", {
+    name: "listOrganizationEvents",
+    title: "List an organization’s events",
+    description: `List the published events of a verified organization that have not ended, soonest first, for its page. Needs an access token: a guest token or a signed-in account.
+(Tags: Organizations)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The organization’s id: `organizer.id` of its events"},"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"}},"required":["id"]},
+    method: "get",
+    pathTemplate: "/api/v1/organizations/{id}/events",
+    executionParameters: [{"name":"id","in":"path"},{"name":"limit","in":"query"},{"name":"offset","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Organizations"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
   ["getMyOrganization", {
     name: "getMyOrganization",
     title: "Get your organization request",
@@ -391,11 +421,26 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["requestOrganizationStatus", {
     name: "requestOrganizationStatus",
     title: "Request organization status",
-    description: `Ask to become a verified organization with a name, a description and an official link. The request waits as pending until an administrator decides it. A pending request is replaced, and after a rejection the request can be sent again. Needs a signed-in account; a guest token gets 401.
+    description: `Ask to become a verified organization with a name, a description and an official link. The request waits as pending until an administrator decides it. A pending request is replaced, and after a rejection the request can be sent again. The Instagram username is set apart, with \`setOrganizationInstagram\`. Needs a signed-in account; a guest token gets 401.
 (Tags: Organizations)`,
     inputSchema: {"type":"object","properties":{"requestBody":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100,"description":"The organization’s name, as users will see it"},"description":{"type":"string","minLength":1,"maxLength":1000,"description":"What the organization does"},"officialLink":{"type":"string","maxLength":500,"format":"uri","description":"The organization’s official site or page, where an administrator can check it"}},"required":["name","description","officialLink"],"additionalProperties":false,"examples":[{"name":"Мистецький Арсенал","description":"Культурний комплекс у центрі Києва: виставки, концерти, лекції.","officialLink":"https://artarsenal.in.ua"}],"description":"The JSON request body."}}},
     method: "put",
     pathTemplate: "/api/v1/me/organization",
+    executionParameters: [],
+    requestBodyContentType: "application/json",
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Organizations"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["setOrganizationInstagram", {
+    name: "setOrganizationInstagram",
+    title: "Set your organization’s Instagram",
+    description: `Set or clear the Instagram username of the caller’s organization, in any verification status. It is a public link, not checked by an administrator, so a verified organization stays verified and a pending request keeps waiting. Needs a signed-in account; a guest token gets 401.
+(Tags: Organizations)`,
+    inputSchema: {"type":"object","properties":{"requestBody":{"type":"object","properties":{"instagram":{"type":["string","null"],"maxLength":200,"description":"A username with or without \"@\", or an instagram.com profile link. Kept as the bare username (up to 30 letters, digits, underscores or single dots); one that does not fit is INVALID_SOCIAL_HANDLE. Null or empty: none"}},"required":["instagram"],"additionalProperties":false,"examples":[{"instagram":"@artarsenal"}],"description":"The JSON request body."}}},
+    method: "put",
+    pathTemplate: "/api/v1/me/organization/instagram",
     executionParameters: [],
     requestBodyContentType: "application/json",
     securityRequirements: [{"bearerAuth":[]}],
@@ -463,6 +508,96 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     deprecated: false,
     annotations: {"readOnlyHint":true,"openWorldHint":true}
   }],
+  ["requestToJoinListing", {
+    name: "requestToJoinListing",
+    title: "Ask to join a listing",
+    description: `"Хочу піти": ask the author of someone else’s active listing to go together. The author gets a \`listing_request\` notification. One request per listing; a second one is \`409 ALREADY_REQUESTED\`. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing id"}},"required":["id"]},
+    method: "post",
+    pathTemplate: "/api/v1/listings/{id}/requests",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+  }],
+  ["listMyListingRequests", {
+    name: "listMyListingRequests",
+    title: "List requests to join your listings",
+    description: `Requests on the caller’s listings, pending first, newest first, with each requester’s public profile but no contacts. Pending requests on a removed listing are left out. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"}}},
+    method: "get",
+    pathTemplate: "/api/v1/me/listing-requests",
+    executionParameters: [{"name":"limit","in":"query"},{"name":"offset","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
+  ["getListingRequest", {
+    name: "getListingRequest",
+    title: "Get a listing request",
+    description: `One request, for its requester or the listing’s author, with both public profiles but no contacts. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing request id"}},"required":["id"]},
+    method: "get",
+    pathTemplate: "/api/v1/listing-requests/{id}",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
+  ["acceptListingRequest", {
+    name: "acceptListingRequest",
+    title: "Accept a request to join your listing",
+    description: `The listing’s author accepts a pending request. The requester gets a \`listing_request_accepted\` notification, and both can read each other’s contacts with \`getListingRequestContacts\`. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing request id"}},"required":["id"]},
+    method: "post",
+    pathTemplate: "/api/v1/listing-requests/{id}/accept",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+  }],
+  ["declineListingRequest", {
+    name: "declineListingRequest",
+    title: "Decline a request to join your listing",
+    description: `The listing’s author declines a pending request. The requester gets no notification. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing request id"}},"required":["id"]},
+    method: "post",
+    pathTemplate: "/api/v1/listing-requests/{id}/decline",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+  }],
+  ["getListingRequestContacts", {
+    name: "getListingRequestContacts",
+    title: "Get the contacts of an accepted listing request",
+    description: `How to reach the other side, once the author accepted: the requester for the author, the author for the requester. Before that, and after a decline, the answer is \`404\`, as for a request that does not exist (SEC-001). An accepted request answers \`422\` until the caller has acknowledged the safety notice with \`acknowledgeSafetyNotice\` (SAFE-002). Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing request id"}},"required":["id"]},
+    method: "get",
+    pathTemplate: "/api/v1/listing-requests/{id}/contacts",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
   ["listListings", {
     name: "listListings",
     title: "Browse listings",
@@ -483,7 +618,7 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     title: "Post a listing",
     description: `Post a listing. Needs a signed-in account; a guest token gets 401.
 (Tags: Listings)`,
-    inputSchema: {"type":"object","properties":{"requestBody":{"type":"object","properties":{"categoryId":{"type":"string","format":"uuid","description":"An active category from listCategories"},"eventId":{"type":"string","format":"uuid","description":"A catalog event the listing is about"},"title":{"type":"string","minLength":1,"maxLength":120,"description":"Title shown in the listing feed"},"description":{"type":"string","maxLength":2000,"description":"Can be empty"},"date":{"type":"string","format":"date","description":"The day, Kyiv time; today or later"}},"required":["categoryId","title","description","date"],"additionalProperties":false,"examples":[{"categoryId":"1c7a3e5b-9d2f-4b4c-8e6a-8f3b5d7c9e02","eventId":"a7d4e0b2-1c3f-4b5a-8e9d-0f2c4b6a8d1e","title":"Looking for company for the Arsenal exhibition","description":"Planning to go in the evening, happy to grab a coffee after.","date":"2026-10-20"}],"description":"The JSON request body."}}},
+    inputSchema: {"type":"object","properties":{"requestBody":{"type":"object","properties":{"categoryId":{"type":"string","format":"uuid","description":"An active category from listCategories"},"eventId":{"type":"string","format":"uuid","description":"A catalog event the listing is about"},"title":{"type":"string","minLength":1,"maxLength":120,"description":"Title shown in the listing feed"},"description":{"type":"string","maxLength":2000,"description":"Can be empty"},"date":{"type":"string","format":"date","description":"The day, Kyiv time; today or later"},"place":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100,"description":"What the place is called, e.g. from reversePlace"},"address":{"type":"string","maxLength":200,"description":"May be empty"},"location":{"type":"object","properties":{"lat":{"type":"number","minimum":-90,"maximum":90,"description":"Latitude, WGS 84"},"lng":{"type":"number","minimum":-180,"maximum":180,"description":"Longitude, WGS 84"}},"required":["lat","lng"],"description":"Must be in Kyiv; otherwise PLACE_OUTSIDE_CITY"}},"required":["name","address","location"],"additionalProperties":false,"description":"Where to meet, picked on the map; all of name, address and location, or omitted"}},"required":["categoryId","title","description","date"],"additionalProperties":false,"examples":[{"categoryId":"1c7a3e5b-9d2f-4b4c-8e6a-8f3b5d7c9e02","eventId":"a7d4e0b2-1c3f-4b5a-8e9d-0f2c4b6a8d1e","title":"Looking for company for the Arsenal exhibition","description":"Planning to go in the evening, happy to grab a coffee after.","date":"2026-10-20","place":{"name":"Мистецький Арсенал","address":"вулиця Лаврська, 10-12, Печерський район","location":{"lat":50.4357,"lng":30.5555}}}],"description":"The JSON request body."}}},
     method: "post",
     pathTemplate: "/api/v1/listings",
     executionParameters: [],
@@ -537,6 +672,51 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     tags: ["Listings"],
     deprecated: false,
     annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["likeListing", {
+    name: "likeListing",
+    title: "Like a listing",
+    description: `Like an active listing, the caller’s own too. Liking it again changes nothing. Returns the like count and whether the caller likes it. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing id"}},"required":["id"]},
+    method: "put",
+    pathTemplate: "/api/v1/listings/{id}/like",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["unlikeListing", {
+    name: "unlikeListing",
+    title: "Take back a like",
+    description: `Take back the caller’s like of an active listing. Without a like, nothing changes. Returns the like count and whether the caller likes it. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Listing id"}},"required":["id"]},
+    method: "delete",
+    pathTemplate: "/api/v1/listings/{id}/like",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["reversePlace", {
+    name: "reversePlace",
+    title: "Name a point on the map",
+    description: `Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (\`429 RATE_LIMITED\` with \`Retry-After\` beyond that). Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"lat":{"type":"number","minimum":-90,"maximum":90,"description":"Latitude of the map centre"},"lng":{"type":"number","minimum":-180,"maximum":180,"description":"Longitude of the map centre"}},"required":["lat","lng"]},
+    method: "get",
+    pathTemplate: "/api/v1/places/reverse",
+    executionParameters: [{"name":"lat","in":"query"},{"name":"lng","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
   }],
   ["applyToEvent", {
     name: "applyToEvent",

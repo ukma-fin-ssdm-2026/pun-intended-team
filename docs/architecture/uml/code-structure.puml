@@ -17,6 +17,7 @@ package "api (HTTP), started by src/api/main.ts" as API {
   class "profiles" as A_PR
   class "catalog" as A_CA
   class "listings" as A_LI
+  class "listing-requests" as A_LR
   class "images" as A_IMG
   class "matching" as A_MA
   class "moderation" as A_MO
@@ -29,6 +30,7 @@ package "core (business logic)" as CORE {
   class "moderation" as C_MO
   class "matching" as C_MA
   class "listings" as C_LI
+  class "listing-requests" as C_LR
   class "profiles" as C_PR
   class "catalog" as C_CA
   class "identity" as C_ID
@@ -68,6 +70,8 @@ A_ID --> C_ID
 A_PR --> C_PR
 A_CA --> C_CA
 A_LI --> C_LI
+A_LI --> C_LR
+A_LR --> C_LR
 A_IMG --> C_IMG
 A_MA --> C_MA
 A_MO --> C_MO
@@ -88,6 +92,10 @@ C_MO --> C_CA
 C_MO --> C_ID
 C_MA --> C_CA
 C_MA --> C_PR
+C_LR --> C_LI
+C_LR --> C_MO
+C_LR --> C_PR
+C_LR --> C_NO
 C_LI --> C_CA
 C_LI --> C_PR
 C_PR --> C_ID

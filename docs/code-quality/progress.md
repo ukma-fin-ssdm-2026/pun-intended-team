@@ -21,7 +21,7 @@ State on 23 November 2026, on `main` after release [1.2.0](../../CHANGELOG.md). 
 | Reports on users and listings, report cases, bans, platform statistics | Working | #323, #382 |
 | Notifications: inbox and Android pushes | Working for `report_received` and `no_match_found`; the other eight types have no sender yet (`event_changed` comes with #418) | #372 |
 | Nightly backups with an admin page | Working | #384 |
-| Expo client | Most screens use the API; the organizer page, part of О1, the districts filter, Д2.1 and the join request of Т5.1 still show mock data ([app README](../../app/README.md)) | #486 |
+| Expo client | Working: every screen uses the API. Only the districts filter of Д1 and О4's notification switches have no API yet and are shown in the gallery ([app README](../../app/README.md)) | #486 |
 | Staging | API, web app and PostgreSQL on one Hetzner server, deployed by CI | #313, #332 |
 
 On 3 December 2026, 85 operations are implemented and documented in [`openapi-generated.yaml`](../api/openapi-generated.yaml), by tag: Admin 4, Auth 12, Categories 6, Events 10, Images 1, Interests 1, Listings 6, Matching 10, Moderation 6, Notifications 4, Organizations 8, Profiles 10, System 2, Venues 5. Twenty are marked `x-mcp: false` (the auth operations, uploads, images and push tokens); the generated [`src/mcp/`](../../src/mcp/) server has the other 65 as tools.
@@ -101,7 +101,7 @@ The SA-01 finding (#129) concerned the stub `sessions[accessToken]` lookup, whic
 
 - **Event changes (#418):** applications, proposals and mutual matches of an event that is moved or cancelled, with the `event_changed` notification.
 - **Notifications:** senders for the remaining types, such as `match_proposed`, `match_mutual` and `event_reminder`, and expiring a proposal past `validUntil`.
-- **Expo client (#486):** the screens listed above move from mock data to the API, where the API has an endpoint.
+- **Expo client:** the districts filter of Д1 and О4's notification switches, once the API has them.
 - **Load test on staging (#484):** the k6 scenario of PERF-001 at 500 concurrent sessions against staging.
 - [`quality-attributes.md`](../api/quality-attributes.md) still records the Lab 4 Swagger UI checks of `PATCH /events/{id}`; they are history of that lab and were left unchanged.
 
