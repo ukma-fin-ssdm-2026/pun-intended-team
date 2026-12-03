@@ -113,7 +113,7 @@ Partial or deferred:
 | Coverage, all tests | 98.81% of statements, 93.48% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
 | API | 85 operations | [OpenAPI spec](../docs/api/openapi-generated.yaml) |
 | SonarCloud, Lab 8 | Security rating C → A (6 → 0 security issues); Reliability issues 9 → 3; duplicated lines 1.3% → 0.5%; technical debt 180 → 60 min | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
-| SonarCloud, now | The analysis of `main` of December, with the new issues, is added to the report by [#513](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/513) | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
+| SonarCloud, 3 Dec 2026 | Quality Gate passed; 0 bugs, 0 vulnerabilities and 0 hotspots (Reliability A, Security A); 14 code smells, 183 min of debt; 0.1% duplicated lines over 99,319 lines of code | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
 | DORA, 20.10–09.11.2026 | 27 deployments a week; lead time median 5 h 23 min (mean 30 h 10 min); change fail rate 6.9%; recovery median 1 h 11 min | [DORA summary](../docs/ci-cd/dora-summary.md) |
 | Merged pull requests | 191 on `main`: 181 by the four members, 9 from Dependabot, 1 more ([#243](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/243), self-hosted runners) | `git log` of `main` |
 
