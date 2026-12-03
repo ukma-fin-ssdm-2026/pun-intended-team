@@ -1,5 +1,6 @@
 // Written with the help of Claude
-// REL-05 boundary: the API reads PORT and AUTH_RATE_LIMIT_PER_MINUTE from the environment when it starts.
+// REL-05 boundary: the API reads PORT and the rate limits (AUTH_, TOKEN_ and IP_RATE_LIMIT_PER_MINUTE) from the
+// environment when it starts.
 // An empty value takes the default, and a value that is not a whole number in range stops the start with a
 // message that names the variable and the value. Before, an empty AUTH_RATE_LIMIT_PER_MINUTE became 0 and
 // the limit refused every sign-in, and a bad PORT either gave Node's own error or a random port.
@@ -73,3 +74,27 @@ describe(RATE_LIMIT, () => {
     }
   });
 });
+
+// REL-05, SEC-007: the limits over all endpoints are read the same way.
+for (const variable of ['TOKEN_RATE_LIMIT_PER_MINUTE', 'IP_RATE_LIMIT_PER_MINUTE']) {
+  describe(variable, () => {
+    for (const { title, value } of REFUSED_LIMITS) {
+      test(`stops the start with a value that is ${title}, naming the variable`, async () => {
+        await assertStartRefused(environment(), variable, value);
+      });
+    }
+
+    test('takes its default for an empty value, so the first request is not refused', async () => {
+      const api = await startApi({ ...environment(), [variable]: '' });
+
+      try {
+        // A guest token is signed, not stored, so it needs no database; the per-IP limit counts the request.
+        const response = await fetch(`${api.url}/api/v1/auth/guest`, { method: 'POST' });
+
+        assert.equal(response.status, 200);
+      } finally {
+        await stopApi(api.child);
+      }
+    });
+  });
+}

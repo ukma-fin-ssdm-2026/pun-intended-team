@@ -56,6 +56,11 @@ export class AuthGuard implements CanActivate {
   }
 }
 
+/** The caller the guard found on the request; none on a public endpoint. */
+export function callerOf(request: object): Caller | undefined {
+  return (request as AuthenticatedRequest)[CALLER];
+}
+
 export const CurrentAccount = createParamDecorator((_data: unknown, context: ExecutionContext): AccountCaller => {
   const caller = context.switchToHttp().getRequest<AuthenticatedRequest>()[CALLER];
   if (caller?.kind !== 'account') {

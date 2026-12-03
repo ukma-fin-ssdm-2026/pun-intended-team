@@ -106,10 +106,9 @@ Quality goals for the Nearby REST API (Lab 4). Every goal below has four parts: 
 - **Failure condition:** the 101st request is served with `2xx`, or the `429` has no `Retry-After`
 - **Implementation:**
   - per-IP limit in the API on the Google sign-in, Google registration and `refresh` endpoints: `AUTH_RATE_LIMIT_PER_MINUTE` requests a minute, 20 by default (`@nestjs/throttler`, behind the staging proxy with `TRUST_PROXY`); over it, `429 RATE_LIMITED` with `Retry-After`
-  - per-token limiter on the catalog (planned)
-  - per-IP backstop at the load balancer (planned)
+  - per guest or account over all endpoints but `/health`: `TOKEN_RATE_LIMIT_PER_MINUTE`, 100 by default; per IP over the same endpoints: `IP_RATE_LIMIT_PER_MINUTE`, 1000 by default; over either, `429 RATE_LIMITED` with `Retry-After` (#509)
 - **Measurement:** test that sends 101 requests within one minute
-- **Latest result:** the per-token limit is not built. The smoke run (3 October) sent 127,796 requests on one token in 60 s and never got a `429`, so this goal would fail if it were claimed now. The per-IP limit on the auth endpoints is covered by the e2e tests
+- **Latest result:** the e2e tests "Per-token limit on all endpoints" and "Per-IP backstop on all endpoints" (TC-104, TC-105) refuse the request past each limit with `429` and `Retry-After`, with the limits lowered to 3 for the test. Before #509 the smoke run (3 October) sent 127,796 requests on one token in 60 s and never got a `429`. The per-IP limit on the auth endpoints is covered by the e2e tests too
 - **Source:** SEC-007; catalog-access.md, rule 4; threat model TM-10
 
 **QA-SEC-06 · Dependency advisories** — *now · met*

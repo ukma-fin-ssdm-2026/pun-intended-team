@@ -798,6 +798,9 @@ before(async () => {
     JWT_KEYS_FILE: jwtKeysFile,
     GOOGLE_CLIENT_IDS: googleClientId,
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
+    // The suite sends thousands of requests from one address with a few tokens; the limits have tests of their own.
+    TOKEN_RATE_LIMIT_PER_MINUTE: '1000000',
+    IP_RATE_LIMIT_PER_MINUTE: '1000000',
     ALLOW_TEST_ADAPTERS: 'true',
     MESSAGING_PROVIDER: 'console',
     MIN_APP_VERSION: '1.3.0',
@@ -1269,6 +1272,88 @@ describe('Per-IP limit on the auth endpoints', () => {
     }
 
     assert.deepEqual(statuses, [200, 200, 200]);
+  });
+});
+
+// SEC-007, catalog-access.md rule 4: every endpoint but /health counts towards a limit per guest or account, and a
+// backstop per IP. APIs of their own with low limits, so the rest of the suite keeps its budget.
+function getFrom(api: { url: string }, path: string, token?: string): Promise<globalThis.Response> {
+  return fetch(api.url + path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+}
+
+// From the suite's own API, so getting a token does not count against the limited one.
+async function newGuestToken(): Promise<string> {
+  return (await call('POST', '/api/v1/auth/guest')).body.accessToken;
+}
+
+describe('Per-token limit on all endpoints', () => {
+  let limited: { child: ChildProcess; url: string };
+
+  before(async () => {
+    limited = await startApi({ TOKEN_RATE_LIMIT_PER_MINUTE: '3' });
+  });
+
+  after(() => {
+    limited?.child.kill();
+  });
+
+  test('refuses the fourth request of one guest within a minute, over different endpoints, with 429 and Retry-After', async () => {
+    const token = await newGuestToken();
+    await getFrom(limited, '/api/v1/events', token);
+    await getFrom(limited, '/api/v1/categories', token);
+    await getFrom(limited, '/api/v1/events?limit=1', token);
+
+    const res = await getFrom(limited, '/api/v1/categories', token);
+
+    assert.equal(res.status, 429);
+    assert.equal((await res.json()).error.code, 'RATE_LIMITED');
+    assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
+  });
+
+  test('counts the account, not the access token, and gives another guest on the same address a limit of its own', async () => {
+    const account = await newProfile();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await getFrom(limited, '/api/v1/me/profile', account.token);
+    }
+    const renewed = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: account.refreshToken } });
+
+    const [accountRes, guestRes] = await Promise.all([
+      getFrom(limited, '/api/v1/categories', renewed.body.accessToken),
+      getFrom(limited, '/api/v1/categories', await newGuestToken()),
+    ]);
+
+    assert.equal(accountRes.status, 429);
+    assert.equal(guestRes.status, 200);
+  });
+});
+
+describe('Per-IP backstop on all endpoints', () => {
+  let limited: { child: ChildProcess; url: string };
+
+  before(async () => {
+    limited = await startApi({ IP_RATE_LIMIT_PER_MINUTE: '3' });
+  });
+
+  after(() => {
+    limited?.child.kill();
+  });
+
+  test('refuses the fourth request from one address within a minute, whatever the token', async () => {
+    const statuses = [];
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      statuses.push((await getFrom(limited, '/api/v1/categories', await newGuestToken())).status);
+    }
+
+    assert.deepEqual(statuses, [200, 200, 200, 429]);
+  });
+
+  test('never limits /health, which the deploy and the uptime checks poll, even past the backstop', async () => {
+    const statuses = [];
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      statuses.push((await getFrom(limited, '/health')).status);
+    }
+
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200]);
   });
 });
 
