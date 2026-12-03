@@ -24,7 +24,7 @@ State on 23 November 2026, on `main` after release [1.2.0](../../CHANGELOG.md). 
 | Expo client | Most screens use the API; the organizer page, part of О1, the districts filter, Д2.1 and the join request of Т5.1 still show mock data ([app README](../../app/README.md)) | #486 |
 | Staging | API, web app and PostgreSQL on one Hetzner server, deployed by CI | #313, #332 |
 
-63 operations are implemented and documented in [`openapi-generated.yaml`](../api/openapi-generated.yaml): auth 6, profiles 10, interests 1, events 5, categories 1, admin categories 5, listings 6, matching 10, organizations 2, admin organizations 3, moderation 6, notifications 4, images 1, admin statistics 1, admin backups 1, health 1. Twelve are marked `x-mcp: false` (the auth operations, uploads, images and push tokens); the generated [`src/mcp/`](../../src/mcp/) server has the other 51 as tools except `dismissApplication` and `acknowledgeSafetyNotice`, which it gets on the next `npm run mcp:generate`.
+On 3 December 2026, 85 operations are implemented and documented in [`openapi-generated.yaml`](../api/openapi-generated.yaml), by tag: Admin 4, Auth 12, Categories 6, Events 10, Images 1, Interests 1, Listings 6, Matching 10, Moderation 6, Notifications 4, Organizations 8, Profiles 10, System 2, Venues 5. Twenty are marked `x-mcp: false` (the auth operations, uploads, images and push tokens); the generated [`src/mcp/`](../../src/mcp/) server has the other 65 as tools.
 
 Sections 2 to 5 describe the first working component, the profile, as it was delivered in Lab 5.
 
