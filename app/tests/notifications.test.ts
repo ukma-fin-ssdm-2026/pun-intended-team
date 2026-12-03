@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import type { components } from '@/api/schema';
 
+import { eventChangedTexts } from '../../tests/unit/fixtures/event-changed-texts';
+
 type Notification = components['schemas']['Notification'];
 type Call = jest.Mock<(path: string, init?: unknown) => Promise<unknown>>;
 
@@ -156,63 +158,22 @@ describe('notificationText', () => {
     'event_changed',
     'report_received',
   ];
-  // The same cases and lines as the push of event_changed on the server.
-  const moved = { from: '2026-10-22T16:00:00.000Z', to: '2026-10-22T17:00:00.000Z' };
-  const gone = { from: '2026-10-22T16:00:00.000Z', to: null };
-  const eventChanges: [string, Record<string, unknown>, { title: string; text: string }][] = [
-    [
-      'the event is cancelled',
-      { change: 'cancelled', sessions: [gone] },
-      { title: 'Подію скасовано', text: 'Подію з твоєї заявки скасовано.' },
-    ],
-    [
-      'the event is cancelled with a mutual match',
-      { change: 'cancelled', sessions: [gone], match: { id: 'm', cancelled: true } },
-      { title: 'Подію скасовано', text: 'Подію з твоєї заявки скасовано, тож ваша зустріч не відбудеться.' },
-    ],
-    [
-      'the shared day of a mutual match is gone',
-      { change: 'rescheduled', sessions: [gone], match: { id: 'm', cancelled: true } },
-      { title: 'Метч скасовано', text: 'Цього дня подія не відбудеться, тож ваша зустріч скасована.' },
-    ],
-    [
-      'the time moved',
-      { change: 'rescheduled', sessions: [moved] },
-      { title: 'Час події змінився', text: 'Перевір новий час події.' },
-    ],
-    [
-      'the time moved, and the mutual match stands',
-      { change: 'rescheduled', sessions: [moved], match: { id: 'm', cancelled: false } },
-      { title: 'Час події змінився', text: 'Перевір новий час події. Ваш метч у силі.' },
-    ],
-    [
-      'the application is cancelled, since a time change left it no day',
-      { change: 'rescheduled', sessions: [gone], applicationCancelled: true },
-      {
-        title: 'Заявку скасовано',
-        text: 'Розклад події змінився, і в твоїй заявці не лишилося жодного дня. Можеш подати нову.',
-      },
-    ],
-    [
-      'a day is gone',
-      { change: 'rescheduled', sessions: [moved, gone], applicationCancelled: false },
-      { title: 'Розклад події змінився', text: 'Один із днів твоєї заявки скасовано. Перевір заявку.' },
-    ],
-    [
-      'the event changed, for a payload without the change',
-      {},
-      { title: 'Подію змінено', text: 'Перевір нові деталі події.' },
-    ],
+  // The same examples as the server's push test (tests/unit/notifications.service.test.ts), so the inbox and the
+  // push agree; then a payload without `change`, which keeps the general line.
+  const eventChanges = [
+    ...eventChangedTexts,
+    {
+      name: 'the event changed, for a payload without the change',
+      payload: { eventId: 'e', applicationId: 'a' },
+      title: 'Подію змінено',
+      text: 'Перевір нові деталі події.',
+    },
   ];
-  for (const [name, payload, text] of eventChanges) {
+  for (const { name, payload, title, text } of eventChanges) {
     test(`says for event_changed that ${name}`, () => {
       const { notificationText } = load();
 
-      expect(
-        notificationText(
-          aNotification({ type: 'event_changed', payload: { eventId: 'e', applicationId: 'a', ...payload } }),
-        ),
-      ).toEqual(text);
+      expect(notificationText(aNotification({ type: 'event_changed', payload }))).toEqual({ title, text });
     });
   }
 
