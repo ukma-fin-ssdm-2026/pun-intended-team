@@ -133,7 +133,10 @@ export class PrismaEventsRepository implements EventsRepository {
   }
 
   async save(accountId: string, eventId: string): Promise<void> {
-    await this.prisma.savedEvent.create({ data: { accountId, eventId } });
+    await this.prisma.savedEvent.createMany({
+      data: [{ accountId, eventId }],
+      skipDuplicates: true,
+    });
   }
 }
 

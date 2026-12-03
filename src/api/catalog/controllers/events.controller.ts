@@ -31,6 +31,7 @@ const UploadEventPhotoRequest = {
   file: ImageFileBody,
 } satisfies RequestSchemas;
 const DeleteEventPhotoRequest = { params: EventIdParams } satisfies RequestSchemas;
+const SaveEventRequest = { params: EventIdParams } satisfies RequestSchemas;
 
 const PHOTO_REFUSED = {
   description:
@@ -243,5 +244,26 @@ export class EventsController {
     @CurrentAccount() account: AccountCaller,
   ): Promise<Event> {
     return this.eventsService.removePhoto(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'put',
+    path: Routes.events.save,
+    operationId: 'saveEvent',
+    summary: 'Save an event',
+    description: "Add an event to the caller's saved events. Saving it again changes nothing.",
+    tags: ['Events'],
+    access: 'user',
+    request: SaveEventRequest,
+    responses: {
+      204: { description: 'The event is saved' },
+      404: { description: 'No event with this id', schema: ErrorResponse },
+    },
+  })
+  async saveEvent(
+    @CurrentAccount() account: AccountCaller,
+    @Input() { params }: RouteInput<typeof SaveEventRequest>,
+  ): Promise<void> {
+    await this.eventsService.save(account.accountId, params.id);
   }
 }

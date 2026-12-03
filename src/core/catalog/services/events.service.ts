@@ -203,6 +203,11 @@ export class EventsService {
       throw new DomainError('REFERENCE_NOT_FOUND', 'Venue not found');
     }
   }
+
+  async save(accountId: string, eventId: string): Promise<void> {
+    await this.getStored(eventId);
+    await this.eventsRepository.save(accountId, eventId);
+  }
 }
 
 function checkTimes(startsAt: string, endsAt: string): void {
