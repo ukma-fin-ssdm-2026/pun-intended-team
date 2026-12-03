@@ -160,7 +160,7 @@ describe('PgBossJobQueue', () => {
     withDefaults.onApplicationBootstrap();
 
     try {
-      await Promise.race([withDefaults.whenStarted(), timeLimit]);
+      await assert.doesNotReject(Promise.race([withDefaults.whenStarted(), timeLimit]));
     } finally {
       await withDefaults.onModuleDestroy();
     }
