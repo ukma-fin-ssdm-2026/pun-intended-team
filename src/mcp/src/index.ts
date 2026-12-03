@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-02T11:06:37.753Z
+ * Generated on: 2026-12-03T23:32:53.902Z
  */
 
 import { existsSync } from 'node:fs';
@@ -372,6 +372,51 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     tags: ["Events"],
     deprecated: false,
     annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["saveEvent", {
+    name: "saveEvent",
+    title: "Save an event",
+    description: `Add an event to the caller's saved events. Saving it again changes nothing. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Event id"}},"required":["id"]},
+    method: "put",
+    pathTemplate: "/api/v1/events/{id}/save",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["unsaveEvent", {
+    name: "unsaveEvent",
+    title: "Remove a saved event",
+    description: `Remove an event from the caller's saved events. If it is not saved, nothing changes. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Event id"}},"required":["id"]},
+    method: "delete",
+    pathTemplate: "/api/v1/events/{id}/save",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["listSavedEvents", {
+    name: "listSavedEvents",
+    title: "List your saved events",
+    description: `List the events the caller saved, the last saved first; cancelled and past ones stay in the list. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"}}},
+    method: "get",
+    pathTemplate: "/api/v1/me/saved-events",
+    executionParameters: [{"name":"limit","in":"query"},{"name":"offset","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
   }],
   ["getOrganization", {
     name: "getOrganization",
