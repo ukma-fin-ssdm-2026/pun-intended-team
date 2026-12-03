@@ -21,7 +21,6 @@ import { formatEventDate } from '@/dates';
 import { mockJoinRequest } from '@/mocks/announcements';
 import { findMockEvent, mockCategories, mockDistricts, mockEvents, mockOtherEvents } from '@/mocks/events';
 import { mockMutual, mockMutualPerson, mockPeople } from '@/mocks/matching';
-import { toggleFavorite, useFavoriteIds } from '@/state/favorites';
 import { setAnnouncementsEmpty, setGuest, setSimulateLoading, useSession } from '@/state/session';
 
 // Variant and size pairs that exist in Figma ("Кнопка / Основна").
@@ -62,7 +61,9 @@ function SwitchRow({
 export default function ComponentsGallery() {
   const router = useRouter();
   const session = useSession();
-  const favoriteIds = useFavoriteIds();
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const toggleFavorite = (id: string) =>
+    setFavoriteIds((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const [phone, setPhone] = useState('+380 67 123 45 67');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(mockCategories[0].id);

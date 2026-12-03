@@ -11,6 +11,7 @@ import { loadNotifications } from '@/api/notifications';
 import { CatalogHeader } from '@/components/catalog-header';
 import { FiltersSheet } from '@/components/filters-sheet';
 import { Button } from '@/components/ui/button';
+import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { Chip } from '@/components/ui/chip';
 import { CoralGradient } from '@/components/ui/coral-gradient';
 import { EventCard } from '@/components/ui/event-card';
@@ -24,6 +25,7 @@ import { formatEventDate } from '@/dates';
 import { useCategories } from '@/hooks/use-categories';
 import { useEvents } from '@/hooks/use-events';
 import { useProfile } from '@/hooks/use-profile';
+import { useFavorites } from '@/hooks/use-favorites';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import {
   eventQuery,
@@ -33,7 +35,6 @@ import {
   setQuery,
   useCatalogFilters,
 } from '@/state/catalog-filters';
-import { toggleFavorite, useFavoriteIds } from '@/state/favorites';
 import { unreadCount, useNotificationsState } from '@/state/notifications';
 import { finishCatalogLoading, useSession } from '@/state/session';
 import { colors } from '@/styles/tokens';
@@ -84,7 +85,8 @@ export default function CatalogScreen() {
   const { width } = useWindowDimensions();
   const { isGuest, catalogLoading } = useSession();
   const filters = useCatalogFilters();
-  const favoriteIds = useFavoriteIds();
+  const { snackbar, show } = useSnackbar();
+  const favorites = useFavorites(show);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // The API narrows by one category and by the days; the next page is loaded when the list is scrolled to its end.
   const allEvents = useEvents(eventQuery(filters));
@@ -198,8 +200,8 @@ export default function CatalogScreen() {
                   place={event.venue.name}
                   cover={coverOf(event.imageUrl)}
                   photo={event.photo}
-                  favorite={favoriteIds.includes(event.id)}
-                  onToggleFavorite={() => toggleFavorite(event.id)}
+                  favorite={favorites.isFavorite(event.id)}
+                  onToggleFavorite={() => void favorites.toggle(event)}
                   // The button opens the event page too, as in the prototype; the request starts there.
                   onPress={() => openEvent(event.id)}
                 />
@@ -254,6 +256,7 @@ export default function CatalogScreen() {
         events={loadedEvents}
         categories={categoryList}
       />
+      {snackbar && <Snackbar {...snackbar} />}
     </>
   );
 }
