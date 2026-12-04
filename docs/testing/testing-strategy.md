@@ -6,13 +6,13 @@ How Nearby is tested today and how testing will grow. Requirement IDs refer to [
 
 | Layer | Where | Tests |
 |---|---|---|
-| Unit | [`tests/unit/`](../../tests/unit/): services, schemas, date functions, providers and adapters; repositories mocked | 1723 |
-| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL, the import process and the job queue | 442 |
-| Reliability | [`tests/reliability/`](../../tests/reliability/): the built API against fake dependencies: database and request time limits, the health check, settings, Google keys, error handling | 35 |
-| App | [`app/tests/`](../../app/tests/): components, hooks and stores of the Expo client, Jest | 319 |
+| Unit | [`tests/unit/`](../../tests/unit/): services, schemas, date functions, providers and adapters; repositories mocked | 1998 |
+| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL, the import process and the job queue | 536 |
+| Reliability | [`tests/reliability/`](../../tests/reliability/): the built API against fake dependencies: database and request time limits, the health check, settings, Google keys, error handling | 45 |
+| App | [`app/tests/`](../../app/tests/): components, hooks and stores of the Expo client, Jest | 465 |
 | End-to-end | through the Expo client | planned |
 
-Counted on 3 December 2026, on `main`: the `tests` total that `node --test` prints for each folder, and Jest's total for `app/tests/` (44 suites). All of them pass. The API has 102 operations, all in [`openapi-generated.yaml`](../api/openapi-generated.yaml).
+Counted on 5 December 2026: the `tests` total that `node --test` prints for each folder, and Jest's total for `app/tests/` (63 suites). All of them pass. The API has 102 operations, all in [`openapi-generated.yaml`](../api/openapi-generated.yaml).
 
 `tests/e2e/` holds what are really integration tests; we keep the folder name.
 
@@ -22,19 +22,19 @@ Tools: `node:test`, MCR (monocart-coverage-reports), fast-check, Docker PostgreS
 
 ## Coverage
 
-MCR, 3 December 2026, a local run on `main`. Reports are not committed: `npm run test:coverage` writes one to `coverage/index.html`.
+MCR, 5 December 2026, a local run. Reports are not committed: `npm run test:coverage` writes one to `coverage/index.html`.
 
 | Run | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|
-| All tests | 98.81% | 93.48% | 98.13% | 98.03% |
-| Unit tests only | 73.80% | 77.27% | 69.36% | 61.36% |
+| All tests | 98.81% | 93.73% | 98.50% | 98.13% |
+| Unit tests only | 75.83% | 80.57% | 72.05% | 62.26% |
 
-Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the database code are covered by the integration tests alone. MAIN-001 asks for 70% overall, which is met, and 85% of statements for the critical modules: the authorization guards (`api/common/auth.ts`) are at 94%; matching (`core/matching/services/`) at 99.4%; the report and ban flow (FR-025 to FR-027) at 98% in `moderation.service.ts` and 95% in `prisma-report-cases.repository.ts`.
+Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the database code are covered by the integration tests alone. MAIN-001 asks for 70% overall, which is met, and 85% of statements for the critical modules: the authorization guards (`api/common/auth.ts`) are at 94%; matching (`core/matching/services/`) at 99.3%; the report and ban flow (FR-025 to FR-027) at 98% in `moderation.service.ts` and 95% in `prisma-report-cases.repository.ts`.
 
 Not covered, and why:
 - **`api-express-adapter.ts` (33% of statements)** maps Express errors (invalid JSON, body too large, malformed URL); no test sends such a request yet. Next integration test to add.
 - **`auth.ts` (94%)**: the errors `@CurrentAccount()` and `@CurrentRegistrant()` throw when an endpoint declares the wrong access, a programming error no request can cause.
-- **`import-settings.ts` (61% of lines)** and **`disabled-messaging-provider.ts` (63%)**: settings and a provider used only in production, where codes and imports run for real.
+- **`disabled-messaging-provider.ts` (67% of lines)**: a provider used only in production, where codes are sent for real.
 - **`prisma-device-tokens.repository.ts` (80% of lines)**: removing the push tokens Expo reports as gone has no test with a real device yet.
 - **Production and start-up only**: HSTS in production, a missing `DATABASE_URL`, a malformed stored password hash; these need another environment or a broken dependency.
 
@@ -84,7 +84,7 @@ The reliability tests keep their own job, `Reliability tests`, on every pull req
 
 **Threshold: 90% of lines and 80% of branches over all tests**, set in [`mcr.config.mjs`](../../mcr.config.mjs). The "Run all tests with coverage" step of [`ci.yml`](../../.github/workflows/ci.yml) runs `npm run test:coverage` in the `E2E tests` job (see [Unit and E2E Tests in CI](#unit-and-e2e-tests-in-ci)) and fails the job when either value is below the threshold.
 
-**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 98.03% and 93.48% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 61% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows.
+**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 98.13% and 93.73% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 61% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows.
 
 **Evidence.** The step passes on `main` after the gate was added: [run 39924791190](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39924791190). When a threshold is raised above the current coverage, the run fails with `Coverage of "All tests" is too low` and exit code 1.
 

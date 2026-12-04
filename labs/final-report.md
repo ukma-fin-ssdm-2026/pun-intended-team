@@ -107,8 +107,8 @@ Partial or deferred:
 |---|---|---|
 | Functional requirements | 33: 31 done, 1 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
 | NFRs met in full | See the table; the not measured ones say so | [NFR verification](../docs/requirements/nfr-verification.md) |
-| Tests | 1723 unit, 442 integration, 35 reliability, 319 app; all pass (3 Dec 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
-| Coverage, all tests | 98.81% of statements, 93.48% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
+| Tests | 1998 unit, 536 integration, 45 reliability, 465 app; all pass (5 December 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
+| Coverage, all tests | 98.81% of statements, 93.73% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
 | API | 102 operations | [OpenAPI spec](../docs/api/openapi-generated.yaml) |
 | SonarCloud, Lab 8 | Security rating C → A (6 → 0 security issues); Reliability issues 9 → 3; duplicated lines 1.3% → 0.5%; technical debt 180 → 60 min | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
 | SonarCloud, 3 Dec 2026 | Quality Gate passed; 0 bugs, 0 vulnerabilities and 0 hotspots (Reliability A, Security A); 14 code smells, 183 min of debt; 0.1% duplicated lines over 99,319 lines of code; 5 of the 14 open issues fixed since | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |

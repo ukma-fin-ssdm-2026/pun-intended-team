@@ -27,7 +27,7 @@
 
 ## Test Levels
 
-On 3 December 2026 the unit level had 1723 API tests and 319 app tests, and the integration level 442 tests in `tests/e2e/` and 35 in `tests/reliability/` (the counts of `node --test` and Jest). The API has 102 operations.
+On 5 December 2026 the unit level had 1998 API tests and 465 app tests, and the integration level 536 tests in `tests/e2e/` and 45 in `tests/reliability/` (the counts of `node --test` and Jest). The API has 102 operations.
 
 | Level | Where |
 |---|---|
