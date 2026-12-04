@@ -1,5 +1,5 @@
 // Written with the help of Claude
-/** The notifications of the catalogue (notifications.md); the app picks the text by type. */
+/** The notifications of the catalogue (notifications.md). */
 export const notificationTypes = [
   'match_proposed',
   'match_mutual',
@@ -37,6 +37,15 @@ export interface Notification {
   readAt: string | null;
   createdAt: string;
 }
+
+/** What a notification says, in its push and its inbox row (notification-texts.ts). */
+export interface NotificationText {
+  title: string;
+  text: string;
+}
+
+/** A notification as its recipient reads it, with its words, which are not stored. */
+export type InboxNotification = Notification & NotificationText;
 
 /** A notification to store; one per `dedupeKey`, so a sender that runs twice notifies once. */
 export interface NewNotification {

@@ -12,13 +12,14 @@ import type { CodeDelivery } from '../types/code-delivery.ts';
 import type { DeviceRegistration } from '../types/device-token.ts';
 import {
   inboxOnlyTypes,
+  type InboxNotification,
   type NewNotification,
   type Notification,
   type NotificationPayload,
   type NotificationType,
 } from '../types/notification.ts';
 import { PUSH_BATCH_LIMIT, type PushTicket } from '../types/push.ts';
-import { pushContent } from './push-content.ts';
+import { notificationText } from './notification-texts.ts';
 
 const DELIVER_JOB = 'notifications.deliver';
 // A matching round notifies many users at once; one job per poll would deliver one notification every 2 s.
@@ -87,18 +88,19 @@ export class NotificationsService implements OnModuleInit {
     return created;
   }
 
-  /** The account's inbox, newest first. */
-  async listMine(accountId: string, page: PageRequest): Promise<Page<Notification>> {
-    return this.notificationsRepository.findByAccount(accountId, page);
+  /** The account's inbox, newest first, each notification with its words. */
+  async listMine(accountId: string, page: PageRequest): Promise<Page<InboxNotification>> {
+    const found = await this.notificationsRepository.findByAccount(accountId, page);
+    return { ...found, items: found.items.map(withText) };
   }
 
   /** Marks the account's own notification read; reading it again keeps the first time. */
-  async markRead(accountId: string, id: string): Promise<Notification> {
+  async markRead(accountId: string, id: string): Promise<InboxNotification> {
     const notification = await this.notificationsRepository.markRead(accountId, id);
     if (!notification) {
       throw new DomainError('NOT_FOUND', 'Notification not found');
     }
-    return notification;
+    return withText(notification);
   }
 
   /**
@@ -140,7 +142,8 @@ export class NotificationsService implements OnModuleInit {
       await this.notificationsRepository.updatePushStatus(notificationId, 'pending', 'skipped');
       return;
     }
-    const content = pushContent(notification);
+    const { title, text } = notificationText(notification);
+    const content = { title, body: text, data: { notificationId: notification.id, type: notification.type } };
     const tickets: PushTicket[] = [];
     for (let start = 0; start < devices.length; start += PUSH_BATCH_LIMIT) {
       const batch = devices.slice(start, start + PUSH_BATCH_LIMIT);
@@ -158,4 +161,8 @@ export class NotificationsService implements OnModuleInit {
     const delivered = tickets.some(({ status }) => status === 'ok');
     await this.notificationsRepository.updatePushStatus(notificationId, 'pending', delivered ? 'sent' : 'failed');
   }
+}
+
+function withText(notification: Notification): InboxNotification {
+  return { ...notification, ...notificationText(notification) };
 }
