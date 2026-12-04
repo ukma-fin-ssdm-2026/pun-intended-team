@@ -2,7 +2,7 @@
 // AI Usage: onboarding carousel from the Figma "В1 Онбординг · Події", "В2 · Як це працює" and "В3 · Безпека" frames;
 // reviewed by Daryna Halytska.
 import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -18,10 +18,13 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { EventsCollage } from '@/components/onboarding/events-collage';
+import { LandingPage } from '@/components/onboarding/landing-page';
+import { rules, steps, type OnboardingLinks } from '@/components/onboarding/onboarding-content';
 import { Button } from '@/components/ui/button';
 import { CoralGradient } from '@/components/ui/coral-gradient';
 import { Glass } from '@/components/ui/glass';
-import { Icon, type IconName } from '@/components/ui/icon';
+import { Icon } from '@/components/ui/icon';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { setGuest } from '@/state/session';
 import { colors } from '@/styles/tokens';
@@ -32,27 +35,10 @@ const ACTIONS_BOTTOM = 34;
 // В1's text sits 20 px above the step indicator.
 const INTRO_GAP = 20;
 
-const steps: { icon: IconName; title: string; note: string; accent?: boolean }[] = [
-  { icon: 'home', title: '1. Обери подію', note: 'Концерти, виставки, лекції у твоєму місті' },
-  { icon: 'matches', title: '2. Що ти шукаєш?', note: 'Компанію на вечір, дружбу чи побачення' },
-  {
-    icon: 'check',
-    title: '3. Прийми метч',
-    note: 'Ми підберемо тобі найцікавішу компанію. Далі все в твоїх руках.',
-    accent: true,
-  },
-];
-
-const rules: { icon: IconName; text: string }[] = [
-  { icon: 'user', text: 'Лише для людей від 18 років' },
-  { icon: 'send', text: 'Твої контакти побачить лише взаємний метч' },
-  { icon: 'danger', text: 'Модератори стежать за порядком і реагують на кожну скаргу' },
-];
-
 // "01 Перехід у фон" of В1: the collage fades into the ink background by 60% of its 420 px.
 function CollageFade() {
   return (
-    <Svg width="100%" height={420} style={{ position: 'absolute', top: 300, left: 0, pointerEvents: 'none' }}>
+    <Svg width="100%" height={420} pointerEvents="none" style={{ position: 'absolute', top: 300, left: 0 }}>
       <Defs>
         <LinearGradient id="onboarding-fade" x1="0" y1="0" x2="0" y2="1">
           <Stop offset={0} stopColor={colors.brand.ink} stopOpacity={0} />
@@ -64,27 +50,36 @@ function CollageFade() {
   );
 }
 
-type ActionsProps = {
+type ActionsProps = OnboardingLinks & {
   page: number;
   onDot: (page: number) => void;
   onNext: () => void;
-  onSignUp: () => void;
-  onSignIn: () => void;
-  onGuest: () => void;
-  onOrganizations: () => void;
+  // The space under the actions.
+  bottom: number;
+  // The height of the actions without the space under them.
   onHeight: (height: number) => void;
 };
 
 // "02 Дії" stays in place while the slides move: the step indicator only moves its active dot, and the main button is
 // "Далі" until В3, where it becomes "Зареєструватися". Figma spaces it 18 px apart (В2, В3).
-function Actions({ page, onDot, onNext, onSignUp, onSignIn, onGuest, onOrganizations, onHeight }: ActionsProps) {
-  const insets = useSafeAreaInsets();
+function Actions({
+  page,
+  onDot,
+  onNext,
+  onSignUp,
+  onSignIn,
+  onGuest,
+  onOrganizations,
+  bottom,
+  onHeight,
+}: ActionsProps) {
   const last = page === PAGES - 1;
   return (
     <View
       className="absolute bottom-0 left-0 right-0 items-center gap-[18px] px-5"
-      style={{ paddingBottom: Math.max(ACTIONS_BOTTOM, insets.bottom), pointerEvents: 'box-none' }}
-      onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
+      pointerEvents="box-none"
+      style={{ paddingBottom: bottom }}
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height - bottom)}
     >
       <View className="flex-row items-center gap-1.5">
         {Array.from({ length: PAGES }, (_, index) => (
@@ -124,14 +119,14 @@ function Actions({ page, onDot, onNext, onSignUp, onSignIn, onGuest, onOrganizat
   );
 }
 
-export default function OnboardingScreen() {
-  const router = useRouter();
+function Carousel(links: OnboardingLinks) {
   const { width } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useSharedValue(0);
   const [page, setPage] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
-  useStatusBarStyle('light');
+  const insets = useSafeAreaInsets();
+  const actionsBottom = Math.max(ACTIONS_BOTTOM, insets.bottom);
 
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.value = event.contentOffset.x;
@@ -149,11 +144,17 @@ export default function OnboardingScreen() {
     opacity: interpolate(offset.value, [0, width], [1, 0], Extrapolation.CLAMP),
   }));
 
+  // A new slide width (a resized window, a rotated phone) keeps the current slide in view.
+  useEffect(() => {
+    scroll.current?.scrollTo({ x: page * width, animated: false });
+    // Only the width: a page change scrolls by itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width]);
+
   const goTo = (target: number) => scroll.current?.scrollTo({ x: target * width, animated: true });
 
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ headerShown: false }} />
       <View className="absolute inset-0">
         <CoralGradient preset="screen" />
       </View>
@@ -163,7 +164,6 @@ export default function OnboardingScreen() {
           inkStyle,
         ]}
       />
-
       <Animated.ScrollView
         ref={scroll}
         horizontal
@@ -177,7 +177,7 @@ export default function OnboardingScreen() {
           <CollageFade />
           <View
             className="absolute left-0 right-0 items-center gap-3 px-5"
-            style={{ bottom: actionsHeight + INTRO_GAP }}
+            style={{ bottom: actionsBottom + actionsHeight + INTRO_GAP }}
           >
             <Text accessibilityRole="header" className="text-center font-inter-bold text-display text-text-on-dark">
               {'Обери подію,\nа ми знайдемо компанію'}
@@ -198,7 +198,7 @@ export default function OnboardingScreen() {
               </Text>
             </View>
             <View className="gap-3">
-              {steps.map((step) => (
+              {steps.map((step, index) => (
                 <Glass
                   key={step.title}
                   className="py-4 pl-3.5 pr-4"
@@ -219,7 +219,7 @@ export default function OnboardingScreen() {
                       />
                     </View>
                     <View className="flex-1 gap-[3px]">
-                      <Text className="font-inter-semibold text-title text-text-on-dark">{step.title}</Text>
+                      <Text className="font-inter-semibold text-title text-text-on-dark">{`${index + 1}. ${step.title}`}</Text>
                       <Text className="font-inter text-caption text-text-on-dark-muted">{step.note}</Text>
                     </View>
                   </View>
@@ -255,22 +255,40 @@ export default function OnboardingScreen() {
           </View>
         </View>
       </Animated.ScrollView>
-
       <Actions
+        {...links}
         page={page}
         onDot={goTo}
         onNext={() => goTo(page + 1)}
-        onSignUp={() => router.push('/sign-up')}
-        onSignIn={() => router.push('/sign-in')}
-        // A guest starts a new history on the catalog (01.2).
-        onGuest={() => {
-          setGuest(true);
-          if (router.canDismiss()) router.dismissAll();
-          router.replace('/');
-        }}
-        onOrganizations={() => router.push('/for-organizations')}
+        bottom={actionsBottom}
         onHeight={setActionsHeight}
       />
     </View>
+  );
+}
+
+// A phone gets the В1–В3 carousel, a computer's browser the same content as a landing page.
+export default function OnboardingScreen() {
+  const router = useRouter();
+  const isDesktop = useIsDesktop();
+  useStatusBarStyle('light');
+
+  const links: OnboardingLinks = {
+    onSignUp: () => router.push('/sign-up'),
+    onSignIn: () => router.push('/sign-in'),
+    // A guest starts a new history on the catalog (01.2).
+    onGuest: () => {
+      setGuest(true);
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/');
+    },
+    onOrganizations: () => router.push('/for-organizations'),
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      {isDesktop ? <LandingPage {...links} /> : <Carousel {...links} />}
+    </>
   );
 }

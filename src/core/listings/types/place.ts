@@ -18,3 +18,9 @@ export interface PlaceDescription {
 export interface ListingPlace extends PlaceDescription {
   location: Point;
 }
+
+/** A match for text typed into the place picker's search: a catalog venue, or a place or an address from the map. */
+export interface PlaceSuggestion extends ListingPlace {
+  /** The catalog venue; null for a place from the map. */
+  venueId: string | null;
+}

@@ -306,11 +306,15 @@ The page of `GET /api/v1/events` carries `lastUpdatedAt` for the "last updated" 
 
 | Parameter | Type | Default | Out of range |
 |---|---|---|---|
-| `categoryId` | UUID | any category | — |
+| `categoryIds` | UUIDs, repeated (`categoryIds=a&categoryIds=b`) or comma-separated (`categoryIds=a,b`) | any category | More than 20, or one that is not a UUID: `400`. An unknown id matches no event |
 | `from` | date | today | Before today: clamped to today, the catalog shows only upcoming events (FR-006) |
 | `to` | date | end of the catalog window (today + 28 days) | Past the window: clamped to its end. Before `from`: `400` |
 | `venueId` | UUID | any venue; used when a map pin is tapped (FR-013) | — |
+| `lat`, `lng`, `radiusKm` | numbers: a point and a radius in kilometres | anywhere | Only together, else `400`. `lat` outside −90…90, `lng` outside −180…180, `radiusKm` not above 0 or above 50: `400` |
+| `maxPrice` | integer: hryvnias, `0` for free events | any price | Negative, not a whole number or above 1 000 000: `400`. Events with an unknown price are left out |
 | `limit`, `offset` | integer | see [pagination](#pagination) | `limit` above 20: `400` |
+
+The filters combine: an event shows when its category is any of `categoryIds`, it is at `venueId`, its venue is within `radiusKm` of `lat`, `lng`, its lowest price is at most `maxPrice`, and it overlaps the days from `from` to `to`. The distance is the great-circle distance to the venue's coordinates; the order stays soonest first, also with a point. For example, `GET /api/v1/events?categoryIds=<concerts>,<exhibitions>&lat=50.450&lng=30.524&radiusKm=3&from=2026-12-05&to=2026-12-06` lists the concerts and exhibitions of that weekend within 3 km of Maidan. The app rounds the user's coordinates to 3 decimals (about 100 m) before it sends them. Districts are not a filter yet: venues carry no district.
 
 Dates are clamped because a user scrolling the date picker too far should just see the events that exist. `limit` is rejected because only a script asks for more than a page, and it should learn the cap rather than be silently short-changed.
 
@@ -359,6 +363,7 @@ An organization publishes events only at its own venues (FR-009), so it adds the
 | `PUT` | `/api/v1/listings/{id}/like` | Signed-in user | `200` `{ likeCount, liked }` | `400`, `401`, `404` |
 | `DELETE` | `/api/v1/listings/{id}/like` | Signed-in user | `200` `{ likeCount, liked }` | `400`, `401`, `404` |
 | `GET` | `/api/v1/places/reverse?lat&lng` | Signed-in user | `200` `{ name, address }` | `400`, `401`, `404`, `422`, `503` |
+| `GET` | `/api/v1/places/search?q` | Signed-in user | `200` `{ items: [{ name, address, location, venueId }] }` | `400`, `401`, `503` |
 | `POST` | `/api/v1/listings/{id}/requests` | Signed-in user with a complete profile | `201` the request + `Location` header | `400`, `401`, `404`, `409`, `422` |
 | `GET` | `/api/v1/me/listing-requests` | Signed-in user | `200` a page of requests on the caller's listings | `400`, `401` |
 | `GET` | `/api/v1/listing-requests/{id}` | The requester or the listing's author | `200` the request | `400`, `401`, `404` |
@@ -367,6 +372,8 @@ An organization publishes events only at its own venues (FR-009), so it adds the
 | `GET` | `/api/v1/listing-requests/{id}/contacts` | Both sides of an accepted request | `200` `{ phone, linkedAccounts }` | `400`, `401`, `404`, `422` |
 
 `GET /places/reverse` names the point the Д2.1 place picker settles on: `name` is the place or the building there, else the street and the house; `address` is the street, the house and the district. It asks OpenStreetMap's Nominatim (`/reverse`, Ukrainian names, building zoom; data © OpenStreetMap contributors, ODbL) behind the `PlaceLookup` port, and answers points it was asked about in the last day from memory (rounded to 5 decimals, about a metre). Nominatim's policy allows one request a second for the whole app, and the import geocodes venues from the same address, so the API sends at most one every 2 seconds and the import the same (`NOMINATIM_REQUEST_INTERVAL_MS`); callers asking for the same point at once share one request. Each account may look up 30 points a minute (`PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE`; per IP for a caller without an account), then `429 RATE_LIMITED`. `lat` and `lng` are decimal numbers; a missing, empty or non-numeric one, or one out of range, is `400 VALIDATION_ERROR`. Nothing there is `404 NOT_FOUND`; a point outside Kyiv `422 PLACE_OUTSIDE_CITY`; Nominatim unreachable or failing, or 5 other points already waiting for it (about 10 seconds), `503 PLACE_LOOKUP_UNAVAILABLE` at once, and the app lets the user type the name. Guests cannot call it, since only a signed-in user posts listings.
+
+`GET /places/search` is the place picker's search: for `q` of 2 to 100 characters it returns at most 10 suggestions, first up to 5 catalog venues whose name or address contains the text (`venueId` set), then places and addresses from Nominatim's `/search` inside Kyiv's box (`venueId` null), leaving out a place named as one of the venues. It shares `/reverse`'s client, so the one request a second covers both, and answers the same text (case and spaces aside) from memory for an hour. Nothing found is an empty list; Nominatim unreachable or failing is `503 PLACE_LOOKUP_UNAVAILABLE`. Signed-in users only, as `/places/reverse`.
 
 **Likes.** The heart on a post card. `PUT …/like` likes an active listing and `DELETE …/like` takes the like back; both are idempotent, so a second like or an unlike without a like changes nothing and answers `200` as the first did. The author may like their own listing. A listing that is not active, removed or unknown, is a `404` to both. Each answers the listing's `likeCount` and the caller's `liked` after the change, which the app shows in place of its optimistic guess. Guests cannot like, as they cannot read listings.
 
@@ -551,7 +558,7 @@ Every error has the `ErrorResponse` body: `{ "error": { "code", "message", "deta
 | `422 Unprocessable Content` | one code per business rule | The body is valid, but a business rule forbids the action |
 | `429 Too Many Requests` | `RATE_LIMITED` | A rate limit was hit (SEC-007), with `Retry-After` in seconds: the auth endpoints per IP, `GET /places/reverse` per account ([catalog access](../architecture/mechanisms/catalog-access.md), rule 4) |
 | `500 Internal Server Error` | `INTERNAL_ERROR` | Anything unexpected; details are logged, never returned |
-| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE`, `PLACE_LOOKUP_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: `POST /auth/register` while codes to phone numbers are switched off (`MESSAGING_PROVIDER=disabled`) or TurboSMS refused the SMS, and `POST /auth/password-reset` while codes are switched off; a reset SMS goes out after the answer, so its failure is only logged. `PLACE_LOOKUP_UNAVAILABLE`: `GET /places/reverse` cannot reach OpenStreetMap, or too many lookups are waiting for it |
+| `503 Service Unavailable` | `SERVICE_UNAVAILABLE`, `PHONE_CODES_UNAVAILABLE`, `PLACE_LOOKUP_UNAVAILABLE` | `SERVICE_UNAVAILABLE`: a database call ran out of time (no free connection, or a statement or lock wait over its limit); the cause is logged, never returned, and the client may retry later. `PHONE_CODES_UNAVAILABLE`: `POST /auth/register` while codes to phone numbers are switched off (`MESSAGING_PROVIDER=disabled`) or TurboSMS refused the SMS, and `POST /auth/password-reset` while codes are switched off; a reset SMS goes out after the answer, so its failure is only logged. `PLACE_LOOKUP_UNAVAILABLE`: `GET /places/reverse` or `GET /places/search` cannot reach OpenStreetMap, or too many lookups are waiting for it |
 
 **No `403`.** A caller who may not access a resource gets the same `404` as if it did not exist, so the API never reveals that it exists (SEC-001, e.g. a match that is not mutual yet).
 

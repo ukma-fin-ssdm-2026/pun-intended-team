@@ -245,7 +245,7 @@ export interface paths {
         };
         /**
          * Browse the event catalog
-         * @description Browse the event catalog: published events in the catalog window, soonest first. `lastUpdatedAt` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
+         * @description Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event shows when it is in any of `categoryIds`, at `venueId`, within `radiusKm` of `lat`, `lng`, costs at most `maxPrice` and is on the days from `from` to `to`. `lastUpdatedAt` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
          */
         get: operations["listEvents"];
         put?: never;
@@ -1032,6 +1032,26 @@ export interface paths {
          * @description Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
          */
         get: operations["reversePlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a place for a listing by name or address
+         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+         */
+        get: operations["searchPlaces"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3659,6 +3679,47 @@ export interface components {
             address: string;
         };
         /**
+         * @example {
+         *       "items": [
+         *         {
+         *           "name": "Мистецький Арсенал",
+         *           "address": "вул. Лаврська, 10-12",
+         *           "location": {
+         *             "lat": 50.4357,
+         *             "lng": 30.5555
+         *           },
+         *           "venueId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+         *         },
+         *         {
+         *           "name": "Арсенальна",
+         *           "address": "вулиця Івана Мазепи, Печерський район",
+         *           "location": {
+         *             "lat": 50.4442,
+         *             "lng": 30.5452
+         *           },
+         *           "venueId": null
+         *         }
+         *       ]
+         *     }
+         */
+        PlaceSearchResults: {
+            /** @description Catalog venues first, then places and addresses from OpenStreetMap; empty when nothing matches */
+            items: components["schemas"]["PlaceSuggestion"][];
+        };
+        /** @description A match for the place picker’s search: a catalog venue, or a place in Kyiv from OpenStreetMap */
+        PlaceSuggestion: {
+            /** @description The place or the building, else the street and the house */
+            name: string;
+            /** @description Street, house and district; may be empty */
+            address: string;
+            location: components["schemas"]["Point"];
+            /**
+             * Format: uuid
+             * @description The catalog venue; null for a place or an address from OpenStreetMap
+             */
+            venueId: string | null;
+        };
+        /**
          * @description The caller’s request to be matched in one session of an event
          * @example {
          *       "id": "4c8e2a6d-0b3f-4d5e-9a7c-1e3f5b7d9a11",
@@ -5338,10 +5399,18 @@ export interface operations {
                 limit?: number;
                 /** @description Items to skip */
                 offset?: number | null;
-                /** @description Only events of this category */
-                categoryId?: string;
+                /** @description Only events of any of these categories, at most 20: repeated (`categoryIds=a&categoryIds=b`) or comma-separated (`categoryIds=a,b`). An unknown id matches no event */
+                categoryIds?: string[];
                 /** @description Only events at this venue, e.g. after tapping its map pin */
                 venueId?: string;
+                /** @description Latitude of the point; only with lng and radiusKm */
+                lat?: number | null;
+                /** @description Longitude of the point; only with lat and radiusKm */
+                lng?: number | null;
+                /** @description Only events whose venue is within this many kilometres of lat, lng; at most 50 */
+                radiusKm?: number;
+                /** @description Only events whose lowest ticket price is at most this many hryvnias; 0: free events. Events with an unknown price are left out */
+                maxPrice?: number | null;
                 /** @description First day, Kyiv time; earlier dates count as today */
                 from?: string;
                 /** @description Last day, Kyiv time; later dates count as the end of the catalog window */
@@ -7866,6 +7935,56 @@ export interface operations {
                 };
             };
             /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached, or too many lookups are waiting for it; the user can name the place */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchPlaces: {
+        parameters: {
+            query: {
+                /** @description What the user typed: a place, a venue or an address, 2 characters or more */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matches, possibly none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceSearchResults"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can move the map instead */
             503: {
                 headers: {
                     [name: string]: unknown;

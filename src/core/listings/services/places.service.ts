@@ -1,14 +1,22 @@
 // Written with the help of Claude
 import { Injectable, Logger } from '@nestjs/common';
+import { VenuesService } from '../../catalog/services/venues.service.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import { PlaceLookup } from '../adapters/place-lookup.ts';
-import type { PlaceDescription, Point } from '../types/place.ts';
+import type { ListingPlace, PlaceDescription, PlaceSuggestion, Point } from '../types/place.ts';
 import { requireCoordinatesInKyiv } from './place-area.ts';
 
 /** Points closer than about a metre are one point: 5 decimal places of a degree. */
 const PRECISION = 5;
 const CACHE_SIZE = 1000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+/** A search is shorter than this and asks nothing. */
+export const SEARCH_MIN_LENGTH = 2;
+/** Catalog venues first, at most this many; then places from the map, all together at most SEARCH_LIMIT. */
+const SEARCH_VENUES = 5;
+const SEARCH_LIMIT = 10;
+/** Typed text changes quickly and the map's places change slowly: searches are kept an hour. */
+const SEARCH_CACHE_TTL_MS = 60 * 60 * 1000;
 /**
  * Lookups of different points that may wait for the lookup service at once. It answers one request every two seconds,
  * so the last of them waits about ten seconds; one more is refused at once rather than queued behind them.
@@ -24,9 +32,51 @@ export const MAX_WAITING_LOOKUPS = 5;
 export class PlacesService {
   private readonly logger = new Logger(PlacesService.name);
   private readonly cache = new Map<string, { found: PlaceDescription | undefined; at: number }>();
+  private readonly searches = new Map<string, { found: ListingPlace[]; at: number }>();
   private readonly waiting = new Map<string, Promise<PlaceDescription | undefined>>();
 
-  constructor(private readonly placeLookup: PlaceLookup) {}
+  constructor(
+    private readonly placeLookup: PlaceLookup,
+    private readonly venuesService: VenuesService,
+  ) {}
+
+  /**
+   * What the place picker's search offers for the text: catalog venues whose name or address matches, then places and
+   * addresses in Kyiv from the map, without a map place that repeats a venue's name. A text shorter than two characters
+   * finds nothing. PLACE_LOOKUP_UNAVAILABLE when the map's search cannot be reached.
+   */
+  async search(text: string, now = Date.now()): Promise<PlaceSuggestion[]> {
+    const query = text.trim().replace(/\s+/g, ' ');
+    if (query.length < SEARCH_MIN_LENGTH) {
+      return [];
+    }
+    const venues = (await this.venuesService.search({ search: query }, { limit: SEARCH_VENUES, offset: 0 })).items;
+    const fromMap = await this.searchMap(query, now);
+    const venueNames = new Set(venues.map((venue) => venue.name.toLocaleLowerCase('uk')));
+    return [
+      ...venues.map(({ id, name, address, location }) => ({ name, address, location, venueId: id })),
+      ...fromMap
+        .filter((place) => !venueNames.has(place.name.toLocaleLowerCase('uk')))
+        .map((place) => ({ ...place, venueId: null })),
+    ].slice(0, SEARCH_LIMIT);
+  }
+
+  private async searchMap(query: string, now: number): Promise<ListingPlace[]> {
+    const key = query.toLocaleLowerCase('uk');
+    const cached = this.searches.get(key);
+    if (cached && now - cached.at < SEARCH_CACHE_TTL_MS) {
+      return cached.found;
+    }
+    let found: ListingPlace[];
+    try {
+      found = await this.placeLookup.search(query);
+    } catch (error) {
+      this.logger.warn(`Place search failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new DomainError('PLACE_LOOKUP_UNAVAILABLE', 'The place lookup is unavailable; try again later');
+    }
+    remember(this.searches, key, { found, at: now });
+    return found;
+  }
 
   /**
    * NOT_FOUND when nothing is there; PLACE_LOOKUP_UNAVAILABLE when the lookup service cannot be reached, or when
@@ -70,14 +120,18 @@ export class PlacesService {
   }
 
   private remember(key: string, found: PlaceDescription | undefined, at: number): void {
-    // A Map keeps insertion order: the first key is the oldest.
-    this.cache.delete(key);
-    this.cache.set(key, { found, at });
-    if (this.cache.size > CACHE_SIZE) {
-      const [oldest] = this.cache.keys();
-      if (oldest !== undefined) {
-        this.cache.delete(oldest);
-      }
+    remember(this.cache, key, { found, at });
+  }
+}
+
+/** Keeps at most CACHE_SIZE entries; a Map keeps insertion order, so the first key is the oldest. */
+function remember<T>(cache: Map<string, T>, key: string, value: T): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > CACHE_SIZE) {
+    const [oldest] = cache.keys();
+    if (oldest !== undefined) {
+      cache.delete(oldest);
     }
   }
 }

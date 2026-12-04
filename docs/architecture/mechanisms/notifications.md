@@ -39,7 +39,7 @@ The user reads the inbox with `GET /me/notifications` and marks a row read with 
 
 ## Not Done
 
-Push receipts (Expo's delivery check about 15 minutes later), so a token whose receipt says `DeviceNotRegistered` stays until a later send; in the app, reading the inbox again while its screen stays open (it is read when the screen opens), opening the notification a push was tapped for, and showing a push while the app is in front, which Android then hides; push on iOS; a cleanup of expired sessions, so the device of a session that expired, rather than ended, still gets pushes.
+Push receipts (Expo's delivery check about 15 minutes later), so a token whose receipt says `DeviceNotRegistered` stays until a later send; in the app, reading the inbox again while its screen stays open (it is read when the screen opens), opening the notification a push was tapped for, and showing a push while the app is in front, which Android then hides; push on iOS, deferred because Apple gives push keys only to a paid Apple Developer account; a cleanup of expired sessions, so the device of a session that expired, rather than ended, still gets pushes.
 
 ## Catalogue
 
