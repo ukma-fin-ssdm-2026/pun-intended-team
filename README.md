@@ -136,6 +136,7 @@ For a production build: `npm run build`, then `npm start`.
 | `DATA_ENCRYPTION_KEY_FILE` | — | Key that encrypts phone numbers and dates of birth in the database (SEC-003), created by `npm run keys:generate`; the server does not start without it. Losing or changing it makes the stored values unreadable |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each sign-in, registration, code and password endpoint and to `refresh` (SEC-007) |
 | `PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/reverse`, the place picker's lookup |
+| `PLACE_SEARCH_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/search`, the place picker's search, counted apart from the lookup |
 | `NOMINATIM_REQUEST_INTERVAL_MS` | `2000` | Least time between two Nominatim requests, in the API and in the import each, so that together they keep to Nominatim's 1 a second ([external services](docs/operations/external-services.md)) |
 | `TRUST_PROXY` | — | The reverse proxy whose `X-Forwarded-For` the per-IP limits trust: a hop count, `loopback`, `uniquelocal` or CIDRs; `true` is refused. Unset without a proxy; staging sets `uniquelocal` |
 | `GOOGLE_CLIENT_IDS` | — | Comma-separated client ids of every Google OAuth client the app signs in with (web, iOS, Android); unset turns Google sign-in off, which production refuses |
