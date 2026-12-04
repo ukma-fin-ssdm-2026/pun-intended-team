@@ -64,7 +64,7 @@ On 3 December 2026 the unit level has 1723 API tests and 319 app tests, and the 
 Testing under this plan is complete when all of the following hold:
 
 - Every row for a feature that is built is **done** and passes in CI: the `CI passed` job is green on `main`.
-- Rows for features not built yet become due once the feature is implemented: TC-37 with the expiry of proposals. TC-10 is due now that staging exists; so far it has been run only locally.
+- TC-37 is due now that proposals expire. TC-10 is due now that staging exists; so far it has been run only locally.
 - The coverage gate passes: at least 90% of lines and 80% of branches over all tests (`npm run test:coverage`, set in `mcr.config.mjs`).
 - No critical defect is open.
 
@@ -180,6 +180,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-106 | `failureMessage`, `failureSnackbar` (client) | Unit | Negative | A `429` says «Забагато запитів» and to try again in a minute; no connection and other failures keep their lines | Oleh Moshenskyi | SEC-007, INTC-004 | done |
 | TC-107 | `MatchingService`, `MatchesService`, `respondSoonAt`, `NotificationsService` | Unit | Positive | A proposal tells both users in its transaction, and so does the second acceptance; a decline tells only the other user. The reminder to respond is planned 4 hours before `validUntil`, halfway for a proposal under 8 hours, and reaches only whoever has not answered; a mutual, declined, cancelled or expired proposal gets none | Viktoriia Baran | FR-023 | done |
 | TC-108 | `POST /matches/{id}/accept`, `…/decline`, `matching.respond_soon`, `GET /me/notifications` | Integration | Positive | Both users of a proposal find `match_proposed` in their inbox and `match_mutual` once both accept; after a decline only the other finds `not_a_match`; the reminder job reaches only the user who has not accepted | Viktoriia Baran | FR-023 | done |
+| TC-109 | `MatchingService.expire`, `expireOverdue`, `ApplicationsService.resume` | Unit | Negative | An unanswered proposal expires under the event lock: a user who accepted returns to the pool and gets `not_a_match`, each user who did not answer is paused with `continue_matching`, or removed with `removed_from_matching` at the second strike, or ends with no match when no day is open; an answered or early proposal is left alone; the hourly sweep plans the expiry of proposals an hour overdue; only a paused application can be resumed | Viktoriia Baran | FR-020, FR-023 | done |
+| TC-110 | `matching.expire`, `POST /applications/{id}/resume`, `matching.cutoff` | Integration | Negative | After expiry the user who accepted is `in_pool` and the other `paused`, with the inbox items of each; the two are never proposed again; a resumed user's second unanswered proposal removes them and they may apply again with no strikes; a paused application ends `no_match` at the cutoff | Viktoriia Baran | FR-020, FR-023 | done |
 
 Owners marked TBD are assigned when the team schedules the test.
 

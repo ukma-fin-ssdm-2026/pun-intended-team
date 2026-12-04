@@ -34,8 +34,8 @@ This section and the next describe the target design. The **Status** column says
 | identity | Registration by code, password and Google sign-in ([ADR-007](decisions/ADR-007.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | built |
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
-| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — proposals do not expire and there are no strikes, see `matching.expire` in I3 (#559); a ban does not cancel matches (#558) |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a match proposed, mutual or declined, "respond soon", a report received, an event change and no match found. No reminders (FR-024, #506), and no notifications of strikes, which come with expiry (#559) |
+| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — a ban does not cancel matches (#558) |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a match proposed, mutual, declined or expired, "respond soon", "continue matching?" and removal from matching, a report received, an event change and no match found. No reminders (FR-024, #506) |
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
@@ -112,8 +112,9 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | Job | Producer | Consumer | Payload | When | Status |
 |---|---|---|---|---|---|
 | `matching.round` | matching | matching | `sessionId` | delayed, at each round offset | built |
-| `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool with no match | built |
-| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | partial — enqueued, but no handler: an overdue proposal only reads as `expired`, both applications stay paired, and there are no strikes (#559) |
+| `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool or paused with no match | built |
+| `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | built |
+| `matching.expire_overdue` | schedule | matching | — | hourly — enqueues `matching.expire` for pending proposals an hour past `valid_until`, whose own job is gone | built |
 | `matching.respond_soon` | matching | matching | `matchId` | delayed, 4 h before `valid_until`, halfway for a shorter proposal — notifies whoever has not answered yet | built |
 | `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders) | partial — immediate only; reminders (#506) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
