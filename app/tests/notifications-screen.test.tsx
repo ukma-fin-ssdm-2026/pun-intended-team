@@ -44,6 +44,8 @@ function aNotification(overrides: Partial<Notification> = {}): Notification {
     id: 'n1',
     type: 'report_received',
     payload: {},
+    title: 'Скаргу отримано',
+    text: 'Дякуємо. Модератор розгляне її найближчим часом.',
     readAt: null,
     createdAt: '2026-11-16T10:00:00.000Z',
     ...overrides,
@@ -80,6 +82,8 @@ function aListingRequest(overrides: Partial<ListingRequest> = {}): ListingReques
 const requestNotification = aNotification({
   type: 'listing_request',
   payload: { listingRequestId: 'r1', listingId: 'l1', displayName: 'Тарас' },
+  title: 'Тарас хоче піти з тобою',
+  text: 'Переглянь запит на своє оголошення.',
 });
 
 const loaded = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
@@ -99,7 +103,7 @@ describe('NotificationsScreen', () => {
   });
 
   // SAFE-003
-  test('shows a notification from the API by its type', async () => {
+  test('shows the title and text the API sends', async () => {
     setNotificationsState({ status: 'loaded', notifications: [aNotification()] });
 
     await render(<NotificationsScreen />);
@@ -130,7 +134,11 @@ describe('NotificationsScreen', () => {
 
   // FR-018
   test('opens the search screen of the event a "no match found" is about', async () => {
-    const notification = aNotification({ type: 'no_match_found', payload: { applicationId: 'a1', eventId: 'e1' } });
+    const notification = aNotification({
+      type: 'no_match_found',
+      title: 'Метч не знайшовся',
+      payload: { applicationId: 'a1', eventId: 'e1' },
+    });
     setNotificationsState({ status: 'loaded', notifications: [notification] });
     await render(<NotificationsScreen />);
 
@@ -142,7 +150,11 @@ describe('NotificationsScreen', () => {
 
   // matching.md, rule 6
   test('opens the search screen of the event a "continue matching?" is about, to resume it there', async () => {
-    const notification = aNotification({ type: 'continue_matching', payload: { applicationId: 'a1', eventId: 'e1' } });
+    const notification = aNotification({
+      type: 'continue_matching',
+      title: 'Шукати далі?',
+      payload: { applicationId: 'a1', eventId: 'e1' },
+    });
     setNotificationsState({ status: 'loaded', notifications: [notification] });
     await render(<NotificationsScreen />);
 
@@ -154,6 +166,7 @@ describe('NotificationsScreen', () => {
   test('opens the event a "removed from matching" is about, to apply again', async () => {
     const notification = aNotification({
       type: 'removed_from_matching',
+      title: 'Пошук зупинено',
       payload: { applicationId: 'a1', eventId: 'e1' },
     });
     setNotificationsState({ status: 'loaded', notifications: [notification] });
@@ -165,7 +178,10 @@ describe('NotificationsScreen', () => {
   });
 
   test('opens the Метчі tab from a matching notification without an event', async () => {
-    setNotificationsState({ status: 'loaded', notifications: [aNotification({ type: 'match_proposed' })] });
+    setNotificationsState({
+      status: 'loaded',
+      notifications: [aNotification({ type: 'match_proposed', title: 'Новий метч' })],
+    });
     await render(<NotificationsScreen />);
 
     await fireEvent.press(screen.getByText('Новий метч'));
@@ -242,11 +258,12 @@ describe('NotificationsScreen', () => {
       const accepted = aNotification({
         type: 'listing_request_accepted',
         payload: { listingRequestId: 'r1', listingId: 'l1', displayName: 'Олена' },
+        title: 'Олена теж хоче піти з тобою!',
       });
       setNotificationsState({ status: 'loaded', notifications: [accepted] });
       await render(<NotificationsScreen />);
 
-      await fireEvent.press(screen.getByText('Олена: запит прийнято'));
+      await fireEvent.press(screen.getByText('Олена теж хоче піти з тобою!'));
 
       expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/mutual', params: { request: 'r1' } });
     });

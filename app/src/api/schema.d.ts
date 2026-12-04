@@ -4394,6 +4394,8 @@ export interface components {
          *           "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *           "type": "report_received",
          *           "payload": {},
+         *           "title": "Скаргу отримано",
+         *           "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *           "readAt": null,
          *           "createdAt": "2026-11-15T10:00:00.000Z"
          *         }
@@ -4415,6 +4417,8 @@ export interface components {
          *       "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *       "type": "report_received",
          *       "payload": {},
+         *       "title": "Скаргу отримано",
+         *       "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *       "readAt": null,
          *       "createdAt": "2026-11-15T10:00:00.000Z"
          *     }
@@ -4427,6 +4431,10 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /** @description The title of the row, the same as its push, in Ukrainian */
+            title: string;
+            /** @description The line under the title, the same as the body of its push */
+            text: string;
             /**
              * Format: date-time
              * @description When the caller first marked it read; null while unread
@@ -4436,7 +4444,7 @@ export interface components {
             createdAt: string;
         };
         /**
-         * @description What the notification is about; the app picks the text by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
+         * @description What the notification is about; the app picks its icon and where a tap leads by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
          * @enum {string}
          */
         NotificationType: "match_proposed" | "match_mutual" | "respond_soon" | "not_a_match" | "match_cancelled" | "continue_matching" | "removed_from_matching" | "no_match_found" | "event_reminder" | "event_changed" | "report_received" | "listing_request" | "listing_request_accepted";
