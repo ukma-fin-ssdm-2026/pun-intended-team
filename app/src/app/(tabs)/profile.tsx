@@ -18,15 +18,15 @@ import { CoralGradient } from '@/components/ui/coral-gradient';
 import { EventCard } from '@/components/ui/event-card';
 import { coverOf } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
+import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { Spinner } from '@/components/ui/spinner';
 import { BAR_HEIGHT, tabBarSafeArea } from '@/components/ui/tab-bar-shape';
 import { formatEventDate } from '@/dates';
-import { useEventsByIds } from '@/hooks/use-events';
+import { useFavorites } from '@/hooks/use-favorites';
 import { useProfile } from '@/hooks/use-profile';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
-import { toggleFavorite, useFavoriteIds } from '@/state/favorites';
 import { colors, desktop } from '@/styles/tokens';
 
 // "01.1 Обкладинка": 200 px high with a 56 px top padding (9 px below the iPhone 14 status bar); the avatar overlaps its
@@ -97,8 +97,31 @@ function ProfileTabs({ active, onSelect }: { active: ProfileTab; onSelect: (tab:
   );
 }
 
-function SavedEvents({ events, onOpen }: { events: Event[]; onOpen: (id: string) => void }) {
+function SavedEvents({
+  favorites,
+  onOpen,
+}: Readonly<{ favorites: ReturnType<typeof useFavorites>; onOpen: (id: string) => void }>) {
   const isDesktop = useIsDesktop();
+  const { events } = favorites;
+  if (favorites.loading) {
+    return (
+      <View className="items-center py-6">
+        <Spinner size="lg" color={colors.brand.coral} />
+      </View>
+    );
+  }
+  if (favorites.error) {
+    return (
+      <View className="items-center gap-2 px-5 py-6">
+        <Text className="text-center font-inter text-body text-text-secondary">
+          Не вдалося завантажити збережені події
+        </Text>
+        <Pressable accessibilityRole="button" onPress={favorites.reload} hitSlop={8}>
+          <Text className="font-inter-medium text-body text-brand-coral">Спробувати ще раз</Text>
+        </Pressable>
+      </View>
+    );
+  }
   const card = (event: Event) => (
     <EventCard
       key={event.id}
@@ -109,7 +132,7 @@ function SavedEvents({ events, onOpen }: { events: Event[]; onOpen: (id: string)
       cover={coverOf(event.imageUrl)}
       photo={event.photo}
       favorite
-      onToggleFavorite={() => toggleFavorite(event.id)}
+      onToggleFavorite={() => void favorites.toggle(event)}
       // The button opens the event page too, as on the catalog cards.
       onPress={() => onOpen(event.id)}
     />
@@ -194,12 +217,8 @@ export default function ProfileScreen() {
     setChosenTab(next);
     if (saved) router.setParams({ saved: undefined });
   };
-  // Each saved id is asked of the API. An event the API no longer returns is not shown.
-  const favoriteIds = useFavoriteIds();
-  const liveEvents = useEventsByIds(favoriteIds).data;
-  const savedEvents = favoriteIds
-    .map((id) => liveEvents?.find((event) => event.id === id))
-    .filter((event): event is Event => !!event);
+  const { snackbar, show } = useSnackbar();
+  const favorites = useFavorites(show);
   useStatusBarStyle('light');
   const profile = useProfile();
   const isDesktop = useIsDesktop();
@@ -326,7 +345,7 @@ export default function ProfileScreen() {
         ) : (
           <View style={container}>
             <SavedEvents
-              events={savedEvents}
+              favorites={favorites}
               onOpen={(id) => router.push({ pathname: '/events/[id]', params: { id } })}
             />
           </View>
@@ -347,6 +366,7 @@ export default function ProfileScreen() {
           router.replace('/onboarding');
         }}
       />
+      {snackbar && <Snackbar {...snackbar} />}
     </View>
   );
 }

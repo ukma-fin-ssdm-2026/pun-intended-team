@@ -2202,6 +2202,142 @@ describe('GET /api/v1/me/events', () => {
   });
 });
 
+describe('PUT /api/v1/events/{id}/save', () => {
+  const saveEvent = (token: string, id = filmNight) => call('PUT', `/api/v1/events/${id}/save`, { token });
+
+  async function savedIds(token: string): Promise<string[]> {
+    const { rows } = await withDatabase((client) =>
+      client.query(`SELECT event_id FROM saved_events WHERE account_id = $1`, [accountIdOf(token)]),
+    );
+    return rows.map((row: { event_id: string }) => row.event_id);
+  }
+
+  test('saves the event for the caller only', async () => {
+    const { token } = await newAccount();
+    const { token: otherToken } = await newAccount();
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+    assert.deepEqual(await savedIds(otherToken), []);
+  });
+
+  test('saving again changes nothing', async () => {
+    const { token } = await newAccount();
+    await saveEvent(token);
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('saving twice at once keeps one', async () => {
+    const { token } = await newAccount();
+
+    const results = await Promise.all([saveEvent(token), saveEvent(token)]);
+
+    assert.deepEqual(
+      results.map(({ status }) => status),
+      [204, 204],
+    );
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('rejects an event that does not exist with 404', async () => {
+    assertRejected(await saveEvent(tokens.user, '00000000-0000-4000-8000-000000000000'), 404, 'NOT_FOUND');
+  });
+
+  test('rejects an id that is not a UUID with 400', async () => {
+    assertInvalid(await saveEvent(tokens.user, 'not-a-uuid'), 'params', 'id');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await saveEvent(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('DELETE /api/v1/events/{id}/save', () => {
+  const unsaveEvent = (token: string, id = filmNight) => call('DELETE', `/api/v1/events/${id}/save`, { token });
+
+  test('removes only the caller’s saved event, and removing again changes nothing', async () => {
+    const { token } = await newAccount();
+    const { token: otherToken } = await newAccount();
+    for (const owner of [token, otherToken]) {
+      await call('PUT', `/api/v1/events/${filmNight}/save`, { token: owner });
+    }
+
+    assert.equal((await unsaveEvent(token)).status, 204);
+    assert.equal((await unsaveEvent(token)).status, 204);
+
+    assert.deepEqual((await call('GET', '/api/v1/me/saved-events', { token })).body.items, []);
+    const other = await call('GET', '/api/v1/me/saved-events', { token: otherToken });
+    assert.equal(other.body.items.length, 1);
+  });
+
+  test('rejects an id that is not a UUID with 400', async () => {
+    assertInvalid(await unsaveEvent(tokens.user, 'not-a-uuid'), 'params', 'id');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await unsaveEvent(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('GET /api/v1/me/saved-events', () => {
+  const listSaved = (token: string, query = '') => call('GET', `/api/v1/me/saved-events${query}`, { token });
+
+  test('is empty for a new account', async () => {
+    const { token } = await newAccount();
+
+    const res = await listSaved(token);
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body.items, []);
+  });
+
+  test('lists the last saved first, page by page', async () => {
+    const { token } = await newAccount();
+    for (const id of [filmNight, arsenalExhibition]) {
+      await call('PUT', `/api/v1/events/${id}/save`, { token });
+    }
+
+    const first = await listSaved(token, '?limit=1');
+    const second = await listSaved(token, '?limit=1&offset=1');
+
+    assert.equal(first.body.items[0].id, arsenalExhibition);
+    assert.equal(first.body.page.hasMore, true);
+    assert.equal(second.body.items[0].id, filmNight);
+    assert.equal(second.body.page.hasMore, false);
+  });
+
+  test('keeps cancelled and past events', async () => {
+    const { token } = await newAccount();
+    const past = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${inDays(-1)}T19:00:00+03:00`, endsAt: `${inDays(-1)}T21:00:00+03:00` },
+    });
+    for (const id of [cancelledFilmEvent, past.body.id]) {
+      assert.equal((await call('PUT', `/api/v1/events/${id}/save`, { token })).status, 204);
+    }
+
+    const { body } = await listSaved(token);
+
+    assert.deepEqual(
+      body.items.map((event: { id: string; status: string }) => [event.id, event.status]),
+      [
+        [past.body.id, 'published'],
+        [cancelledFilmEvent, 'cancelled'],
+      ],
+    );
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await listSaved(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
 describe('Organization venues', () => {
   const newVenue = {
     name: 'Kyiv Film Studio yard',

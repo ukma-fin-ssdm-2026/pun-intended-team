@@ -1,6 +1,7 @@
 // Written with the help of Claude
 import { deviceStorage as storage } from '@/device-storage';
 import { clearApplications } from '@/state/applications';
+import { clearFavorites } from '@/state/favorites';
 import { clearMatches } from '@/state/matches';
 import { clearNotifications } from '@/state/notifications';
 import { clearOwnOrganization } from '@/state/organization';
@@ -56,6 +57,7 @@ export async function startSession(tokens: SessionTokens, renewal = false) {
     clearProfile();
     clearApplications();
     clearMatches();
+    clearFavorites();
     clearNotifications();
     clearOwnOrganization();
   }
@@ -72,6 +74,7 @@ async function endSession() {
   clearProfile();
   clearApplications();
   clearMatches();
+  clearFavorites();
   clearNotifications();
   clearOwnOrganization();
   await storage.remove(REFRESH_TOKEN_KEY).catch(() => undefined);

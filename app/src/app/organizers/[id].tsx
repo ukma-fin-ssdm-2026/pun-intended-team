@@ -11,12 +11,13 @@ import { CardGrid } from '@/components/desktop/card-grid';
 import { EventCard } from '@/components/ui/event-card';
 import { coverOf } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
+import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatEventDate } from '@/dates';
+import { useFavorites } from '@/hooks/use-favorites';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useOrganization } from '@/hooks/use-organization';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
-import { toggleFavorite, useFavoriteIds } from '@/state/favorites';
 import { colors, shadows } from '@/styles/tokens';
 
 // "01 Навігація" starts 56 px from the top (9 px below the iPhone 14 status bar); "02 Організатор" has a 40 px bottom
@@ -41,7 +42,8 @@ export default function OrganizerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const favoriteIds = useFavoriteIds();
+  const { snackbar, show } = useSnackbar();
+  const favorites = useFavorites(show);
   const { organization, events, loading, notFound, error, reload } = useOrganization(id);
   const isDesktop = useIsDesktop();
   useStatusBarStyle('dark');
@@ -58,8 +60,8 @@ export default function OrganizerScreen() {
       place={event.venue.name}
       cover={coverOf(event.imageUrl)}
       photo={event.photo}
-      favorite={favoriteIds.includes(event.id)}
-      onToggleFavorite={() => toggleFavorite(event.id)}
+      favorite={favorites.isFavorite(event.id)}
+      onToggleFavorite={() => void favorites.toggle(event)}
       // The button opens the event page too, as on the catalog cards.
       onPress={() => openEvent(event.id)}
     />
@@ -215,6 +217,7 @@ export default function OrganizerScreen() {
         </View>
       )}
       {body}
+      {snackbar && <Snackbar {...snackbar} />}
     </View>
   );
 }

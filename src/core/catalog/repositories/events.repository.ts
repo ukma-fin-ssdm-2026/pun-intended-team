@@ -42,4 +42,13 @@ export abstract class EventsRepository {
   abstract update(id: string, changes: EventChanges & { status?: EventStatus }, tx?: Transaction): Promise<Event>;
 
   abstract setPhoto(id: string, photoId: string | null, tx?: Transaction): Promise<Event>;
+
+  /** Saving a saved event changes nothing. */
+  abstract save(accountId: string, eventId: string): Promise<void>;
+
+  /** Without a saved event, nothing changes. */
+  abstract unsave(accountId: string, eventId: string): Promise<void>;
+
+  /** The events the account saved, cancelled and past ones too; the last saved first. */
+  abstract findSaved(accountId: string, page: PageRequest): Promise<Page<Event>>;
 }
