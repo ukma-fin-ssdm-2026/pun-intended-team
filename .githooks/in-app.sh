@@ -10,14 +10,14 @@
 set -eu
 
 command=()
-while [ "$1" != "--" ]; do
+while [[ $1 != "--" ]]; do
 	command+=("$1")
 	shift
 done
 shift
 
 cd "$(dirname "$0")/../app"
-if [ ! -x "node_modules/.bin/${command[0]}" ]; then
+if [[ ! -x "node_modules/.bin/${command[0]}" ]]; then
 	echo "The app's dependencies are not installed. Run: (cd app && npm ci)" >&2
 	exit 1
 fi
