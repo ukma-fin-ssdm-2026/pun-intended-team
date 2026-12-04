@@ -8,6 +8,7 @@ const PUSH_TOKEN = 'ExponentPushToken[device-1]';
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'granted' })),
   getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ type: 'expo', data: 'ExponentPushToken[device-1]' })),
@@ -36,6 +37,22 @@ beforeEach(() => {
 });
 
 describe('registerPushToken', () => {
+  test('shows a push that arrives while the app is open, as in the background', async () => {
+    const { registerPushToken, notifications } = load('android');
+
+    await registerPushToken();
+
+    const [[{ handleNotification }]] = notifications.setNotificationHandler.mock.calls as [
+      [{ handleNotification: () => Promise<unknown> }],
+    ];
+    await expect(handleNotification()).resolves.toEqual({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    });
+  });
+
   test('registers the Expo push token of this device with the API', async () => {
     const { registerPushToken, notifications, put } = load('android');
 
@@ -82,6 +99,7 @@ describe('registerPushToken', () => {
 
     await registerPushToken();
 
+    expect(notifications.setNotificationHandler).not.toHaveBeenCalled();
     expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
   });
