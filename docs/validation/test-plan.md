@@ -177,6 +177,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-104 | Per-token limit on all endpoints | Integration | Negative | With the limit at 3, the fourth request of one guest within a minute, to any endpoint, gets `429 RATE_LIMITED` with `Retry-After`; an account keeps its count with a renewed access token, and another guest on the same address is served | Oleh Moshenskyi | SEC-007 | done |
 | TC-105 | Per-IP backstop on all endpoints | Integration | Negative | With the backstop at 3, the fourth request from one address within a minute gets `429` whatever its token, and `/health` is still served past it | Oleh Moshenskyi | SEC-007, REL-001 | done |
 | TC-106 | `failureMessage`, `failureSnackbar` (client) | Unit | Negative | A `429` says «Забагато запитів» and to try again in a minute; no connection and other failures keep their lines | Oleh Moshenskyi | SEC-007, INTC-004 | done |
+| TC-109 | `POST /auth/complete-registration` | Integration | Positive | The password sent with the date of birth signs the new account in; a password shorter than 8 characters gets `400` and leaves the registration pending, so it can be finished | Vlad Redchuk | FR-001, FR-005 | done |
+| TC-110 | `NewPasswordScreen`, `VerifyCodeScreen` (client) | Unit | Positive | В6 only verifies the code and keeps the registration token; В4.2 finishes the registration with the date of birth and the password, then opens the profile steps; an underage refusal shows under the fields and does not sign in | Vlad Redchuk | FR-005, SAFE-001 | done |
 
 Owners marked TBD are assigned when the team schedules the test.
 

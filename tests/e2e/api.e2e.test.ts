@@ -431,21 +431,18 @@ async function newRegistrant(): Promise<{ phone: string; token: string }> {
   return { phone, token: res.body.accessToken };
 }
 
-/** Registers a new number and returns its phone, access token and refresh token; the account has no password yet. */
-async function newAccount(): Promise<{ phone: string; token: string; refreshToken: string }> {
-  const { phone, token } = await newRegistrant();
-  const res = await call('POST', '/api/v1/auth/complete-registration', { token, body: { dateOfBirth: '2000-05-17' } });
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  return { phone, token: res.body.accessToken, refreshToken: res.body.refreshToken };
-}
+const REGISTRATION_PASSWORD = 'a long passphrase';
 
-/** Registers a new number with a password and returns its phone, password and access token. */
-async function newPasswordAccount(): Promise<{ phone: string; password: string; token: string }> {
-  const { phone, token } = await newAccount();
-  const password = 'a long passphrase';
-  const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
-  assert.equal(res.status, 204, JSON.stringify(res.body));
-  return { phone, password, token };
+/** Registers a new number and returns its phone, password, access token and refresh token. */
+async function newAccount(): Promise<{ phone: string; password: string; token: string; refreshToken: string }> {
+  const { phone, token } = await newRegistrant();
+  const password = REGISTRATION_PASSWORD;
+  const res = await call('POST', '/api/v1/auth/complete-registration', {
+    token,
+    body: { dateOfBirth: '2000-05-17', password },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return { phone, password, token: res.body.accessToken, refreshToken: res.body.refreshToken };
 }
 
 /** Registers a new number, links a new Google account and returns its phone, subject and tokens. */
@@ -960,7 +957,7 @@ describe('POST /api/v1/auth/guest', () => {
 
 describe('POST /api/v1/auth/sign-in', () => {
   test('returns an access token for the account', async () => {
-    const { phone, password } = await newPasswordAccount();
+    const { phone, password } = await newAccount();
 
     const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
 
@@ -972,7 +969,7 @@ describe('POST /api/v1/auth/sign-in', () => {
   });
 
   test('answers a wrong password and an unknown phone alike with 401', async () => {
-    const { phone } = await newPasswordAccount();
+    const { phone } = await newAccount();
     const wrongPassword = await call('POST', '/api/v1/auth/sign-in', {
       body: { phone, password: 'not-the-password' },
     });
@@ -986,7 +983,7 @@ describe('POST /api/v1/auth/sign-in', () => {
 
   // SEC-007: six bad sign-ins; the sixth, with the right password, is refused like a wrong one.
   test('locks an account after 5 wrong passwords, answering like a wrong password', async () => {
-    const { phone, password } = await newPasswordAccount();
+    const { phone, password } = await newAccount();
     const wrong = { phone, password: 'not-the-password' };
     for (let attempt = 1; attempt <= 5; attempt++) {
       assertRejected(await call('POST', '/api/v1/auth/sign-in', { body: wrong }), 401, 'INVALID_CREDENTIALS');
@@ -1001,7 +998,7 @@ describe('POST /api/v1/auth/sign-in', () => {
 
   // TM-09: a lock stops only password sign-in.
   test('still signs a locked account in with Google', async () => {
-    const { phone, token } = await newPasswordAccount();
+    const { phone, token } = await newAccount();
     const subject = newGoogleSubject();
     await call('PUT', '/api/v1/me/google', { token, body: { idToken: await googleIdToken(subject) } });
     await lock(phone);
@@ -1094,11 +1091,19 @@ describe('POST /api/v1/auth/complete-registration', () => {
 
     const res = await call('POST', '/api/v1/auth/complete-registration', {
       token,
-      body: { dateOfBirth: yearsAgo(18) },
+      body: { dateOfBirth: yearsAgo(18), password: REGISTRATION_PASSWORD },
     });
 
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal((await call('GET', '/api/v1/listings', { token: res.body.accessToken })).status, 200);
+  });
+
+  test('saves the password, so the new account signs in with it', async () => {
+    const { phone, password } = await newAccount();
+
+    const res = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
   });
 
   test('refuses someone who turns 18 tomorrow with 422 and removes the registration', async () => {
@@ -1106,20 +1111,20 @@ describe('POST /api/v1/auth/complete-registration', () => {
 
     const res = await call('POST', '/api/v1/auth/complete-registration', {
       token,
-      body: { dateOfBirth: yearsAgo(18, 1) },
+      body: { dateOfBirth: yearsAgo(18, 1), password: REGISTRATION_PASSWORD },
     });
 
     assertRejected(res, 422, 'UNDERAGE');
     const again = await call('POST', '/api/v1/auth/complete-registration', {
       token,
-      body: { dateOfBirth: yearsAgo(30) },
+      body: { dateOfBirth: yearsAgo(30), password: REGISTRATION_PASSWORD },
     });
     assertRejected(again, 404, 'NOT_FOUND');
   });
 
   test('refuses a finished registration with 409', async () => {
     const { token } = await newRegistrant();
-    const body = { dateOfBirth: '2000-05-17' };
+    const body = { dateOfBirth: '2000-05-17', password: REGISTRATION_PASSWORD };
     await call('POST', '/api/v1/auth/complete-registration', { token, body });
 
     assertRejected(await call('POST', '/api/v1/auth/complete-registration', { token, body }), 409, 'CONFLICT');
@@ -1130,14 +1135,33 @@ describe('POST /api/v1/auth/complete-registration', () => {
 
     const res = await call('POST', '/api/v1/auth/complete-registration', {
       token,
-      body: { dateOfBirth: '2000-02-30' },
+      body: { dateOfBirth: '2000-02-30', password: REGISTRATION_PASSWORD },
     });
 
     assertInvalid(res, 'body', 'dateOfBirth');
   });
 
+  test('rejects a password shorter than 8 characters with 400 and keeps the registration pending', async () => {
+    const { token } = await newRegistrant();
+    const body = { dateOfBirth: '2000-05-17' };
+
+    const res = await call('POST', '/api/v1/auth/complete-registration', {
+      token,
+      body: { ...body, password: 'short' },
+    });
+
+    assertInvalid(res, 'body', 'password');
+    const again = await call('POST', '/api/v1/auth/complete-registration', {
+      token,
+      body: { ...body, password: REGISTRATION_PASSWORD },
+    });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+  });
+
   test('rejects a request without a token with 401', async () => {
-    const res = await call('POST', '/api/v1/auth/complete-registration', { body: { dateOfBirth: '2000-05-17' } });
+    const res = await call('POST', '/api/v1/auth/complete-registration', {
+      body: { dateOfBirth: '2000-05-17', password: REGISTRATION_PASSWORD },
+    });
 
     assertRejected(res, 401, 'UNAUTHENTICATED');
   });
@@ -1145,7 +1169,7 @@ describe('POST /api/v1/auth/complete-registration', () => {
   test('rejects a signed-in account token with 401', async () => {
     const res = await call('POST', '/api/v1/auth/complete-registration', {
       token: tokens.user,
-      body: { dateOfBirth: '2000-05-17' },
+      body: { dateOfBirth: '2000-05-17', password: REGISTRATION_PASSWORD },
     });
 
     assertRejected(res, 401, 'UNAUTHENTICATED');
@@ -1512,7 +1536,7 @@ describe('POST /api/v1/auth/password-reset/confirm', () => {
   // SEC-007: a reset lifts the lock, so a user locked out by someone else can get back in.
   // TM-01: it also signs out whoever signed in with the old password.
   test('replaces the password, lifts a lock, ends the other sessions and signs in; the code works only once', async () => {
-    const { phone, password: oldPassword, token: earlierSession } = await newPasswordAccount();
+    const { phone, password: oldPassword, token: earlierSession } = await newAccount();
     const password = 'a new long passphrase';
     await lock(phone);
     await allowNextCode();
@@ -1550,20 +1574,10 @@ describe('POST /api/v1/auth/password-reset/confirm', () => {
 });
 
 describe('PUT /api/v1/me/password', () => {
-  const password = 'a long passphrase';
-
-  test('sets the first password of a new account, which then signs in with it', async () => {
-    const { phone, token } = await newAccount();
-
-    const res = await call('PUT', '/api/v1/me/password', { token, body: { password } });
-
-    assert.equal(res.status, 204, JSON.stringify(res.body));
-    assert.equal((await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } })).status, 200);
-  });
+  const password = REGISTRATION_PASSWORD;
 
   test('changes a password only with the right current one', async () => {
     const { phone, token } = await newAccount();
-    await call('PUT', '/api/v1/me/password', { token, body: { password } });
     const newPassword = 'another long passphrase';
 
     const withoutCurrent = await call('PUT', '/api/v1/me/password', { token, body: { password: newPassword } });
@@ -1585,7 +1599,6 @@ describe('PUT /api/v1/me/password', () => {
 
   test('ends the other sessions of the account, but not this one', async () => {
     const { phone, token } = await newAccount();
-    await call('PUT', '/api/v1/me/password', { token, body: { password } });
     const other = await call('POST', '/api/v1/auth/sign-in', { body: { phone, password } });
 
     const res = await call('PUT', '/api/v1/me/password', {
@@ -1603,7 +1616,6 @@ describe('PUT /api/v1/me/password', () => {
   // SEC-007: a stolen session must not give unlimited guesses at the password.
   test('counts wrong current passwords towards the sign-in lockout', async () => {
     const { phone, token } = await newAccount();
-    await call('PUT', '/api/v1/me/password', { token, body: { password } });
     for (let attempt = 1; attempt <= 5; attempt++) {
       await call('PUT', '/api/v1/me/password', {
         token,
@@ -6649,7 +6661,7 @@ describe('Parallel requests', () => {
 
   // SEC-007: five failures lock the account only if no one overwrites another.
   test('lock an account after 5 wrong passwords sent at once', async () => {
-    const { phone, password } = await newPasswordAccount();
+    const { phone, password } = await newAccount();
 
     await parallel(5, () => call('POST', '/api/v1/auth/sign-in', { body: { phone, password: 'not-the-password' } }));
 
