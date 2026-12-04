@@ -348,6 +348,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an event
+         * @description Add an event to the caller's saved events. Saving it again changes nothing. Needs a signed-in account; a guest token gets 401.
+         */
+        put: operations["saveEvent"];
+        post?: never;
+        /**
+         * Remove a saved event
+         * @description Remove an event from the caller's saved events. If it is not saved, nothing changes. Needs a signed-in account; a guest token gets 401.
+         */
+        delete: operations["unsaveEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/saved-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your saved events
+         * @description List the events the caller saved, the last saved first; cancelled and past ones stay in the list. Needs a signed-in account; a guest token gets 401.
+         */
+        get: operations["listSavedEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}": {
         parameters: {
             query?: never;
@@ -2704,6 +2748,55 @@ export interface components {
              * @default null
              */
             priceMax: number | null;
+        };
+        /**
+         * @example {
+         *       "items": [
+         *         {
+         *           "id": "3f1c2a9e-8b4d-4e2a-9c71-5d0e6b7a8f10",
+         *           "title": "Open-air film night: Shadows of Forgotten Ancestors",
+         *           "description": "Screening in the park, bring a blanket.",
+         *           "category": {
+         *             "id": "2d8b4f6c-0e3a-4c5d-9f7b-9a4c6e8d0f03",
+         *             "name": "Концерти"
+         *           },
+         *           "venue": {
+         *             "id": "5a1c3e5f-7b9d-4f1a-8c3e-5f7a9b1d3e05",
+         *             "name": "Natalka Park lawn",
+         *             "address": "Naberezhno-Luhova St, Kyiv",
+         *             "location": {
+         *               "lat": 50.4825,
+         *               "lng": 30.5181
+         *             }
+         *           },
+         *           "startsAt": "2026-10-17T19:00:00+03:00",
+         *           "startTimeKnown": true,
+         *           "endsAt": "2026-10-17T21:30:00+03:00",
+         *           "endTimeKnown": true,
+         *           "priceMin": 150,
+         *           "priceMax": null,
+         *           "imageUrl": null,
+         *           "photo": null,
+         *           "sourceUrl": null,
+         *           "source": "organization",
+         *           "status": "published",
+         *           "organizer": {
+         *             "id": "e1f3a5c7-9b2d-4f6e-8a0c-3d5f7b9e1a2c",
+         *             "name": "Podil Film Club",
+         *             "logo": null
+         *           }
+         *         }
+         *       ],
+         *       "page": {
+         *         "limit": 20,
+         *         "offset": 0,
+         *         "hasMore": false
+         *       }
+         *     }
+         */
+        SavedEventsPage: {
+            items: components["schemas"]["Event"][];
+            page: components["schemas"]["PageInfo"];
         };
         /**
          * @description A verified organization as anyone sees it, on its page
@@ -5759,6 +5852,136 @@ export interface operations {
             };
             /** @description `EVENT_CANCELLED`, `ORGANIZATION_NOT_VERIFIED`: as when adding a cover. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    saveEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event is saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No event with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unsaveEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event is not saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSavedEvents: {
+        parameters: {
+            query?: {
+                /** @description Items per page, at most 20 */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedEventsPage"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

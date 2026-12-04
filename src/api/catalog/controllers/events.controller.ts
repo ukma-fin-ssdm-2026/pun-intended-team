@@ -15,7 +15,9 @@ import {
   EventsPage,
   ListEventsQuery,
   ListMyEventsQuery,
+  ListSavedEventsQuery,
   MyEventsPage,
+  SavedEventsPage,
 } from '../schemas/events.ts';
 
 const ListEventsRequest = { query: ListEventsQuery } satisfies RequestSchemas;
@@ -31,6 +33,9 @@ const UploadEventPhotoRequest = {
   file: ImageFileBody,
 } satisfies RequestSchemas;
 const DeleteEventPhotoRequest = { params: EventIdParams } satisfies RequestSchemas;
+const SaveEventRequest = { params: EventIdParams } satisfies RequestSchemas;
+const UnsaveEventRequest = { params: EventIdParams } satisfies RequestSchemas;
+const ListSavedEventsRequest = { query: ListSavedEventsQuery } satisfies RequestSchemas;
 
 const PHOTO_REFUSED = {
   description:
@@ -247,5 +252,66 @@ export class EventsController {
     @CurrentAccount() account: AccountCaller,
   ): Promise<Event> {
     return this.eventsService.removePhoto(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'put',
+    path: Routes.events.save,
+    operationId: 'saveEvent',
+    summary: 'Save an event',
+    description: "Add an event to the caller's saved events. Saving it again changes nothing.",
+    tags: ['Events'],
+    access: 'user',
+    request: SaveEventRequest,
+    responses: {
+      204: { description: 'The event is saved' },
+      404: { description: 'No event with this id', schema: ErrorResponse },
+    },
+  })
+  async saveEvent(
+    @CurrentAccount() account: AccountCaller,
+    @Input() { params }: RouteInput<typeof SaveEventRequest>,
+  ): Promise<void> {
+    await this.eventsService.save(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'delete',
+    path: Routes.events.save,
+    operationId: 'unsaveEvent',
+    summary: 'Remove a saved event',
+    description: "Remove an event from the caller's saved events. If it is not saved, nothing changes.",
+    tags: ['Events'],
+    access: 'user',
+    request: UnsaveEventRequest,
+    responses: {
+      204: { description: 'The event is not saved' },
+    },
+  })
+  async unsaveEvent(
+    @CurrentAccount() account: AccountCaller,
+    @Input() { params }: RouteInput<typeof UnsaveEventRequest>,
+  ): Promise<void> {
+    await this.eventsService.unsave(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'get',
+    path: Routes.events.saved,
+    operationId: 'listSavedEvents',
+    summary: 'List your saved events',
+    description: 'List the events the caller saved, the last saved first; cancelled and past ones stay in the list.',
+    tags: ['Events'],
+    access: 'user',
+    request: ListSavedEventsRequest,
+    responses: {
+      200: { description: 'A page of events', schema: SavedEventsPage },
+    },
+  })
+  async listSavedEvents(
+    @CurrentAccount() account: AccountCaller,
+    @Input() { query }: RouteInput<typeof ListSavedEventsRequest>,
+  ): Promise<SavedEventsPage> {
+    return this.eventsService.listSaved(account.accountId, query);
   }
 }

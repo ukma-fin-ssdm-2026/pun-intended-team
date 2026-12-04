@@ -25,13 +25,13 @@ import { eventSessions, formatEventDay, formatShortDay, formatTimeRange, kyivDay
 import { useEventApplication } from '@/hooks/use-applications';
 import { useApplicationMatch } from '@/hooks/use-matches';
 import { useEvent } from '@/hooks/use-event';
+import { useFavorites } from '@/hooks/use-favorites';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useProfile } from '@/hooks/use-profile';
 import { plural } from '@/plural';
 import { priceLabel } from '@/price';
 import { openSessions } from '@/state/applications';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
-import { toggleFavorite, useFavorite } from '@/state/favorites';
 import { matchHref } from '@/state/matches';
 import { useSession } from '@/state/session';
 import { colors, desktop, shadows } from '@/styles/tokens';
@@ -175,7 +175,6 @@ export default function EventScreen() {
   const { isGuest } = session;
   // A guest sees the page under the sign-in dialog; closing the dialog leaves the page, as in the prototype.
   const [dialogOpen, setDialogOpen] = useState(isGuest);
-  const favorite = useFavorite(id);
   const [expanded, setExpanded] = useState(false);
   const profile = useProfile();
   const { application, reload: reloadApplications } = useEventApplication(id);
@@ -190,6 +189,7 @@ export default function EventScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const { snackbar, show } = useSnackbar();
+  const favorites = useFavorites(show);
   const openRequest = () => {
     setRequestKey((key) => key + 1);
     setStep('request');
@@ -479,8 +479,8 @@ export default function EventScreen() {
                 <GlassButton
                   icon="heart"
                   label="В обране"
-                  active={favorite}
-                  onPress={() => toggleFavorite(id)}
+                  active={favorites.isFavorite(id)}
+                  onPress={() => void favorites.toggle(event)}
                   blurTarget={coverRef}
                 />
               </View>
@@ -547,8 +547,8 @@ export default function EventScreen() {
           <GlassButton
             icon="heart"
             label="В обране"
-            active={favorite}
-            onPress={() => toggleFavorite(id)}
+            active={favorites.isFavorite(id)}
+            onPress={() => void favorites.toggle(event)}
             blurTarget={coverRef}
           />
         </View>

@@ -24,18 +24,21 @@ export class AuditLogService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.jobs.register<AuditRecordPayload>(AUDIT_RECORD_JOB, ({ id, payload }) => this.record(payload, id), {
-      batchSize: RECORD_BATCH_SIZE,
-    });
+    this.jobs.register<AuditRecordPayload>(
+      AUDIT_RECORD_JOB,
+      ({ id, payload, enqueuedAt }) => this.record(payload, id, enqueuedAt),
+      { batchSize: RECORD_BATCH_SIZE },
+    );
     this.jobs.register(AUDIT_RETENTION_JOB, () => this.deleteExpired());
     this.jobs.schedule(AUDIT_RETENTION_JOB, AUDIT_RETENTION_CRON);
   }
 
-  async record({ once, ...entry }: AuditRecordPayload, jobId?: string): Promise<void> {
+  /** `at` is when the job was enqueued, right after the action, so records keep the order of the actions. */
+  async record({ once, ...entry }: AuditRecordPayload, jobId?: string, at?: Date): Promise<void> {
     if (once && (await this.auditLogRepository.has(entry))) {
       return;
     }
-    await this.auditLogRepository.record(entry, jobId);
+    await this.auditLogRepository.record(entry, jobId, at);
   }
 
   async deleteExpired(now = new Date()): Promise<void> {

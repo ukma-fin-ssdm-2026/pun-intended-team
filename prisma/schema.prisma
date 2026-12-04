@@ -279,6 +279,7 @@ model Account {
   listingLikes          ListingLike[]
   reportCasesAsTarget   ReportCase[]     @relation("ReportCaseTargetAccount")
   reportCasesResolved   ReportCase[]     @relation("ReportCaseResolver")
+  savedEvents           SavedEvent[]
   reports               Report[]
   notifications         Notification[]
   deviceTokens          DeviceToken[]
@@ -500,6 +501,7 @@ model Event {
   applications Application[]
   exclusions   Exclusion[]
   listings     Listing[]
+  savedBy      SavedEvent[]
 
   @@unique([provider, externalId])
   @@map("events")
@@ -792,4 +794,16 @@ model DeviceToken {
   refreshToken RefreshToken @relation(fields: [refreshTokenId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@map("device_tokens")
+}
+
+model SavedEvent {
+  accountId String   @map("account_id") @db.Uuid
+  eventId   String   @map("event_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, eventId])
+  @@map("saved_events")
 }
