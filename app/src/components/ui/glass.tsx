@@ -33,15 +33,25 @@ type Props = {
   children?: ReactNode;
 };
 
-function BlurLayer({ blur, tone, blurTarget }: Pick<Props, 'tone' | 'blurTarget'> & { blur: number }) {
+function BlurLayer({
+  blur,
+  radius,
+  tone,
+  blurTarget,
+}: Pick<Props, 'tone' | 'blurTarget' | 'radius'> & { blur: number }) {
   const cssBlur = blur / 2;
 
   if (Platform.OS === 'web') {
-    // The exact Figma CSS; expo-blur's web view would add its own saturation and tint.
+    // The exact Figma CSS; expo-blur's web view would add its own saturation and tint. Chrome does not clip a backdrop
+    // filter by the parent's rounded overflow, so the layer has the corners itself; without them a round badge shows a
+    // dark square over a photo.
     const backdrop = `blur(${cssBlur}px)`;
     return (
       <View
-        style={[StyleSheet.absoluteFill, { backdropFilter: backdrop, WebkitBackdropFilter: backdrop } as ViewStyle]}
+        style={[
+          StyleSheet.absoluteFill,
+          { borderRadius: radius, backdropFilter: backdrop, WebkitBackdropFilter: backdrop } as ViewStyle,
+        ]}
       />
     );
   }
@@ -85,7 +95,7 @@ export function Glass({
   // content gets its own positioned View above them.
   return (
     <View className={className} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
-      <BlurLayer blur={blur} tone={tone} blurTarget={blurTarget} />
+      <BlurLayer blur={blur} radius={radius} tone={tone} blurTarget={blurTarget} />
       <View
         style={[
           StyleSheet.absoluteFill,

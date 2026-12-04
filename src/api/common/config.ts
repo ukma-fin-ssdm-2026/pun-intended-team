@@ -56,6 +56,9 @@ export const authRateLimitPerMinute = readInteger('AUTH_RATE_LIMIT_PER_MINUTE', 
 export const tokenRateLimitPerMinute = readInteger('TOKEN_RATE_LIMIT_PER_MINUTE', 100, 1);
 export const ipRateLimitPerMinute = readInteger('IP_RATE_LIMIT_PER_MINUTE', 1000, 1);
 
+// Requests per minute per account to GET /places/reverse; the app asks at most once per 600 ms pause of the map.
+export const placeLookupRateLimitPerMinute = readInteger('PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE', 30, 1);
+
 // The proxy whose X-Forwarded-For the per-IP limits trust: a hop count, or Express's addresses and
 // subnets (`loopback`, `uniquelocal`, CIDRs). Unset trusts none.
 export const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);

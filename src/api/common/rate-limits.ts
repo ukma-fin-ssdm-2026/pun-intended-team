@@ -30,9 +30,9 @@ export const RATE_LIMITS: ThrottlerOptions[] = [
     name: 'token',
     ttl: MINUTE_MS,
     limit: tokenRateLimitPerMinute,
-    skipIf: (context) => callerOf(context.switchToHttp().getRequest<object>()) === undefined,
-    getTracker: (request) => {
-      const caller = callerOf(request);
+    skipIf: (context) => callerOf(context) === undefined,
+    getTracker: (_request, context) => {
+      const caller = callerOf(context);
       return caller?.kind === 'guest' ? `guest:${caller.guestId}` : `account:${caller?.accountId ?? ''}`;
     },
     generateKey: sharedKey,

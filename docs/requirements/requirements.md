@@ -214,7 +214,7 @@ The codebase shall be shared across iOS, Android and web, and the layout shall a
 
 **FLEX-002**
 The API shall hold no session or request state in memory, so that further instances can be added without a code change if load requires it. Production starts with one instance.
-- *Fit criterion:* zero in-memory sessions or request-scoped caches that another instance would not see; when run as 2 instances behind a load balancer, the API passes the full test suite with zero failures attributable to instance affinity.
+- *Fit criterion:* zero in-memory sessions or request-scoped caches that another instance would not see; when run as 2 instances behind a load balancer, the API passes the full test suite with zero failures attributable to instance affinity, apart from the tests of the place cache, which each instance keeps for itself. Per-minute rate limits are counted per instance and set to 1/N of the limit for N instances.
 - *Verification:* when scaling, run two API containers behind a round-robin proxy and execute the integration suite against the proxy.
 
 **FLEX-003**

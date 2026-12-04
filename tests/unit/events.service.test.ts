@@ -32,6 +32,9 @@ const OLD_PHOTO: ImageRef = {
   crop: { left: 0, top: 213, width: 2560, height: 1280 },
 };
 const PHOTO: ImageRef = { ...OLD_PHOTO, id: 'a0000000-0000-4000-8000-000000000012' };
+const LOGO: ImageRef = { id: 'a0000000-0000-4000-8000-000000000013', width: 512, height: 512, crop: null };
+/** anEvent()'s organizer as the API returns it. */
+const ORGANIZER = { id: ACCOUNT_ID, name: 'Natalka Park', logo: null };
 const UPLOAD = {
   content: new Uint8Array([1, 2, 3]),
   contentType: 'image/jpeg',
@@ -52,6 +55,14 @@ function makeService() {
     create: mock.fn((record: EventRecord): Promise<Event> => Promise.resolve(anEvent({ ...record }))),
     update: mock.fn((id: string, changes: EventChanges) => Promise.resolve({ ...anEvent({ id }), ...changes })),
     setPhoto: mock.fn((id: string, photoId: string | null) => Promise.resolve(anEvent({ id, photoId }))),
+    save: mock.fn<(accountId: string, eventId: string) => Promise<void>>(() => Promise.resolve()),
+    unsave: mock.fn<(accountId: string, eventId: string) => Promise<void>>(() => Promise.resolve()),
+    findSaved: mock.fn((_accountId: string, page: PageRequest): Promise<Page<Event>> =>
+      Promise.resolve({
+        items: [anEvent({ status: 'cancelled', photoId: PHOTO.id })],
+        page: { ...page, hasMore: false },
+      }),
+    ),
   };
   const organizationsRepository = {
     findByAccountId: mock.fn((): Promise<Organization | undefined> => Promise.resolve(anOrganization())),
@@ -61,7 +72,7 @@ function makeService() {
     findActive: mock.fn((): Promise<Category | undefined> => Promise.resolve(aCategory())),
   };
 
-  const { imagesService } = fakeImages([OLD_PHOTO, PHOTO], PHOTO);
+  const { imagesService } = fakeImages([OLD_PHOTO, PHOTO, LOGO], PHOTO);
   const transactions = aTransactionRunner();
   const jobs = aJobQueue();
 
@@ -144,9 +155,13 @@ describe('EventsService.list', () => {
     });
   }
 
-  test('passes the category and venue filters on unchanged', async () => {
+  test('passes the category, venue and distance filters on unchanged', async () => {
     const { service, eventsRepository } = makeService();
-    const query = { categoryId: aCategory().id, venueId: aVenue().id };
+    const query = {
+      categoryIds: [aCategory().id],
+      venueId: aVenue().id,
+      near: { lat: 50.45, lng: 30.524, radiusKm: 3 },
+    };
 
     await service.list(query, PAGE);
 
@@ -180,11 +195,53 @@ describe('EventsService.listOwn', () => {
   });
 });
 
+describe('EventsService.listByOrganization', () => {
+  useFixedClock();
+
+  test('lists the published events of a verified organization that have not ended', async () => {
+    const { service, eventsRepository } = makeService();
+
+    const page = await service.listByOrganization(ACCOUNT_ID, PAGE);
+
+    assert.equal(page.items.length, 1);
+    const [organizationId, endingAfter, request, status] = eventsRepository.findByOrganization.mock.calls[0]!.arguments;
+    assert.deepEqual([organizationId, endingAfter, request, status], [ACCOUNT_ID, NOW, PAGE, 'published']);
+  });
+
+  test('answers NOT_FOUND for an organization that is not verified, or none', async () => {
+    const { service, organizationsRepository, eventsRepository } = makeService();
+    for (const organization of [anOrganization({ verificationStatus: 'pending' }), undefined]) {
+      organizationsRepository.findByAccountId.mock.mockImplementation(() => Promise.resolve(organization));
+
+      await assert.rejects(service.listByOrganization(ACCOUNT_ID, PAGE), isDomainError('NOT_FOUND'));
+    }
+    assert.equal(eventsRepository.findByOrganization.mock.callCount(), 0);
+  });
+});
+
 describe('EventsService.getById', () => {
   test('returns the event without a cover', async () => {
     const { service } = makeService();
 
-    assert.deepEqual(await service.getById(EVENT_ID), { ...anEvent(), photo: null });
+    assert.deepEqual(await service.getById(EVENT_ID), { ...anEvent(), photo: null, organizer: ORGANIZER });
+  });
+
+  test('returns the organizer with its logo', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() =>
+      Promise.resolve(anEvent({ organizer: { id: ACCOUNT_ID, name: 'Natalka Park', logoId: LOGO.id } })),
+    );
+
+    assert.deepEqual((await service.getById(EVENT_ID)).organizer, { ...ORGANIZER, logo: LOGO });
+  });
+
+  test('returns no organizer for an imported event', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() =>
+      Promise.resolve(anEvent({ source: 'import', organizationId: null, organizer: null })),
+    );
+
+    assert.equal((await service.getById(EVENT_ID)).organizer, null);
   });
 
   test('returns the event with its cover’s size and crop', async () => {
@@ -418,7 +475,7 @@ describe('EventsService.cancel', () => {
 
     const result = await service.cancel(ACCOUNT_ID, EVENT_ID);
 
-    assert.deepEqual(result, { ...cancelled, photo: null });
+    assert.deepEqual(result, { ...cancelled, photo: null, organizer: ORGANIZER });
     assert.equal(eventsRepository.update.mock.callCount(), 0);
     assert.deepEqual(enqueued(jobs), []);
   });
@@ -483,5 +540,57 @@ describe('EventsService.removePhoto', () => {
 
     assert.equal(eventsRepository.setPhoto.mock.callCount(), 0);
     assert.equal(imagesService.remove.mock.callCount(), 0);
+  });
+});
+
+describe('EventsService.save', () => {
+  test('saves the event for the account', async () => {
+    const { service, eventsRepository } = makeService();
+
+    await service.save(ACCOUNT_ID, EVENT_ID);
+
+    assert.equal(eventsRepository.save.mock.callCount(), 1);
+    assert.deepEqual(eventsRepository.save.mock.calls[0]?.arguments, [ACCOUNT_ID, EVENT_ID]);
+  });
+
+  test('rejects an event that does not exist and saves nothing', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() => Promise.resolve(undefined));
+
+    await assert.rejects(service.save(ACCOUNT_ID, EVENT_ID), isDomainError('NOT_FOUND'));
+
+    assert.equal(eventsRepository.save.mock.callCount(), 0);
+  });
+
+  test('saves a cancelled event too', async () => {
+    const { service, eventsRepository } = makeService();
+    eventsRepository.findById.mock.mockImplementation(() => Promise.resolve(anEvent({ status: 'cancelled' })));
+
+    await service.save(ACCOUNT_ID, EVENT_ID);
+
+    assert.equal(eventsRepository.save.mock.callCount(), 1);
+  });
+});
+
+describe('EventsService.unsave', () => {
+  test('removes the event of the account', async () => {
+    const { service, eventsRepository } = makeService();
+
+    await service.unsave(ACCOUNT_ID, EVENT_ID);
+
+    assert.equal(eventsRepository.unsave.mock.callCount(), 1);
+    assert.deepEqual(eventsRepository.unsave.mock.calls[0]?.arguments, [ACCOUNT_ID, EVENT_ID]);
+  });
+});
+
+describe('EventsService.listSaved', () => {
+  test('lists the account’s events with their covers, a cancelled one too', async () => {
+    const { service, eventsRepository } = makeService();
+
+    const { items } = await service.listSaved(ACCOUNT_ID, PAGE);
+
+    assert.deepEqual(eventsRepository.findSaved.mock.calls[0]?.arguments, [ACCOUNT_ID, PAGE]);
+    assert.equal(items[0]?.status, 'cancelled');
+    assert.deepEqual(items[0]?.photo, PHOTO);
   });
 });

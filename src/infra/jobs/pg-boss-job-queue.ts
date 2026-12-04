@@ -190,12 +190,13 @@ export class PgBossJobQueue extends JobQueue implements OnApplicationBootstrap, 
     const { pollingIntervalSeconds } = this.options;
     const batchSize = this.#queueOptions.get(name)?.batchSize;
     const options = {
+      includeMetadata: true as const,
       ...(pollingIntervalSeconds !== undefined && { pollingIntervalSeconds }),
       ...(batchSize !== undefined && batchSize > 1 && { batchSize, burstWhenBatchFull: true }),
     };
-    await boss.work<object>(name, options, async (jobs) => {
-      for (const { id, data } of jobs) {
-        await handler({ id, name, payload: data });
+    await boss.work<object, unknown, typeof options>(name, options, async (jobs) => {
+      for (const { id, data, createdOn } of jobs) {
+        await handler({ id, name, payload: data, enqueuedAt: createdOn });
       }
     });
   }

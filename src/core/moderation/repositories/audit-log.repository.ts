@@ -3,8 +3,8 @@ import type { AuditEntry } from '../../jobs/types/audit-record.ts';
 
 /** The audit log (SEC-004). */
 export abstract class AuditLogRepository {
-  /** With `jobId`, written once: a retried job finds its record and writes none. */
-  abstract record(entry: AuditEntry, jobId?: string): Promise<void>;
+  /** With `jobId`, written once: a retried job finds its record and writes none. `at` defaults to now. */
+  abstract record(entry: AuditEntry, jobId?: string, at?: Date): Promise<void>;
 
   /** Whether the log has a record of this actor, action and target. */
   abstract has(entry: Pick<AuditEntry, 'actorId' | 'action' | 'targetType' | 'targetId'>): Promise<boolean>;

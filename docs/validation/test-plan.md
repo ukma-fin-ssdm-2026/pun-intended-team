@@ -27,6 +27,8 @@
 
 ## Test Levels
 
+On 3 December 2026 the unit level has 1723 API tests and 319 app tests, and the integration level 442 tests in `tests/e2e/` and 35 in `tests/reliability/` (the counts of `node --test` and Jest); the API has 85 operations.
+
 | Level | Where |
 |---|---|
 | Unit | `tests/unit/`; the client's components and hooks in `app/tests/` (Jest) |
@@ -61,7 +63,7 @@
 Testing under this plan is complete when all of the following hold:
 
 - Every row for a feature that is built is **done** and passes in CI: the `CI passed` job is green on `main`.
-- Rows for features not built yet become due once the feature is implemented: TC-37 with the expiry of proposals and TC-29 once events are stored in the database. TC-10 is due now that staging exists; so far it has been run only locally.
+- Rows for features not built yet become due once the feature is implemented: TC-37 with the expiry of proposals. TC-10 is due now that staging exists; so far it has been run only locally.
 - The coverage gate passes: at least 90% of lines and 80% of branches over all tests (`npm run test:coverage`, set in `mcr.config.mjs`).
 - No critical defect is open.
 
@@ -71,7 +73,7 @@ Testing under this plan is complete when all of the following hold:
 |---|---|---|---|---|---|---|---|
 | TC-01 | `ListingsService.create` | Unit | Negative | A listing dated yesterday is rejected and nothing is stored | Viktoriia Baran | FR-021 | done |
 | TC-02 | `POST /listings` | Integration | Negative | A listing with a past date is refused with `422` | Viktoriia Baran | FR-021 | done |
-| TC-03 | `GET /listings` | Integration | Positive | US-010 AC1: a listing posted by one user is visible to another | Vlad Redchuk | FR-021, FR-022 | planned |
+| TC-03 | `POST /listings`, then `GET /listings` | Integration | Positive | US-010 AC1: a listing posted by one user is on a page of `GET /listings` for another user, with its title and author | Vlad Redchuk | FR-021, FR-022 | done |
 | TC-04 | `DELETE /listings/{id}`, then `GET /listings/{id}` | Integration | Negative | A listing its author removed is no longer returned: `GET /listings/{id}` answers `404` | Vlad Redchuk | FR-022 | done |
 | TC-05 | `CategoriesService.listActive` | Unit | Negative | Inactive categories are left out of the list | Daryna Halytska | FR-029 | done |
 | TC-06 | `GET /categories` | Integration | Negative | Inactive categories are left out of the public list | Viktoriia Baran | FR-029 | done |
@@ -97,7 +99,7 @@ Testing under this plan is complete when all of the following hold:
 | TC-26 | Import into the catalog (in-memory repositories) | Unit | Positive | After one run of the Karabas adapter on the saved concerts page, `EventsService.list` returns its events with `source: import`, no organization and the Karabas page as `sourceUrl`; a second run reports 0 created, 0 updated, 20 unchanged | Oleh Moshenskyi | FR-008, FR-015 | done |
 | TC-27 | Second provider (FLEX-003) | Unit | Positive | A second adapter with its own id and record shape is imported and served by `EventsService.list`, with no change outside the adapter | Oleh Moshenskyi | FR-008, FLEX-003 | done |
 | TC-28 | `EventImportService.run` | Unit | Negative | When the provider's fetch fails, the run rejects and saves nothing, so the events of the last run stay in the catalog | Oleh Moshenskyi | FR-014, REL-003 | done |
-| TC-29 | `npm run import:events`, then `GET /events` | Integration | Positive | Events imported by the import's own process are returned by the API next to organization events | Oleh Moshenskyi | FR-008 | planned |
+| TC-29 | `npm run import:events`, then `GET /events` | Integration | Positive | Events imported by the import's own process are returned by `GET /events` next to organization events of the same day, with `source` `import` and `organization` | Oleh Moshenskyi | FR-008 | done |
 | TC-30 | `AuthService.completeRegistration` | Unit | Negative | Someone who turns 18 tomorrow, someone an hour before Kyiv midnight on their 18th birthday, and someone born on 29 February on 28 February are refused with `UNDERAGE`; the pending account is deleted and no session is started | Viktoriia Baran | FR-001, SAFE-001 | done |
 | TC-31 | `POST /auth/complete-registration` | Integration | Negative | Someone who turns 18 tomorrow is refused with `422 UNDERAGE` and gets no tokens; the registration is removed, so the same registration token then gets `404` | Viktoriia Baran | FR-001, SAFE-001 | done |
 | TC-32 | `ProfilesService.update` | Unit | Negative | A username another account has is refused with `USERNAME_TAKEN` and nothing is saved; the owner's own username in another case is accepted; before the profile exists the answer is `NOT_FOUND` | Oleh Moshenskyi | FR-002 | done |

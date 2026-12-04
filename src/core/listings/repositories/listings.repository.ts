@@ -9,6 +9,9 @@ export abstract class ListingsRepository {
   /** Listings with these ids in any status. */
   abstract findByIds(ids: string[]): Promise<Listing[]>;
 
+  /** The author's listings in any status. */
+  abstract findByAuthor(authorId: string): Promise<Listing[]>;
+
   /** Active listings dated on or after the given Kyiv date, soonest first. */
   abstract findActive(fromDate: string, page: PageRequest): Promise<Page<Listing>>;
 

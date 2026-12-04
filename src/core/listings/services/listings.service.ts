@@ -9,13 +9,16 @@ import { TransactionRunner } from '../../common/transaction-runner.ts';
 import { ImagesService } from '../../images/services/images.service.ts';
 import type { ImageUpload } from '../../images/types/image.ts';
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
+import { ListingLikesRepository } from '../repositories/listing-likes.repository.ts';
 import { ListingsRepository } from '../repositories/listings.repository.ts';
-import type { Listing, ListingDetails, NewListing } from '../types/listing.ts';
+import type { Listing, ListingDetails, ListingLikes, NewListing } from '../types/listing.ts';
+import { requirePlaceInKyiv } from './place-area.ts';
 
 @Injectable()
 export class ListingsService {
   constructor(
     private readonly listingsRepository: ListingsRepository,
+    private readonly likesRepository: ListingLikesRepository,
     private readonly categoriesService: CategoriesService,
     private readonly eventsService: EventsService,
     private readonly profilesService: ProfilesService,
@@ -24,20 +27,20 @@ export class ListingsService {
   ) {}
 
   /** Active listings from today on; past ones stay readable by id. */
-  async list(page: PageRequest): Promise<Page<ListingDetails>> {
+  async list(viewerId: string, page: PageRequest): Promise<Page<ListingDetails>> {
     const result = await this.listingsRepository.findActive(kyivDate(), page);
-    const withDetails = await this.detailsFor(result.items);
+    const withDetails = await this.detailsFor(result.items, viewerId);
     // A listing whose author has no profile is left out after paging, so a page can hold fewer than `limit` items, or
     // none, while `hasMore` is still true.
     return { ...result, items: result.items.flatMap((listing) => withDetails(listing) ?? []) };
   }
 
-  async getById(id: string): Promise<ListingDetails> {
+  async getById(viewerId: string, id: string): Promise<ListingDetails> {
     const listing = await this.listingsRepository.findActiveById(id);
     if (!listing) {
       throw new DomainError('NOT_FOUND', 'Listing not found');
     }
-    const withDetails = await this.detailsFor([listing]);
+    const withDetails = await this.detailsFor([listing], viewerId);
     const details = withDetails(listing);
     if (!details) {
       throw new DomainError('NOT_FOUND', 'Listing not found');
@@ -48,6 +51,9 @@ export class ListingsService {
   async create(accountId: string, input: NewListing): Promise<ListingDetails> {
     if (input.date < kyivDate()) {
       throw new DomainError('LISTING_DATE_IN_PAST', 'The listing date has passed');
+    }
+    if (input.place) {
+      requirePlaceInKyiv(input.place.location, 'place.location');
     }
     if (!(await this.categoriesService.findActive(input.categoryId))) {
       throw new DomainError('REFERENCE_NOT_FOUND', 'Category not found');
@@ -64,6 +70,7 @@ export class ListingsService {
     const listing = await this.listingsRepository.create({
       ...input,
       eventId: input.eventId ?? null,
+      place: input.place ?? null,
       authorId: accountId,
       status: 'active',
       photoId: null,
@@ -78,6 +85,20 @@ export class ListingsService {
   async remove(accountId: string, id: string): Promise<void> {
     await this.requireOwnActive(accountId, id);
     await this.listingsRepository.markRemoved(id);
+  }
+
+  /** Likes an active listing, the author's own too; liking it again changes nothing. */
+  async like(accountId: string, id: string): Promise<ListingLikes> {
+    await this.requireActive(id);
+    await this.likesRepository.like(id, accountId);
+    return this.likesOf(id, accountId);
+  }
+
+  /** Takes back the like of an active listing; without one, nothing changes. */
+  async unlike(accountId: string, id: string): Promise<ListingLikes> {
+    await this.requireActive(id);
+    await this.likesRepository.unlike(id, accountId);
+    return this.likesOf(id, accountId);
   }
 
   /** The author adds or replaces the photo of their active listing, cut to the post card's 2:1. */
@@ -113,9 +134,32 @@ export class ListingsService {
     return ids.length > 0 ? this.listingsRepository.findByIds(ids) : [];
   }
 
+  /** The active listing with this id, past ones included; undefined for a removed or unknown one. */
+  async findActive(id: string): Promise<Listing | undefined> {
+    return this.listingsRepository.findActiveById(id);
+  }
+
+  /** Every listing of the author in any status, for the requests on them. */
+  async findByAuthor(authorId: string): Promise<Listing[]> {
+    return this.listingsRepository.findByAuthor(authorId);
+  }
+
   /** An administrator removes a reported listing (FR-028); as with the author's removal, the row stays as `removed`. */
   async removeReported(id: string): Promise<void> {
     await this.listingsRepository.markRemoved(id);
+  }
+
+  private async requireActive(id: string): Promise<Listing> {
+    const listing = await this.listingsRepository.findActiveById(id);
+    if (!listing) {
+      throw new DomainError('NOT_FOUND', 'Listing not found');
+    }
+    return listing;
+  }
+
+  private async likesOf(id: string, accountId: string): Promise<ListingLikes> {
+    const likes = await this.likesRepository.summaries([id], accountId);
+    return required(likes.get(id), `like count of ${id}`);
   }
 
   /** Someone else's listing is reported as missing. */
@@ -129,18 +173,23 @@ export class ListingsService {
 
   /** The caller's own listing, so its author has a profile. */
   private async withDetailsOf(listing: Listing, accountId: string): Promise<ListingDetails> {
-    const withDetails = await this.detailsFor([listing]);
+    const withDetails = await this.detailsFor([listing], accountId);
     return required(withDetails(listing), `profile of ${accountId}`);
   }
 
   /**
-   * Loads the authors and categories of these listings, then adds them to each listing. A listing whose author has no
-   * profile gives undefined: the account may never have finished onboarding, or its profile is gone.
+   * Loads the authors and categories of these listings and their likes, then adds them to each listing. A listing whose author has no profile gives undefined: the account may never have finished
+   * onboarding, or its profile is gone.
    */
-  private async detailsFor(listings: Listing[]): Promise<(listing: Listing) => ListingDetails | undefined> {
-    const [authors, allCategories] = await Promise.all([
+  private async detailsFor(
+    listings: Listing[],
+    viewerId: string,
+  ): Promise<(listing: Listing) => ListingDetails | undefined> {
+    const listingIds = listings.map((listing) => listing.id);
+    const [authors, allCategories, likes] = await Promise.all([
       this.profilesService.getSummaries(listings.map((listing) => listing.authorId)),
       this.categoriesService.findAll(),
+      this.likesRepository.summaries(listingIds, viewerId),
     ]);
     const photos = await this.imagesService.getRefs([
       ...listings.map((listing) => listing.photoId),
@@ -156,6 +205,7 @@ export class ListingsService {
           author: { ...author, photo: photoOf(author.photoId) },
           category: required(categories.get(listing.categoryId), `category ${listing.categoryId}`),
           photo: photoOf(listing.photoId),
+          ...(likes.get(listing.id) ?? { likeCount: 0, liked: false }),
         }
       );
     };
