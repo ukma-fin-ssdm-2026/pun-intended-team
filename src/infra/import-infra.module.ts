@@ -48,8 +48,11 @@ import { KarabasEventProvider } from './providers/karabas-event-provider.ts';
     {
       provide: Geocoder,
       useFactory: () => {
-        const { userAgent, intervalMs, nominatimBaseUrl } = importSettings();
-        return new NominatimGeocoder(new PoliteHttpClient({ userAgent, intervalMs }), nominatimBaseUrl);
+        const { userAgent, nominatimIntervalMs, nominatimBaseUrl } = importSettings();
+        return new NominatimGeocoder(
+          new PoliteHttpClient({ userAgent, intervalMs: nominatimIntervalMs }),
+          nominatimBaseUrl,
+        );
       },
     },
   ],
