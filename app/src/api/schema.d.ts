@@ -1005,7 +1005,7 @@ export interface paths {
         };
         /**
          * Find a place for a listing by name or address
-         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked by default at most once every two seconds for the whole server, and the same text is answered from memory for an hour. Each account may search 30 times a minute by default, counted apart from `reversePlace` (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
          */
         get: operations["searchPlaces"];
         put?: never;

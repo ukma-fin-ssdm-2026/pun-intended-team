@@ -2498,6 +2498,35 @@ describe('GET /api/v1/places/search', () => {
     const res = await call('GET', '/api/v1/places/search?q=Arsenal', { token: tokens.guest });
     assertRejected(res, 401, 'UNAUTHENTICATED');
   });
+
+  describe('with a limit of 2 a minute', () => {
+    let limited: { child: ChildProcess; url: string };
+
+    before(async () => {
+      limited = await startApi({ PLACE_SEARCH_RATE_LIMIT_PER_MINUTE: '2' });
+    });
+
+    after(() => {
+      limited?.child.kill();
+    });
+
+    const fetchAs = (token: string, path: string) =>
+      fetch(`${limited.url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+    const search = (token: string) => fetchAs(token, '/api/v1/places/search?q=Arsenal');
+
+    test('refuses a third search by one account with 429 and Retry-After, counting accounts and reverse apart', async () => {
+      assert.equal((await search(tokens.user)).status, 200);
+      assert.equal((await search(tokens.user)).status, 200);
+
+      const res = await search(tokens.user);
+
+      assert.equal(res.status, 429);
+      assert.equal((await res.json()).error.code, 'RATE_LIMITED');
+      assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
+      assert.equal((await search(tokens.org)).status, 200);
+      assert.equal((await fetchAs(tokens.user, '/api/v1/places/reverse?lat=50.4357&lng=30.5555')).status, 200);
+    });
+  });
 });
 
 describe('DELETE /api/v1/listings/{id}', () => {
