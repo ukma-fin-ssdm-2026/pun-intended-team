@@ -3491,6 +3491,83 @@ describe('Applications', () => {
     assert.equal((await call('GET', `/api/v1/matches/${match.id}`, { token: waiting.token })).body.status, 'cancelled');
   });
 
+  /** The types and payloads in the user's inbox, oldest first. */
+  async function inboxOf(token: string): Promise<[string, Record<string, unknown>][]> {
+    const res = await call('GET', '/api/v1/me/notifications', { token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.items
+      .map(({ type, payload }: { type: string; payload: Record<string, unknown> }) => [type, payload])
+      .reverse();
+  }
+
+  // FR-023
+  test('tells both users of a proposal, and both again once the match is mutual', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const about = { matchId: match.id, eventId: soonEvent };
+
+    for (const { token } of [waiting, newcomer]) {
+      assert.deepEqual(await inboxOf(token), [['match_proposed', about]]);
+    }
+
+    await answer(waiting.token, match.id, 'accept');
+    assert.deepEqual(await inboxOf(newcomer.token), [['match_proposed', about]]);
+    await answer(newcomer.token, match.id, 'accept');
+
+    for (const { token } of [waiting, newcomer]) {
+      assert.deepEqual(await inboxOf(token), [
+        ['match_proposed', about],
+        ['match_mutual', about],
+      ]);
+    }
+  });
+
+  // notifications.md, catalogue: "Not a match this time".
+  test('tells the other user, not the one who declined, that it is not a match', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const about = { matchId: match.id, eventId: soonEvent };
+
+    await answer(newcomer.token, match.id, 'decline');
+
+    assert.deepEqual(await inboxOf(waiting.token), [
+      ['match_proposed', about],
+      ['not_a_match', about],
+    ]);
+    assert.deepEqual(await inboxOf(newcomer.token), [['match_proposed', about]]);
+  });
+
+  // notifications.md, catalogue: "Respond soon", 4 hours before valid_until.
+  test('asks the user who has not answered to respond 4 hours before the proposal ends', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const respondSoonJob = async () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ id: string; start_after: Date; state: string }>(
+          `SELECT id, start_after, state::text FROM pgboss.job
+            WHERE name = 'matching.respond_soon' AND data->>'matchId' = $1`,
+          [match.id],
+        );
+        return rows[0];
+      });
+    const planned = await respondSoonJob();
+    assert.ok(planned, 'The reminder is not planned');
+    assert.equal(
+      planned.start_after.toISOString(),
+      new Date(Date.parse(match.validUntil) - 4 * 3_600_000).toISOString(),
+    );
+    await answer(waiting.token, match.id, 'accept');
+
+    await withDatabase((client) =>
+      client.query('UPDATE pgboss.job SET start_after = now() WHERE id = $1', [planned.id]),
+    );
+    await eventually('The reminder', async () => ((await respondSoonJob())?.state === 'completed' ? true : undefined));
+
+    const about = { matchId: match.id, eventId: soonEvent };
+    assert.deepEqual(await inboxOf(newcomer.token), [
+      ['match_proposed', about],
+      ['respond_soon', about],
+    ]);
+    assert.deepEqual(await inboxOf(waiting.token), [['match_proposed', about]]);
+  });
+
   /** A long event that started an hour ago and ends in 3 hours: past its last round, its cutoff an hour away. */
   async function anEventUnderWay(): Promise<string> {
     const hour = 60 * 60 * 1000;
@@ -3640,11 +3717,13 @@ describe('Applications', () => {
 
   // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
   describe('after the event changes (event.changed)', () => {
-    // Without push_status: notifications.deliver may change it while a test reads the inbox.
-    const inboxOf = (accountId: string) =>
+    // Without push_status: notifications.deliver may change it while a test reads the inbox. Only event_changed:
+    // a match also tells its users of the proposal.
+    const eventChangedOf = (accountId: string) =>
       withDatabase(async (client) => {
         const { rows } = await client.query<{ type: string; payload: Record<string, unknown> }>(
-          'SELECT type, payload FROM notifications WHERE account_id = $1 ORDER BY created_at',
+          `SELECT type, payload FROM notifications
+            WHERE account_id = $1 AND type = 'event_changed' ORDER BY created_at`,
           [accountId],
         );
         return rows;
@@ -3737,12 +3816,12 @@ describe('Applications', () => {
           },
         },
       ];
-      assert.deepEqual(await inboxOf(accountId), inbox);
+      assert.deepEqual(await eventChangedOf(accountId), inbox);
       assertRejected(await apply(token, eventId), 422, 'EVENT_CANCELLED');
 
       await enqueueEventChanged(eventId, 'cancelled');
       await eventually('The second job', async () => ((await finishedJobsOf(eventId)) >= 2 ? true : undefined));
-      assert.deepEqual(await inboxOf(accountId), inbox, 'the second job tells nobody again');
+      assert.deepEqual(await eventChangedOf(accountId), inbox, 'the second job tells nobody again');
       assert.equal((await applicationOf(token, applied.body.id)).status, 'cancelled');
     });
 
@@ -3762,7 +3841,7 @@ describe('Applications', () => {
       assert.equal(edited.status, 200, JSON.stringify(edited.body));
 
       const [notification] = await eventually('Telling the applicant', async () => {
-        const inbox = await inboxOf(accountId);
+        const inbox = await eventChangedOf(accountId);
         return inbox.length > 0 ? inbox : undefined;
       });
       assert.deepEqual(notification?.payload, {
@@ -3838,11 +3917,9 @@ describe('Applications', () => {
       assert.equal((await call('GET', `/api/v1/matches/${matchId}`, { token: first.token })).body.status, 'cancelled');
       assert.equal((await call('GET', `/api/v1/matches/${matchId}/contacts`, { token: first.token })).status, 404);
       const told = async () =>
-        [...(await inboxOf(first.accountId)), ...(await inboxOf(second.accountId))].map(({ type, payload }) => [
-          type,
-          payload.change,
-          payload.match,
-        ]);
+        [...(await eventChangedOf(first.accountId)), ...(await eventChangedOf(second.accountId))].map(
+          ({ type, payload }) => [type, payload.change, payload.match],
+        );
       const inbox = [
         ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
         ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
@@ -3874,7 +3951,7 @@ describe('Applications', () => {
       );
       for (const { accountId } of [first, second]) {
         assert.deepEqual(
-          (await inboxOf(accountId)).map(({ payload }) => [payload.change, payload.match]),
+          (await eventChangedOf(accountId)).map(({ payload }) => [payload.change, payload.match]),
           [['rescheduled', { id: matchId, cancelled: false }]],
         );
       }

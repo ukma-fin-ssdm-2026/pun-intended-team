@@ -100,7 +100,7 @@ The SA-01 finding (#129) concerned the stub `sessions[accessToken]` lookup, whic
 ## 6. Known gaps and next steps
 
 - **Event changes (#418):** applications, proposals and mutual matches of an event that is moved or cancelled, with the `event_changed` notification.
-- **Notifications:** senders for the remaining types, such as `match_proposed`, `match_mutual` and `event_reminder`, and expiring a proposal past `validUntil`.
+- **Notifications:** senders for the remaining types, `event_reminder` and the strike notifications, and expiring a proposal past `validUntil`.
 - **Expo client:** the districts filter of Д1 and О4's notification switches, once the API has them.
 - **Load test on staging (#484):** the k6 scenario of PERF-001 at 500 concurrent sessions against staging.
 - [`quality-attributes.md`](../api/quality-attributes.md) still records the Lab 4 Swagger UI checks of `PATCH /events/{id}`; they are history of that lab and were left unchanged.

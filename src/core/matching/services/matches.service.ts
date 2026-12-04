@@ -8,10 +8,12 @@ import { TransactionRunner } from '../../common/transaction-runner.ts';
 import { JobQueue } from '../../jobs/adapters/job-queue.ts';
 import { recordAudit } from '../../jobs/services/audit-trail.ts';
 import { AuditAction } from '../../jobs/types/audit-record.ts';
+import { NotificationsService } from '../../notifications/services/notifications.service.ts';
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
 import type { Contacts, PublicProfile } from '../../profiles/types/profile.ts';
 import { MatchesRepository } from '../repositories/matches.repository.ts';
 import { type MatchRecord, type MatchView, PENDING_STATUSES } from '../types/match.ts';
+import { matchNotifications } from './match-notifications.ts';
 import { acceptedStatus, sidesOf, viewStatus } from './match-sides.ts';
 import { MatchingService } from './matching.service.ts';
 
@@ -23,6 +25,7 @@ export class MatchesService {
     private readonly eventSessionsService: EventSessionsService,
     private readonly profilesService: ProfilesService,
     private readonly matchingService: MatchingService,
+    private readonly notificationsService: NotificationsService,
     private readonly transactions: TransactionRunner,
     private readonly jobs: JobQueue,
   ) {}
@@ -38,7 +41,10 @@ export class MatchesService {
     return this.view(userId, await this.requireOwn(userId, id));
   }
 
-  /** Accepts the proposal; when the other has accepted too, the match is mutual. Accepting again changes nothing. */
+  /**
+   * Accepts the proposal; when the other has accepted too, the match is mutual and both are told (FR-023). Accepting
+   * again changes nothing.
+   */
   async accept(userId: string, id: string): Promise<MatchView> {
     const match = await this.answer(userId, id, async (current, tx) => {
       const { side } = sidesOf(current, userId)!;
@@ -51,6 +57,12 @@ export class MatchesService {
       }
       const next = acceptedStatus(current.status, side);
       await this.matchesRepository.setStatus(current.id, current.status, next, tx);
+      if (next === 'mutual') {
+        await this.notificationsService.notifyMany(
+          matchNotifications('match_mutual', current, [current.applicationA.userId, current.applicationB.userId]),
+          tx,
+        );
+      }
       return { ...current, status: next };
     });
     return this.view(userId, match);
@@ -58,13 +70,13 @@ export class MatchesService {
 
   /**
    * Declines the proposal: both return to the pool, kept apart at this event (matching.md, rule 5), and are matched
-   * again in open mode or end with no match past the cutoff (rule 3). Declining again changes nothing; a mutual match
-   * can no longer be declined.
+   * again in open mode or end with no match past the cutoff (rule 3). The other user is told it is not a match this
+   * time, never that they were declined. Declining again changes nothing; a mutual match can no longer be declined.
    */
   async decline(userId: string, id: string): Promise<MatchView> {
     let declined = false;
     const match = await this.answer(userId, id, async (current, tx) => {
-      const { side } = sidesOf(current, userId)!;
+      const { side, other } = sidesOf(current, userId)!;
       const status = viewStatus(current.status, current.validUntil, side, new Date());
       if (status === 'declined') {
         return current;
@@ -73,6 +85,7 @@ export class MatchesService {
         throw new DomainError('CONFLICT', 'The proposal is no longer open');
       }
       await this.matchesRepository.decline(current, userId, tx);
+      await this.notificationsService.notifyMany(matchNotifications('not_a_match', current, [other.userId]), tx);
       declined = true;
       return { ...current, status: 'declined' as const };
     });

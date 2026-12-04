@@ -17,7 +17,10 @@ export const notificationTypes = [
 
 export type NotificationType = (typeof notificationTypes)[number];
 
-/** Where the push of a notification stands; `skipped` when there was nothing to push it to. */
+/** The types the catalogue puts only in the inbox, with no push. */
+export const inboxOnlyTypes: readonly NotificationType[] = ['removed_from_matching'];
+
+/** Where the push of a notification stands; `skipped` when there was nothing to push it to, or its type has no push. */
 export type PushStatus = 'pending' | 'sent' | 'failed' | 'skipped';
 
 /** What the notification is about, beyond its type, as plain JSON. Never contact details (data model). */

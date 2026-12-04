@@ -6,6 +6,13 @@ type PushText = Pick<PushMessage, 'title' | 'body'>;
 
 // In Ukrainian, as the app speaks. Types whose senders are not built yet get the general line.
 const texts: Partial<Record<NotificationType, (notification: Notification) => PushText>> = {
+  match_proposed: () => ({ title: 'Новий метч', body: 'Знайшли тобі компанію на подію.' }),
+  match_mutual: () => ({ title: 'Це взаємно!', body: 'Ви обоє прийняли метч! Бігом вирішувати, де здибетесь' }),
+  respond_soon: () => ({ title: 'Час відповісти', body: 'Пропозиція скоро завершиться. Встигни відповісти.' }),
+  not_a_match: () => ({
+    title: 'Не цього разу',
+    body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
+  }),
   no_match_found: () => ({ body: 'Цього разу компанії не знайшлося. Обери іншу подію або створи оголошення.' }),
   event_changed: ({ payload }) => eventChangedText(payload),
   report_received: () => ({ body: 'Ми отримали вашу скаргу й розглянемо її.' }),

@@ -84,7 +84,7 @@ Built end to end (API, app and tests); the FR status comes from the [RTM](../doc
 - **Matching:** asking for company at an event, an instant match or scheduled rounds, proposals that both answer, contacts after two acceptances with a safety notice, withdrawing, and matching after the last round (FR-016 to FR-019, FR-031, FR-032).
 - **Listings:** posting and browsing "looking for company" listings (FR-021, FR-022).
 - **Moderation and administration:** reports on users and listings grouped into cases, bans and removed listings, categories, statistics, organization requests, a backups page and an audit log (FR-025 to FR-030, SEC-004).
-- **Notifications:** an inbox and Android pushes for a received report, an event change and no match found.
+- **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a received report, an event change and no match found (FR-023).
 - **Compatibility:** a notice in browsers too old for the app and on outdated builds (FR-033).
 
 Partial or deferred:
@@ -94,7 +94,6 @@ Partial or deferred:
 | FR-003 | Partial | A verified organization whose account also has a personal profile can still ask for a match | [#565](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/565) |
 | FR-007 | Partial | Filter by location (districts are mock data) | [#494](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/494) |
 | FR-020 | Partial | Expiring a proposal, and the exclusion an expired one causes | [#559](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/559) |
-| FR-023 | Deferred | Notifications about a new match | [#560](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/560) |
 | FR-024 | Deferred | A reminder 3 hours before an event | [#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506) |
 
 ## 5. Deployment and Access
@@ -107,7 +106,7 @@ Partial or deferred:
 
 | Measure | Value | Source |
 |---|---|---|
-| Functional requirements | 33: 28 done, 3 partial, 2 deferred | [RTM](../docs/requirements/rtm.md) |
+| Functional requirements | 33: 29 done, 3 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
 | NFRs met in full | See the table; the not measured ones say so | [NFR verification](../docs/requirements/nfr-verification.md) |
 | Tests | 1723 unit, 442 integration, 35 reliability, 319 app; all pass (3 Dec 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
 | Coverage, all tests | 98.81% of statements, 93.48% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
@@ -141,7 +140,7 @@ The team used Claude Code for most of the code and documentation, under the rule
 
 ## 9. Next Steps
 
-- Finish the partial and deferred FRs: match notifications ([#560](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/560)), reminders ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)), proposal expiry ([#559](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/559)), the location filter ([#494](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/494)) and organizations in matching ([#565](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/565)).
+- Finish the partial and deferred FRs: reminders ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)), proposal expiry ([#559](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/559)), the location filter ([#494](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/494)) and organizations in matching ([#565](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/565)).
 - Replace the remaining mock data in the app ([#486](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/486)) and keep saved events on the account.
 - Measure what is not measured yet: the load test on staging ([#484](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/484)), the catalog's first render ([#512](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/512)), a restore drill, an uptime monitor and a run on two instances ([#564](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/564)).
 - Security: an ASVS Level 1 checklist, `npm audit` for the app in CI, and pushes on iOS ([#563](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/563)).

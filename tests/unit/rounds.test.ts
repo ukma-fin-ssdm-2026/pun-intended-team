@@ -1,7 +1,12 @@
 // Written with the help of Claude
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { nextRoundAt, proposalValidUntil, roundTimes } from '../../dist/core/matching/services/rounds.js';
+import {
+  nextRoundAt,
+  proposalValidUntil,
+  respondSoonAt,
+  roundTimes,
+} from '../../dist/core/matching/services/rounds.js';
 
 // Rounds run 7 days, 3 days, 24 hours and 6 hours before the session starts (matching.md, policy).
 describe('nextRoundAt', () => {
@@ -111,6 +116,30 @@ describe('proposalValidUntil', () => {
   for (const { title, createdAt, days, validUntil } of cases) {
     test(title, () => {
       assert.equal(proposalValidUntil(new Date(createdAt), days).toISOString(), validUntil);
+    });
+  }
+});
+
+// notifications.md, catalogue: 4 hours before valid_until, halfway for short windows.
+describe('respondSoonAt', () => {
+  const createdAt = '2026-10-20T09:00:00.000Z';
+  const cases = [
+    { validUntil: '2026-10-21T09:00:00.000Z', remindAt: '2026-10-21T05:00:00.000Z', title: 'is 4 hours before a day' },
+    {
+      validUntil: '2026-10-20T17:00:00.000Z',
+      remindAt: '2026-10-20T13:00:00.000Z',
+      title: 'is 4 hours before 8 hours',
+    },
+    {
+      validUntil: '2026-10-20T15:00:00.000Z',
+      remindAt: '2026-10-20T12:00:00.000Z',
+      title: 'is halfway through 6 hours',
+    },
+  ];
+
+  for (const { validUntil, remindAt, title } of cases) {
+    test(title, () => {
+      assert.equal(respondSoonAt(new Date(createdAt), new Date(validUntil)).toISOString(), remindAt);
     });
   }
 });

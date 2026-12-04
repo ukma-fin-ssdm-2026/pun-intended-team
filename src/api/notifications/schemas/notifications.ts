@@ -18,7 +18,8 @@ const NotificationFields = z.object({
   payload: z
     .record(z.string(), z.unknown())
     .describe(
-      'Details by type, never contact details; `report_received` has none, so `{}`. `event_changed`: `eventId`, ' +
+      'Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, ' +
+        '`match_mutual`, `respond_soon` and `not_a_match`: `matchId` and `eventId`. `event_changed`: `eventId`, ' +
         '`applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that ' +
         'changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, ' +
         '`applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` ' +

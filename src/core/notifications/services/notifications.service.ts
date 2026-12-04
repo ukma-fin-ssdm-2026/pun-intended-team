@@ -10,7 +10,13 @@ import { DeviceTokensRepository } from '../repositories/device-tokens.repository
 import { NotificationsRepository } from '../repositories/notifications.repository.ts';
 import type { CodeDelivery } from '../types/code-delivery.ts';
 import type { DeviceRegistration } from '../types/device-token.ts';
-import type { NewNotification, Notification, NotificationPayload, NotificationType } from '../types/notification.ts';
+import {
+  inboxOnlyTypes,
+  type NewNotification,
+  type Notification,
+  type NotificationPayload,
+  type NotificationType,
+} from '../types/notification.ts';
 import { PUSH_BATCH_LIMIT, type PushTicket } from '../types/push.ts';
 import { pushContent } from './push-content.ts';
 
@@ -115,13 +121,18 @@ export class NotificationsService implements OnModuleInit {
 
   /**
    * Pushes a pending notification to every device of the account (HLD I5): `sent` when one device took it, `failed`
-   * when all refused it, `skipped` without a device. A refused message is not tried again; a token Expo no longer
-   * knows is removed. When a request fails as a whole, the job fails and is retried with the row still pending, so a
-   * device may get the push twice (notifications.md). A repeated job finds the row no longer pending and does nothing.
+   * when all refused it, `skipped` without a device or for a type that goes only to the inbox. A refused message is
+   * not tried again; a token Expo no longer knows is removed. When a request fails as a whole, the job fails and is
+   * retried with the row still pending, so a device may get the push twice (notifications.md). A repeated job finds
+   * the row no longer pending and does nothing.
    */
   async deliver(notificationId: string): Promise<void> {
     const notification = await this.notificationsRepository.findById(notificationId);
     if (notification?.pushStatus !== 'pending') {
+      return;
+    }
+    if (inboxOnlyTypes.includes(notification.type)) {
+      await this.notificationsRepository.updatePushStatus(notificationId, 'pending', 'skipped');
       return;
     }
     const devices = await this.deviceTokensRepository.findByAccount(notification.accountId);

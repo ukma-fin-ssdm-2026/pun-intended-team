@@ -4310,7 +4310,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             type: components["schemas"]["NotificationType"];
-            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s */
+            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon` and `not_a_match`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s */
             payload: {
                 [key: string]: unknown;
             };

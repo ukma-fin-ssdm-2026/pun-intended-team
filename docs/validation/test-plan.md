@@ -10,6 +10,7 @@
 - **Profile:** creating and editing the user's own profile (FR-002).
 - **Interest overlap:** the score of shared interests between two users (FR-017).
 - **Matching:** pairing by interest score in a round, the pairing rules and the contact reveal (FR-017, FR-019, FUNC-002, SEC-001); planned until matching is built.
+- **Match notifications:** a new proposal, a mutual match, a declined proposal and the reminder to respond (FR-023).
 - **Registration and sign-in** (critical path): the verification code, the age check, password sign-in and its lockout, and sign-out (FR-001, FR-005, SAFE-001, SEC-005, SEC-007, SEC-008).
 - **Event import:** taking a provider's events into the catalog, skipping records that cannot be mapped, keeping the last events when a run fails, and adding a provider behind one adapter (FR-008, FR-014, FR-015, FLEX-003).
 
@@ -18,7 +19,7 @@
 - **Code delivery from the messaging provider to the phone:** SEC-008 puts it outside our control, since it depends on the carrier; tests stop at the hand-over to the provider.
 - **The live external services** (TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
 - **The Expo client UI, beyond `app/tests/`:** the client's Jest tests cover single components and hooks; screens and navigation are not tested.
-- **Notifications** (FR-023, FR-024): designed but not built yet; rows are added once they are implemented.
+- **Event reminders** (FR-024): not built yet; rows are added once they are implemented.
 - **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 2026-11-03 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
 - **The "last updated" notice of FR-014:** the client part is not built; TC-28 checks only that a failed run leaves the imported events as they were.
 - **Editing another user's profile:** there is no such request. The profile endpoints are `/me/profile` only, and the account comes from the access token; TC-34 covers a request without one.
@@ -174,6 +175,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-101 | `GET /api/v1/app-version` | Integration | Positive | Without a token, the API answers the oldest app version it still serves, from `MIN_APP_VERSION` | Viktoriia Baran | FR-033 | done |
 | TC-102 | `AuthService`, `CategoriesService`, `MatchesService`, `AuditLogService` | Unit | Positive | Every sign-in, failed sign-in, password change and reset, category change and first contact reveal enqueues `audit.record` with actor, action, target, result and, for sign-ins and passwords, the IP address; `once` records a reveal only the first time; the retention deletes what is older than 90 days | Viktoriia Baran | FR-001, FR-019, FR-029 | done |
 | TC-103 | `POST /auth/google`, `/admin/categories`, `GET /matches/{id}/contacts`, `moderation.retention` | Integration | Positive | Each action has a matching `audit_logs` record, with the address a trusted proxy forwarded; a second contact reveal adds none; the retention job deletes a 91-day-old record and keeps an 89-day-old one; no record holds a password, a token or contact details | Viktoriia Baran | FR-001, FR-019, FR-029 | done |
+| TC-104 | `MatchingService`, `MatchesService`, `respondSoonAt`, `NotificationsService` | Unit | Positive | A proposal tells both users in its transaction, and so does the second acceptance; a decline tells only the other user. The reminder to respond is planned 4 hours before `validUntil`, halfway for a proposal under 8 hours, and reaches only whoever has not answered; a mutual, declined, cancelled or expired proposal gets none | Viktoriia Baran | FR-023 | done |
+| TC-105 | `POST /matches/{id}/accept`, `…/decline`, `matching.respond_soon`, `GET /me/notifications` | Integration | Positive | Both users of a proposal find `match_proposed` in their inbox and `match_mutual` once both accept; after a decline only the other finds `not_a_match`; the reminder job reaches only the user who has not accepted | Viktoriia Baran | FR-023 | done |
 
 Owners marked TBD are assigned when the team schedules the test.
 

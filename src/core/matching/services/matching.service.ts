@@ -18,12 +18,15 @@ import { type Match, type MatchSource, PENDING_STATUSES } from '../types/match.t
 import type { Exclusion, Pairing, PoolMember } from '../types/matching.ts';
 import { instantCandidate } from './instant-match.ts';
 import { match } from './match.ts';
+import { matchNotifications } from './match-notifications.ts';
+import { viewStatus } from './match-sides.ts';
 import { openCandidate } from './open-match.ts';
-import { nextRoundAt, proposalValidUntil, roundTimes } from './rounds.ts';
+import { nextRoundAt, proposalValidUntil, respondSoonAt, roundTimes } from './rounds.ts';
 
 const ROUND_JOB = 'matching.round';
 const CUTOFF_JOB = 'matching.cutoff';
 const EXPIRE_JOB = 'matching.expire';
+const RESPOND_SOON_JOB = 'matching.respond_soon';
 
 /** The pool of an event as one matching step reads it under the lock. */
 interface Pool {
@@ -55,6 +58,7 @@ export class MatchingService implements OnModuleInit {
   onModuleInit(): void {
     this.jobs.register<{ sessionId: string }>(ROUND_JOB, ({ payload }) => this.runRound(payload.sessionId));
     this.jobs.register<{ sessionId: string }>(CUTOFF_JOB, ({ payload }) => this.closeSession(payload.sessionId));
+    this.jobs.register<{ matchId: string }>(RESPOND_SOON_JOB, ({ payload }) => this.remindToRespond(payload.matchId));
   }
 
   /** Every match proposed so far, whatever its state. */
@@ -221,6 +225,30 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
+   * The `matching.respond_soon` job: asks the users who have not answered the proposal yet to respond before it ends
+   * (notifications.md, catalogue). Under the event lock, so no answer crosses it (rule 7); a proposal that is no
+   * longer pending or is past `validUntil` gets no reminder, and a repeated job reminds no one twice.
+   */
+  async remindToRespond(matchId: string): Promise<void> {
+    const eventId = (await this.matchesRepository.findById(matchId))?.eventId;
+    if (!eventId) {
+      return;
+    }
+    await this.transactions.run(async (tx) => {
+      await this.matchesRepository.lockEvent(eventId, tx);
+      const proposal = await this.matchesRepository.findById(matchId, tx);
+      if (!proposal) {
+        return;
+      }
+      const now = new Date();
+      const waiting = (['a', 'b'] as const)
+        .filter((side) => viewStatus(proposal.status, proposal.validUntil, side, now) === 'proposed')
+        .map((side) => (side === 'a' ? proposal.applicationA : proposal.applicationB).userId);
+      await this.notificationsService.notifyMany(matchNotifications('respond_soon', proposal, waiting), tx);
+    });
+  }
+
+  /**
    * Proposes the open-mode partner of `member` (rule 3) when any of their days is past its last round and before its
    * cutoff. Only users waiting on one of those days are considered; undefined when nobody fits.
    */
@@ -301,6 +329,7 @@ export class MatchingService implements OnModuleInit {
     };
   }
 
+  /** Proposes the pair and tells both users, in `tx` (FR-023). */
   private async propose(
     { a, b, score }: Pairing,
     pool: Pool,
@@ -312,10 +341,12 @@ export class MatchingService implements OnModuleInit {
     const sharedDays = required(pool.members.get(a))
       .sessionIds.filter((id) => daysOfB.has(id))
       .map((id) => required(pool.sessions.get(id)));
-    const validUntil = proposalValidUntil(new Date(), sharedDays);
+    const now = new Date();
+    const validUntil = proposalValidUntil(now, sharedDays);
+    const applicationA = required(pool.applications.get(a));
     const match = await this.matchesRepository.propose(
       {
-        applicationAId: required(pool.applications.get(a)).id,
+        applicationAId: applicationA.id,
         applicationBId: required(pool.applications.get(b)).id,
         source,
         score,
@@ -324,6 +355,11 @@ export class MatchingService implements OnModuleInit {
       },
       tx,
     );
+    await this.notificationsService.notifyMany(
+      matchNotifications('match_proposed', { id: match.id, eventId: applicationA.eventId }, [a, b]),
+      tx,
+    );
+    await this.jobs.enqueue(RESPOND_SOON_JOB, { matchId: match.id }, { runAt: respondSoonAt(now, validUntil) }, tx);
     // Its handler comes with expiry and strikes; the job waits in the queue until then (HLD I3).
     await this.jobs.enqueue(EXPIRE_JOB, { matchId: match.id }, { runAt: validUntil }, tx);
     return match;

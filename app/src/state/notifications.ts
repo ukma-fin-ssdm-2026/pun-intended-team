@@ -43,12 +43,15 @@ export function unreadCount(notifications: Notification[]): number {
 
 type Text = { title: string; text: string };
 
-// One line per type, as the push says it (push-content.ts on the server says only the general line for most types).
+// One line per type, as the push says it (push-content.ts on the server says the general line for types not sent yet).
 const texts: Record<Exclude<Notification['type'], ListingRequestType>, Text> = {
   match_proposed: { title: 'Новий метч', text: 'Знайшли тобі компанію на подію.' },
-  match_mutual: { title: 'Це взаємно!', text: 'Метч прийнято з обох боків. Контакти відкрито.' },
+  match_mutual: { title: 'Це взаємно!', text: 'Ви обоє прийняли метч! Бігом вирішувати, де здибетесь' },
   respond_soon: { title: 'Час відповісти', text: 'Пропозиція скоро завершиться. Встигни відповісти.' },
-  not_a_match: { title: 'Не цього разу', text: 'Пропозиція не склалася. Шукаємо далі.' },
+  not_a_match: {
+    title: 'Не цього разу',
+    text: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
+  },
   continue_matching: { title: 'Шукати далі?', text: 'Пропозиція лишилася без відповіді. Продовжити пошук?' },
   removed_from_matching: {
     title: 'Пошук зупинено',

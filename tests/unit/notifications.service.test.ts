@@ -339,6 +339,33 @@ describe('NotificationsService: the notifications.deliver handler', () => {
     });
   }
 
+  const matchTexts = [
+    ['match_proposed', { title: 'Новий метч', body: 'Знайшли тобі компанію на подію.' }],
+    ['match_mutual', { title: 'Це взаємно!', body: 'Ви обоє прийняли метч! Бігом вирішувати, де здибетесь' }],
+    ['respond_soon', { title: 'Час відповісти', body: 'Пропозиція скоро завершиться. Встигни відповісти.' }],
+    [
+      'not_a_match',
+      {
+        title: 'Не цього разу',
+        body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
+      },
+    ],
+  ] as const;
+  for (const [type, text] of matchTexts) {
+    test(`says the ${type} push in the words of the app's inbox`, async () => {
+      const mocks = makeService();
+      const stored = aNotification({ type, payload: { matchId: 'm', eventId: 'e' } });
+      mocks.repository.findById.mock.mockImplementation(() => Promise.resolve(stored));
+
+      await registeredHandler(mocks)(deliverJob);
+
+      const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
+      assert.ok(message);
+      assert.deepEqual({ title: message.title, body: message.body }, text);
+      assert.deepEqual(message.data, { notificationId: NOTIFICATION_ID, type });
+    });
+  }
+
   const listingRequestTexts = [
     ['listing_request', { title: 'Новий запит', body: 'Ірина хоче піти з тобою' }],
     ['listing_request_accepted', { title: 'Запит прийнято', body: 'Ірина: запит прийнято' }],
@@ -367,6 +394,19 @@ describe('NotificationsService: the notifications.deliver handler', () => {
 
     assert.equal(stored.pushStatus, 'skipped');
     assert.equal(mocks.push.send.mock.callCount(), 0);
+  });
+
+  // notifications.md, catalogue
+  test('marks removed_from_matching skipped and pushes nothing, since it goes only to the inbox', async () => {
+    const mocks = makeService();
+    const stored = withStoredNotification(mocks.repository, 'pending');
+    stored.type = 'removed_from_matching';
+
+    await registeredHandler(mocks)(deliverJob);
+
+    assert.equal(stored.pushStatus, 'skipped');
+    assert.equal(mocks.push.send.mock.callCount(), 0);
+    assert.equal(mocks.devices.findByAccount.mock.callCount(), 0);
   });
 
   test('marks it sent when one device took it and another did not', async () => {
