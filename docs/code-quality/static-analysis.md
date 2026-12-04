@@ -119,6 +119,16 @@ eslint...............................................(no files to check)Skipped
 
 **Full history scan.** The hook sees only new changes, so the history was scanned once with `gitleaks git`: 228 commits, 1 finding, a false positive. The `curl-auth-header` rule matches prose about `curl` in `docs/api/quality-attributes.md`, which contains no token. It is listed in [`.gitleaksignore`](../../.gitleaksignore) (one fingerprint for the history scan, one for the current file). Nothing else was found.
 
+## GitHub secret scanning
+
+The hook runs only where someone installed it, and only on new commits. GitHub checks the repository on its side as well, under Settings → Advanced Security, free for a public repository:
+
+- **Secret scanning** checks every push and the whole history for tokens and keys in known formats; **generic patterns** add passwords and private keys, and **validity checks** ask the provider whether a key found still works.
+- **Push protection** refuses a push that contains a supported secret, so it never reaches GitHub. Anyone with write access may bypass it, with a reason.
+- AI-detected secrets and delegated dismissals stay off.
+
+**Result.** Turned on on 4 December 2026; one alert, closed as a false positive: the Firebase Android API key in [`app/google-services.json`](../../app/google-services.json). Firebase puts it in every Android build, so it is public by design; the key is restricted to the app in Google Cloud. The FCM service account key, which is a secret, is kept in EAS ([external services](../operations/external-services.md)).
+
 ## Security analyzer (eslint-plugin-security)
 
 **Tool:** eslint-plugin-security 4.2.0 on ESLint 10.12, run with `npm run lint`.
@@ -195,3 +205,5 @@ The analyzer and dependency audit sections were drafted by Claude (Claude Code),
 The linting, formatting and type checking section was drafted by Claude (Claude Code), which checked every version, ignore, script and job name against `package.json`, `eslint.config.mjs`, `.prettierrc` and the workflows, ran `npm run lint` (0 errors, 9 warnings), measured the type-checked rules on `test/` with a temporary config (81 findings, deleted afterwards) and ran the `eslint-config-prettier` CLI (no conflicts). Verified by: Vlad-Re
 
 The pre-commit hooks section was drafted by Claude (Claude Code), which checked the hook config, the wrapper script and `.gitleaksignore` against the files, ran `pre-commit run --all-files`, scanned the history with gitleaks 8.30.1 (228 commits, 1 false positive) and tried commits with a fake token and with a badly formatted file. The blocked-commit output is the team's own run. Verified by: Vlad-Re
+
+The GitHub secret scanning section was drafted by Claude (Claude Code), which read the repository's security settings and the alert through the GitHub API. The settings were turned on and the alert was closed by Vlad-Re.
