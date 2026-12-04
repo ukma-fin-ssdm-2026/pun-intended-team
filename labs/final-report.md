@@ -1,6 +1,6 @@
 # Nearby — Final Report
 
-Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of `main` on 3 December 2026, release [1.2.0](../CHANGELOG.md) and the changes after it.
+Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of the code on 5 December 2026: release [1.2.0](../CHANGELOG.md) and the changes after it.
 
 ## 1. Overview
 
@@ -8,7 +8,7 @@ Nearby is a mobile and web app for going to events and meeting people there. It 
 
 | Member | Role | GitHub |
 |---|---|---|
-| Viktoriya Baran | Repo Maintainer, Architecture, Backend and API Design Lead, Quality Lead, Testing Lead (Lab 6), Release Manager | [@viktoriyabaran](https://github.com/viktoriyabaran) |
+| Viktoriia Baran | Repo Maintainer, Architecture, Backend and API Design Lead, Quality Lead, Testing Lead (Lab 6), Release Manager | [@viktoriyabaran](https://github.com/viktoriyabaran) |
 | Daryna Halytska | Documentation Lead, Project Brief Lead, Data & Threat Modeler, Security Analyst, Testing Strategist, Test Planner, Test Engineer | [@DarynaHalytska](https://github.com/DarynaHalytska) |
 | Oleh Moshenskyi | Issue Tracker Lead, Requirements and FR Lead, Requirements-Architecture Mapper, Quality Lead (API), Prototype Lead, Debugging Lead, Refactoring Lead | [@OLEGkn-coder](https://github.com/OLEGkn-coder) |
 | Vladyslav Redchuk | CI Maintainer, Traceability and UML Lead, Integration Lead, Quality Lead (code), Review Manager, Code Analyst and Security | [@Vlad-Re](https://github.com/Vlad-Re) |
@@ -27,7 +27,7 @@ The full list of roles per lab is in the [team charter](../TeamCharter.md#2-role
 | Notifications | An in-app inbox; pushes on Android through Expo Push |
 | Tests | `node:test`, fast-check, MCR coverage, Jest with React Native Testing Library, k6 |
 | CI/CD | GitHub Actions; Docker images in GHCR; staging on one Hetzner server behind Caddy |
-| Quality | ESLint with eslint-plugin-security, Prettier, gitleaks, `npm audit`, SonarCloud |
+| Quality | ESLint with eslint-plugin-security, Prettier, gitleaks, GitHub secret scanning, `npm audit`, SonarCloud |
 | AI tools | Claude Code; an MCP server generated from the OpenAPI spec ([`src/mcp/`](../src/mcp/)) |
 
 ## 3. Documentation Hub
@@ -54,12 +54,13 @@ The full list of roles per lab is in the [team charter](../TeamCharter.md#2-role
 **Code quality**
 - [Static analysis](../docs/code-quality/static-analysis.md), with the vulnerability the manual review found (SA-01: inherited object properties accepted as access tokens)
 - [Review report](../docs/code-quality/review-report.md) and [our response](../docs/code-quality/review-response.md)
-- [SonarCloud report](../docs/refactoring/sonarcloud-report.md), before and after the refactoring
+- [SonarCloud report](../docs/refactoring/sonarcloud-report.md): the current analysis, and the numbers before and after the refactoring
 - [Progress of the prototype](../docs/code-quality/progress.md)
 
 **Testing**
 - [Testing strategy](../docs/testing/testing-strategy.md): layers, counts, coverage and the CI gate
 - [Test plan](../docs/validation/test-plan.md), with the k6 run, and the [review log](../docs/validation/review-log.md)
+- [Usability session](../docs/validation/usability-session.md)
 - [Debugging log](../docs/testing/debugging-log.md)
 
 **Reliability**
@@ -78,22 +79,21 @@ Built end to end (API, app and tests); the FR status comes from the [RTM](../doc
 
 - **Accounts:** registration by phone number with an SMS code and an age check, sign-in by password or with a linked Google account, password reset and sign-out (FR-001, FR-005, SAFE-001).
 - **Profiles:** setup in steps, editing, photo and cover, interests and contacts, and a draft kept while the profile is in progress (FR-002, FR-004).
-- **Catalog:** events for guests and users, filters by category and date, the event page, and a map with a pin per venue (FR-006, FR-012, FR-013).
+- **Catalog:** events for guests and users, filters by several categories, date, distance and price, the event page, events saved to the account, and a map with a pin per venue (FR-006, FR-007, FR-012, FR-013).
 - **Event import:** ArtWizard and Karabas every night; records that cannot be mapped are skipped, and a failed run leaves the catalog as it was with «Оновлено …» (FR-008, FR-014, FR-015).
 - **Organizations:** a request with verification by an administrator, then events and venues of their own, with editing and cancelling; applicants are told of a change (FR-009 to FR-011).
-- **Matching:** asking for company at an event, an instant match or scheduled rounds, proposals that both answer, contacts after two acceptances with a safety notice, withdrawing, matching after the last round, and proposals that expire unanswered, with a strike for whoever did not answer (FR-016 to FR-020, FR-031, FR-032).
+- **Matching:** asking for company at an event, an instant match or scheduled rounds, proposals that both answer, contacts after two acceptances with a safety notice, withdrawing, matching after the last round, and proposals that expire unanswered, with a strike for whoever did not answer and a paused search they can resume (FR-016 to FR-020, FR-031, FR-032).
 - **Listings:** posting and browsing "looking for company" listings (FR-021, FR-022).
-- **Moderation and administration:** reports on users and listings grouped into cases, bans and removed listings, categories, statistics, organization requests, a backups page and an audit log (FR-025 to FR-030, SEC-004).
-- **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a proposal that ended unanswered, a received report, an event change and no match found (FR-023).
+- **Moderation and administration:** reports on users and listings grouped into cases; bans, which also end the user's applications and matches, take their listings out of the feed and cancel their organization's events; removed listings, categories, statistics, organization requests, a backups page and an audit log (FR-025 to FR-030, SEC-004).
+- **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a proposal that ended unanswered, a match cancelled by a ban, a received report, an event change, a request to join a listing and no match found (FR-023). Every text is kept in one server file.
 - **Compatibility:** a notice in browsers too old for the app and on outdated builds (FR-033).
 
 Partial or deferred:
 
-| FR | Status | What is missing | Issue |
-|---|---|---|---|
-| FR-003 | Partial | A verified organization whose account also has a personal profile can still ask for a match | [#565](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/565) |
-| FR-007 | Partial | Filter by location (districts are mock data) | [#494](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/494) |
-| FR-024 | Deferred | A reminder 3 hours before an event | [#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506) |
+| FR | Status | What is missing |
+|---|---|---|
+| FR-003 | Partial | A verified organization whose account also has a personal profile can still ask for a match |
+| FR-024 | Deferred | A reminder 3 hours before an event |
 
 ## 5. Deployment and Access
 
@@ -105,27 +105,27 @@ Partial or deferred:
 
 | Measure | Value | Source |
 |---|---|---|
-| Functional requirements | 33: 29 done, 3 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
+| Functional requirements | 33: 31 done, 1 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
 | NFRs met in full | See the table; the not measured ones say so | [NFR verification](../docs/requirements/nfr-verification.md) |
 | Tests | 1723 unit, 442 integration, 35 reliability, 319 app; all pass (3 Dec 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
 | Coverage, all tests | 98.81% of statements, 93.48% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
-| API | 85 operations | [OpenAPI spec](../docs/api/openapi-generated.yaml) |
+| API | 102 operations | [OpenAPI spec](../docs/api/openapi-generated.yaml) |
 | SonarCloud, Lab 8 | Security rating C → A (6 → 0 security issues); Reliability issues 9 → 3; duplicated lines 1.3% → 0.5%; technical debt 180 → 60 min | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
-| SonarCloud, 3 Dec 2026 | Quality Gate passed; 0 bugs, 0 vulnerabilities and 0 hotspots (Reliability A, Security A); 14 code smells, 183 min of debt; 0.1% duplicated lines over 99,319 lines of code | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
+| SonarCloud, 3 Dec 2026 | Quality Gate passed; 0 bugs, 0 vulnerabilities and 0 hotspots (Reliability A, Security A); 14 code smells, 183 min of debt; 0.1% duplicated lines over 99,319 lines of code; 5 of the 14 open issues fixed since | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
 | DORA, 20.10–09.11.2026 | 27 deployments a week; lead time median 5 h 23 min (mean 30 h 10 min); change fail rate 6.9%; recovery median 1 h 11 min | [DORA summary](../docs/ci-cd/dora-summary.md) |
-| Merged pull requests | 191 on `main`: 181 by the four members, 9 from Dependabot, 1 more ([#243](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/243), self-hosted runners) | `git log` of `main` |
+| Merged pull requests | 283 into `main` by 5 December 2026, and 7 more open: 266 by the four members, 16 from Dependabot, 1 more that added self-hosted runners | Pull requests on GitHub |
 
 ## 7. Contributions
 
-Each member reviewed the others' pull requests; the lists below name the main areas and a few pull requests for each.
+Each member reviewed the others' pull requests. Their main areas:
 
-**Viktoriya Baran** — the backend core and its security. Built authentication with JWT tokens and the sign-in lockout ([#171](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/171), [#225](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/225), [#256](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/256)), then SMS registration ([#551](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/551)) and the audit log ([#552](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/552)). Also built matching, from applications to rounds and latecomers ([#412](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/412), [#470](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/470), [#535](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/535)), and staging with its image publishing ([#330](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/330), [#459](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/459)). Ran the releases ([#334](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/334), [#481](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/481)) and wrote the unit test suite of Lab 6 ([#214](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/214)).
+**Viktoriia Baran** — the backend core and its security. Built authentication with JWT tokens and the sign-in lockout, then SMS registration, the audit log and the unsupported-version notice. Built matching, from applications to rounds and latecomers, then match notifications, proposal expiry with strikes and what a ban does to matches, listings and events. Also built photo uploads, organization venues, profile drafts, and staging with its image publishing; checked the API with two instances. Ran the releases and wrote the unit test suite of Lab 6.
 
-**Daryna Halytska** — the Expo client and the event import. Started the client and its UI kit from the Figma design ([#159](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/159), [#247](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/247)) and imported real events from ArtWizard and Karabas ([#373](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/373), [#419](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/419), [#436](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/436)). Handled event changes in matching ([#517](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/517)). Wrote the testing strategy, the test plan table and the k6 test ([#216](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/216), [#265](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/265), [#268](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/268)), and the reliability report ([#413](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/413)). Kept the README and its links up to date ([#530](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/530)).
+**Daryna Halytska** — the Expo client and the event import. Started the client and its UI kit from the Figma design, imported real events from ArtWizard and Karabas, and made the web version. Built the catalog filters by several categories, distance and price, replaced the remaining mock data in the app, and handled event changes in matching. Wrote the testing strategy, the test plan table, the k6 test and the reliability report, fixed reliability findings, rate-limited the place search and ran the usability session. Kept the README and its links up to date.
 
-**Oleh Moshenskyi** — requirements, the API's first modules and quality checks. Owned the FRs and the requirements-to-components mapping, the profiles API ([#162](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/162)) and the first event import with its separate process ([#258](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/258), [#356](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/356)). Built listing reports, organization verification and the real map ([#402](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/402), [#403](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/403), [#404](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/404)), and the reliability tests and their CI jobs ([#405](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/405), [#406](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/406), [#466](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/466)). Led the debugging challenge, the review log and the Lab 8 refactorings ([#232](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/232), [#284](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/284), [#355](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/355)). In the final week: the rate limits, the RTM status and the NFR verification table.
+**Oleh Moshenskyi** — requirements, the API's first modules and quality checks. Owned the FRs and the requirements-to-components mapping, the profiles API and the first event import with its separate process. Built listing reports, organization verification and the real map, and the reliability tests and their CI jobs. Led the debugging challenge, the review log and the Lab 8 refactorings. In the final weeks: rate limits on every endpoint, the app's tests in CI, the inbox texts of event changes, the RTM status, the NFR verification table, the refreshed SonarCloud report and the first draft of this report.
 
-**Vladyslav Redchuk** — the database and the pipeline. Set up PostgreSQL and the Prisma schema, the database constraints, roles and grants ([#180](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/180), [#219](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/219), [#275](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/275)). Moved the stubs to PostgreSQL and built the catalog API ([#361](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/361), [#362](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/362)), the job queue ([#391](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/391)) and push delivery ([#478](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/478)). In CI: the tests, the coverage gate and gitleaks ([#229](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/229), [#237](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/237), [#172](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/172)). Ran SonarCloud and fixed its findings ([#340](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/340), [#350](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/350)), and reviewed an AI-generated pull request for Lab 7 ([#288](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/288)).
+**Vladyslav Redchuk** — the database and the pipeline. Set up PostgreSQL and the Prisma schema, the database constraints, roles and grants. Moved the stubs to PostgreSQL and built the catalog API, the job queue, notification delivery to the inbox and by push, and saved events on the account. In CI: the tests, the coverage gate, gitleaks, the app's pre-commit checks, and GitHub secret scanning with push protection. Ran SonarCloud and fixed its findings, reviewed an AI-generated pull request for Lab 7, organized the DORA summary and added the flaky-test search.
 
 ## 8. How the Team Used AI
 
@@ -139,11 +139,11 @@ The team used Claude Code for most of the code and documentation, under the rule
 
 ## 9. Next Steps
 
-- Finish the partial and deferred FRs: reminders ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)), the location filter ([#494](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/494)) and organizations in matching ([#565](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/565)).
-- Replace the remaining mock data in the app ([#486](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/486)) and keep saved events on the account.
-- Measure what is not measured yet: the load test on staging ([#484](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/484)), the catalog's first render ([#512](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/512)), a restore drill, an uptime monitor and a run on two instances ([#564](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/564)).
-- Security: an ASVS Level 1 checklist, `npm audit` for the app in CI, and pushes on iOS ([#563](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/563)).
+- Finish the partial and deferred FRs: the reminder 3 hours before an event (FR-024), and keeping organization accounts out of matching (FR-003).
+- Measure what is not measured yet: the load test on staging, the catalog's first render, the other four participants of the usability session, a smoke pass on every supported device and browser, a restore drill and an uptime monitor.
+- Security: an ASVS Level 1 checklist, `npm audit` for the app in CI, and a cleanup of expired tokens and codes.
+- Notifications: pushes on iOS, which need a paid Apple Developer account, and an inbox that refreshes while it is open.
 
 ## AI Usage Note
 
-Claude drafted this report from the repository: the docs linked above, the RTM and the NFR table, the `git log` of `main` and a local test and coverage run of 3 December 2026. Every member read it through before the deadline.
+Claude drafted this report from the repository: the docs linked above, the RTM and the NFR table, the history and pull requests of `main`, and a local test and coverage run. Every member read it through before the deadline.
