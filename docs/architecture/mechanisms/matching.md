@@ -9,10 +9,10 @@ Users apply to an **event session**. Matching runs in **scheduled rounds** ancho
 1. **Instant match on apply** — only if the top candidate scores at least the threshold **and** the two are each other's best option in the current pool. Otherwise the user waits for the next round.
 2. **Scheduled rounds** — the whole pool of a session is paired at once, at fixed offsets before the start. Offsets that fall in the past are skipped. A round has no minimum score: every user who can be paired gets a proposal, from the best pairs down; only the instant match needs the threshold.
 3. **Open mode** — after the last round, newcomers and declined users are matched instantly against the leftovers, until the session's cutoff. The cutoff also closes the session to new applications.
-   - A user enters the pool by applying, by a decline (both users), when the other user withdraws from a pending proposal, by accepting a proposal that then expires, or by resuming after a strike (rule 6). On entering, they are proposed the best-scoring user who waits on one of their days that is past its last round, with no threshold; of equal scores, the oldest application wins. The proposal has source `open`. An application with days still before their rounds gets an instant match on them when open mode finds no one (rule 1).
+   - A user enters the pool by applying, by a decline (both users), when the other user withdraws from a pending proposal, by accepting a proposal that then expires, by resuming after a strike (rule 6), or when the other user is banned (rule 11). On entering, they are proposed the best-scoring user who waits on one of their days that is past its last round, with no threshold; of equal scores, the oldest application wins. The proposal has source `open`. On applying, an application with days still before their rounds gets an instant match on them when open mode finds no one (rule 1).
    - A `matching.cutoff` job runs at each session's cutoff. The applications still in its pool or paused (rule 6) with no other open day become `no_match`, and their users get "no match found" (FR-018). A user who returns to the pool when none of their days is open any more, such as after a late decline, ends the same way. A pending proposal is left to expire (rule 6).
    - The user sees a `no_match` application in their list until they dismiss it.
-4. **Proposal lifetime** — valid for **24 h or until the next round starts, whichever comes first** (after the last round: until the cutoff of the last day the two share). Nobody is left in a pending proposal while a round runs without them. A job expires the proposal at `valid_until`; an hourly sweep enqueues it again for a pending proposal an hour past `valid_until`, whose job is gone.
+4. **Proposal lifetime** — valid for **24 hours or until the next round starts, whichever comes first** (after the last round: until the cutoff of the last day the two share). Nobody is left in a pending proposal while a round runs without them. A job expires the proposal at `valid_until`; an hourly sweep enqueues it again for a pending proposal an hour past `valid_until`, whose job is gone.
 5. **Decline** — both users return to the pool; the decliner excludes the candidate (FR-020).
 6. **Expiry (no response)** — an expired pair is never proposed to each other again for this event.
    - The user who responded returns to the pool for the next round, and is told it is not a match this time.
@@ -38,9 +38,9 @@ Users apply to an **event session**. Matching runs in **scheduled rounds** ancho
     - A mutual match is cancelled with `cancel_reason` `participant_banned`, so its contacts are no longer shown. With a shared day still ahead, the other user returns to the pool; with all shared days past, their application stays as it is.
     - The other user of a cancelled proposal gets `not_a_match`, as after a decline, and of a mutual match with a day ahead `match_cancelled` ([notifications](notifications.md)); neither names the ban. The dedupe key names the match and the user, so a repeated job tells no one twice.
     - The users returned to the pool are matched in open mode or end with no match, as after a decline (rule 3).
-    - The ban itself, the end of the sessions, the listings marked `removed` and the organization's events cancelled (rule 10) are moderation's part, not matching's.
+    - The ban itself, the end of the sessions, the listings marked `removed`, the organization's verification revoked and its events cancelled (rule 10) are moderation's part, not matching's.
 
-## Policy (tunable, not architecture)
+## Policy (Tunable, Not Architecture)
 
 | Parameter | Draft value |
 |---|---|
@@ -48,10 +48,10 @@ Users apply to an **event session**. Matching runs in **scheduled rounds** ancho
 | Pair score | 0.7 × interests + 0.2 × the same kind of company + 0.1 × after-event plans, 0–1. Interests: shared interests count 1 and a heading both have without a shared interest under it counts 0.5, over all distinct interests of the two. Plans: shared plans over all distinct plans; neither wanting any counts as 1. Dating is paired only with dating, and only users with a day in common are paired |
 | Whom each wants to go with | A hard, mutual filter before the score: A and B are paired only if B's gender fits A's preferred gender and B's age is in A's range, and the same for A in B's. `any` accepts every gender, `other` and a profile without one included; `female` and `male` accept only that gender, so a user whose gender is `other` is paired only with those who accept anyone. The range is 18 to an upper bound or none ("60+"). Ages are whole years from the date of birth on the Kyiv day of the session matched for: the round's session, or the first day of an application asking for an instant match. The service loads gender and age into the pool, so `match` stays pure (rule 8). It applies to instant matches, rounds and open mode alike; the score does not change |
 | Instant-match threshold | 0.8 pair score |
-| Open-mode cutoff | T-1h; for a long session, 2 h before it ends |
-| Proposal lifetime cap | 24 h (team vote) |
+| Open-mode cutoff | T-1h; for a long session, 2 hours before it ends |
+| Proposal lifetime cap | 24 hours |
 | Strikes before removal | 2 |
-| A long session | 3 h or more |
+| A long session | 3 hours or more |
 
 The score of every proposal, and of the best candidate at every instant-match attempt, is logged so the threshold can be tuned on real data.
 

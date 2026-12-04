@@ -1,4 +1,4 @@
-# Account Creation and Sign-in
+# Account Creation and Sign-In
 
 ## Decision
 
@@ -11,7 +11,7 @@
 | Registration | Phone number + one-time code (FR-005, SEC-008), then date of birth (SAFE-001). The account stays `pending` until the age check passes; its registration token only finishes registration. Under 18, the pending account is removed. |
 | Add sign-in method | Set a password and / or link a Google account |
 | Sign-in | Password or Google — no message sent. A locked account gets the same answer as a wrong password. |
-| Password reset | One-time code to the verified contact |
+| Password reset | One-time code by SMS to the account's phone number |
 
 How registration, sign-in and the token check work in the code: [auth sequence diagram](../uml/rendered/sequence-diagram-auth.svg) (source: [`uml/sequence-diagram-auth.puml`](../uml/sequence-diagram-auth.puml)).
 
