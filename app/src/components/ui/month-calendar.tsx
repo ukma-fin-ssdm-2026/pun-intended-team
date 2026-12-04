@@ -55,6 +55,8 @@ type Props = {
   onMonthPress?: () => void;
   // Always six weeks, so the grid keeps its height from month to month.
   sixWeeks?: boolean;
+  // The month the calendar cannot go back from; without it, every month.
+  firstMonth?: CalendarMonth;
 };
 
 // The month as a button that opens its list, with the chevron of a "Список" field.
@@ -92,7 +94,9 @@ export function MonthCalendar({
   onPick,
   onMonthPress,
   sixWeeks = false,
+  firstMonth,
 }: Props) {
+  const atFirst = !!firstMonth && firstMonth.year === month.year && firstMonth.month === month.month;
   const weeks = monthWeeks(month);
   const padding = sixWeeks ? 6 - weeks.length : 0;
   return (
@@ -101,8 +105,11 @@ export function MonthCalendar({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Попередній місяць"
+          accessibilityState={{ disabled: atFirst }}
+          disabled={atFirst}
           onPress={() => onMonthChange(shiftMonth(month, -1))}
           hitSlop={10}
+          className={atFirst ? 'opacity-30' : ''}
         >
           <Icon name="arrow-left" size={20} />
         </Pressable>

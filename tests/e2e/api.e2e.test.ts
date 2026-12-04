@@ -238,7 +238,7 @@ const googleClientId = 'nearby-e2e.apps.googleusercontent.com';
 const googleKid = 'e2e-google';
 let googleKey: CryptoKey;
 let jwksServer: Server;
-// Stands in for Nominatim's /reverse, so no test calls the real service.
+// Stands in for Nominatim's /reverse and /search, so no test calls the real service.
 let nominatimServer: Server;
 const nominatimRequests: string[] = [];
 
@@ -823,10 +823,23 @@ before(async () => {
   const jwksPort = await freePort();
   await new Promise<void>((resolve) => jwksServer.listen(jwksPort, resolve));
   nominatimServer = createHttpServer((req, res) => {
-    const query = new URL(req.url ?? '/', 'http://localhost').searchParams;
-    nominatimRequests.push(`${query.get('lat')},${query.get('lon')}`);
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const query = url.searchParams;
     const json = (status: number, body: object) =>
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (url.pathname === '/search') {
+      nominatimRequests.push(`search:${query.get('q')}`);
+      if (query.get('q') === 'Збій') {
+        json(503, {});
+      } else {
+        json(200, [
+          { lat: '50.4442', lon: '30.5452', name: 'Арсенальна', address: { road: 'вулиця Івана Мазепи' } },
+          { lat: '49.8441', lon: '24.0262', name: 'Арсенал', address: { road: 'вулиця Підвальна' } },
+        ]);
+      }
+      return;
+    }
+    nominatimRequests.push(`${query.get('lat')},${query.get('lon')}`);
     if (query.get('lat') === '50.4357') {
       json(200, {
         name: 'Мистецький Арсенал',
@@ -2446,6 +2459,44 @@ describe('GET /api/v1/places/reverse', () => {
       assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
       assert.equal((await lookUp(tokens.org)).status, 200);
     });
+  });
+});
+
+describe('GET /api/v1/places/search', () => {
+  test('offers the catalog venues first, then places in Kyiv from the map, and answers again from memory', async () => {
+    const before = nominatimRequests.length;
+    const first = await call('GET', `/api/v1/places/search?q=${encodeURIComponent('Arsenal')}`, { token: tokens.user });
+    const again = await call('GET', `/api/v1/places/search?q=${encodeURIComponent(' arsenal ')}`, {
+      token: tokens.user,
+    });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const items = first.body.items as { name: string; venueId: string | null; location: object }[];
+    assert.equal(items[0]?.name, 'Mystetskyi Arsenal');
+    assert.ok(items[0]?.venueId);
+    assert.deepEqual(items.at(-1), {
+      name: 'Арсенальна',
+      address: 'вулиця Івана Мазепи',
+      location: { lat: 50.4442, lng: 30.5452 },
+      venueId: null,
+    });
+    assert.ok(!items.some((item) => item.name === 'Арсенал'), 'a place outside Kyiv is left out');
+    assert.deepEqual(again.body, first.body);
+    assert.deepEqual(nominatimRequests.slice(before), ['search:Arsenal']);
+  });
+
+  test('answers 503 when Nominatim fails', async () => {
+    const res = await call('GET', `/api/v1/places/search?q=${encodeURIComponent('Збій')}`, { token: tokens.user });
+    assertRejected(res, 503, 'PLACE_LOOKUP_UNAVAILABLE');
+  });
+
+  test('rejects a text shorter than two characters with 400', async () => {
+    const res = await call('GET', '/api/v1/places/search?q=a', { token: tokens.user });
+    assertRejected(res, 400, 'VALIDATION_ERROR');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    const res = await call('GET', '/api/v1/places/search?q=Arsenal', { token: tokens.guest });
+    assertRejected(res, 401, 'UNAUTHENTICATED');
   });
 });
 

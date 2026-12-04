@@ -87,7 +87,6 @@ export function SearchBox({
         onSubmitEditing={submit}
         maxLength={100}
         className="flex-1 font-inter text-body text-text-primary"
-        style={{ outlineWidth: 0 }}
       />
       {text !== '' && (
         <Pressable

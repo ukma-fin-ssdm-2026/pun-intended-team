@@ -1,11 +1,12 @@
 // Written with the help of Claude
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { ApiResult } from '@/api/public-client';
 import { requestToJoinListing } from '@/api/listing-requests';
 import { deleteListing, likeListing, loadAllListings, type Listing } from '@/api/listings';
 import AnnouncementsScreen from '@/app/(tabs)/announcements';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
@@ -23,6 +24,15 @@ jest.mock('@/api/listings', () => ({
 }));
 jest.mock('@/api/listing-requests', () => ({ requestToJoinListing: jest.fn() }));
 jest.mock('@/hooks/use-event', () => ({ useEvent: () => ({ data: undefined }) }));
+jest.mock('@/hooks/use-is-desktop', () => ({ useIsDesktop: jest.fn(() => false) }));
+// The editor is checked on its own; here it only hands a published listing to the screen.
+let mockOnPublished: ((listing: Listing, failure?: unknown) => void) | undefined;
+jest.mock('@/components/announcements/post-composer', () => ({
+  PostComposer: ({ onPublished }: { onPublished: (listing: Listing, failure?: unknown) => void }) => {
+    mockOnPublished = onPublished;
+    return null;
+  },
+}));
 jest.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ data: { username: 'olena_k' }, loading: false }),
 }));
@@ -63,7 +73,24 @@ const likeButtons = () => screen.getAllByLabelText('Подобається');
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(likeListing).mockResolvedValue({ ok: true, data: { likeCount: 1, liked: true } });
+  jest.mocked(useIsDesktop).mockReturnValue(false);
 });
+
+const own = { author: { username: 'olena_k', displayName: 'Олена', photo: null } };
+
+// Two posts of others and one of the signed-in user, loaded.
+async function renderFeed() {
+  jest.mocked(loadAllListings).mockResolvedValue({
+    ok: true,
+    data: [
+      aListing('l1', { title: 'Хто на джаз?' }),
+      aListing('l2', { title: 'Настолки в неділю' }),
+      aListing('l3', { title: 'Кіно', ...own }),
+    ],
+  });
+  await render(<AnnouncementsScreen />);
+  await screen.findByText('Хто на джаз?');
+}
 
 describe('AnnouncementsScreen', () => {
   test('a like made while "Хочу піти" is on its way stays after the request is sent', async () => {
@@ -105,5 +132,78 @@ describe('AnnouncementsScreen', () => {
     await waitFor(() => expect(screen.queryByText('Допис l1')).toBeNull());
     expect(likeButtons()).toHaveLength(1);
     expect(likeButtons()[0].props.accessibilityState).toEqual({ selected: true });
+  });
+
+  test('offers only the tabs that do something: every post and the own ones', async () => {
+    await renderFeed();
+
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.queryByText('Для тебе')).toBeNull();
+    expect(screen.queryByText('Поруч')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Мої' }));
+
+    expect(screen.getByText('Кіно')).toBeOnTheScreen();
+    expect(screen.queryByText('Хто на джаз?')).toBeNull();
+  });
+
+  test('on a phone, the search narrows the feed and has no tabs of its own', async () => {
+    await renderFeed();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Пошук' }));
+    expect(screen.queryByText('Популярне')).toBeNull();
+    await fireEvent.changeText(screen.getByPlaceholderText('Пошук оголошень'), 'джаз');
+
+    expect(screen.getByText('Хто на джаз?')).toBeOnTheScreen();
+    expect(screen.queryByText('Настолки в неділю')).toBeNull();
+  });
+
+  test('keeps a post whose photo failed to upload and says it went out without the photo', async () => {
+    await renderFeed();
+    await fireEvent.press(screen.getByText('Що плануєш? Знайди компанію…'));
+
+    await act(async () =>
+      mockOnPublished?.(aListing('l4', { title: 'Новий допис', ...own }), { ok: false, status: 500 }),
+    );
+
+    expect(screen.getByText('Новий допис')).toBeOnTheScreen();
+    expect(screen.getByText('Допис опубліковано без фото')).toBeOnTheScreen();
+  });
+
+  describe('on a desktop', () => {
+    beforeEach(() => {
+      jest.mocked(useIsDesktop).mockReturnValue(true);
+    });
+
+    test('filters the feed as the query is typed and shows it whole once cleared', async () => {
+      await renderFeed();
+      const field = screen.getByPlaceholderText('Пошук оголошень');
+
+      await fireEvent.changeText(field, 'настолки');
+      expect(screen.getByText('Настолки в неділю')).toBeOnTheScreen();
+      expect(screen.queryByText('Хто на джаз?')).toBeNull();
+
+      await fireEvent.changeText(field, '');
+      expect(screen.getByText('Настолки в неділю')).toBeOnTheScreen();
+      expect(screen.getByText('Хто на джаз?')).toBeOnTheScreen();
+    });
+
+    test('shows "Нічого не знайшли" when no post matches', async () => {
+      await renderFeed();
+
+      await fireEvent.changeText(screen.getByPlaceholderText('Пошук оголошень'), 'опера');
+
+      expect(screen.getByText('Нічого не знайшли')).toBeOnTheScreen();
+    });
+
+    test('switches to the own posts from the left column, without tabs in the feed', async () => {
+      await renderFeed();
+
+      expect(screen.getAllByRole('tab')).toHaveLength(2);
+      await fireEvent.press(screen.getByRole('tab', { name: 'Мої оголошення' }));
+
+      expect(screen.getByText('Кіно')).toBeOnTheScreen();
+      expect(screen.queryByText('Хто на джаз?')).toBeNull();
+    });
   });
 });

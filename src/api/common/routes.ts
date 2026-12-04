@@ -68,6 +68,7 @@ export const Routes = {
   },
   places: {
     reverse: '/api/v1/places/reverse',
+    search: '/api/v1/places/search',
   },
   images: {
     byId: '/api/v1/images/{id}',

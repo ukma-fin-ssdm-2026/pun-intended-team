@@ -7,3 +7,12 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Web only (NativeWind drops element selectors on Android and iOS): no browser focus ring on text fields. Chrome draws
+ * it with `outline-style: auto`, which ignores a zero outline width; the fields show focus with their own border.
+ */
+input:focus,
+textarea:focus {
+  outline: none;
+}

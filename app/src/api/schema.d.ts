@@ -996,6 +996,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a place for a listing by name or address
+         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+         */
+        get: operations["searchPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{id}/applications": {
         parameters: {
             query?: never;
@@ -3564,6 +3584,47 @@ export interface components {
             name: string;
             /** @description Street, house and district; may be empty */
             address: string;
+        };
+        /**
+         * @example {
+         *       "items": [
+         *         {
+         *           "name": "Мистецький Арсенал",
+         *           "address": "вул. Лаврська, 10-12",
+         *           "location": {
+         *             "lat": 50.4357,
+         *             "lng": 30.5555
+         *           },
+         *           "venueId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+         *         },
+         *         {
+         *           "name": "Арсенальна",
+         *           "address": "вулиця Івана Мазепи, Печерський район",
+         *           "location": {
+         *             "lat": 50.4442,
+         *             "lng": 30.5452
+         *           },
+         *           "venueId": null
+         *         }
+         *       ]
+         *     }
+         */
+        PlaceSearchResults: {
+            /** @description Catalog venues first, then places and addresses from OpenStreetMap; empty when nothing matches */
+            items: components["schemas"]["PlaceSuggestion"][];
+        };
+        /** @description A match for the place picker’s search: a catalog venue, or a place in Kyiv from OpenStreetMap */
+        PlaceSuggestion: {
+            /** @description The place or the building, else the street and the house */
+            name: string;
+            /** @description Street, house and district; may be empty */
+            address: string;
+            location: components["schemas"]["Point"];
+            /**
+             * Format: uuid
+             * @description The catalog venue; null for a place or an address from OpenStreetMap
+             */
+            venueId: string | null;
         };
         /**
          * @description The caller’s request to be matched in one session of an event
@@ -7651,6 +7712,56 @@ export interface operations {
                 };
             };
             /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached, or too many lookups are waiting for it; the user can name the place */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchPlaces: {
+        parameters: {
+            query: {
+                /** @description What the user typed: a place, a venue or an address, 2 characters or more */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matches, possibly none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceSearchResults"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can move the map instead */
             503: {
                 headers: {
                     [name: string]: unknown;
