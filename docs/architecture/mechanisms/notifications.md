@@ -49,7 +49,8 @@ Push receipts (Expo's delivery check about 15 minutes later), so a token whose r
 | Match proposed | Instant match, round or open mode; to both | Inbox + push |
 | Match is mutual, contacts revealed | Second acceptance; to both | Inbox + push |
 | Respond soon | 4 h before `valid_until` (halfway for short windows), to whoever has not answered | Inbox + push |
-| Not a match this time | Decline, or expiry for the user who responded — "we'll find you someone better", never "you were declined" | Inbox + push |
+| Not a match this time | Decline, or expiry for the user who responded, or a ban that cancels the proposal, to the other user — "we'll find you someone better", never "you were declined" | Inbox + push |
+| Match cancelled (`match_cancelled`) | A ban cancels a mutual match with a shared day ahead; to the other user, who is back in the pool. Never names the ban | Inbox + push |
 | Continue matching? | First strike (no response), unless no day of the application is open any more — with a "yes" action | Inbox + push |
 | Removed from matching | Second strike — says the user can apply again | Inbox |
 | No match found | Open-mode cutoff passes, user still unpaired (FR-018) | Inbox + push |

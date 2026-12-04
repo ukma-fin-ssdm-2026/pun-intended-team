@@ -34,8 +34,8 @@ This section and the next describe the target design. The **Status** column says
 | identity | Registration by code, password and Google sign-in ([ADR-007](decisions/ADR-007.md)), tokens, age check | FR-001, FR-005, SEC-002, SEC-005, SEC-007, SEC-008, SAFE-001 | built |
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
-| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — a ban does not cancel matches (#558) |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a match proposed, mutual, declined or expired, "respond soon", "continue matching?" and removal from matching, a report received, an event change and no match found. No reminders (FR-024, #506) |
+| matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | built |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a match proposed, mutual, declined, expired or cancelled by a ban, "respond soon", "continue matching?" and removal from matching, a report received, an event change and no match found. No reminders (FR-024, #506) |
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
@@ -48,7 +48,7 @@ Mechanism details: [matching](mechanisms/matching.md) · [notifications](mechani
 
 Modules sit in three tiers, defined by dependency direction rather than importance — **Workflows** (matching, moderation, listings, listing-requests, admin) → **Foundation** (profiles, catalog, identity) → **Platform** (notifications, images). A module may depend only on modules in a lower tier or, without cycles, in its own tier. When a lower module must trigger an upper one, it publishes a job instead of calling it.
 
-Of the jobs in the last column, `event.changed` and `audit.record` are built; `user.banned` is not, see I3.
+Of the jobs in the last column, `event.changed`, `user.banned` and `audit.record` are built.
 
 | Module | Depends on | Reacts to (job) |
 |---|---|---|
@@ -118,7 +118,7 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `matching.respond_soon` | matching | matching | `matchId` | delayed, 4 h before `valid_until`, halfway for a shorter proposal — notifies whoever has not answered yet | built |
 | `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders) | partial — immediate only; reminders (#506) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
-| `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (#558) |
+| `user.banned` | moderation | matching | `userId` | immediate — cancels the user's active applications, their pending proposals and their mutual matches with `participant_banned`, and tells the other users and returns them to the pool ([matching](mechanisms/matching.md), rule 11). Moderation removes the user's listings and cancels their organization's events itself | built |
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
 | `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | built |

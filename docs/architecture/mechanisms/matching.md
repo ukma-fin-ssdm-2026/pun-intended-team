@@ -32,6 +32,14 @@ Users apply to an **event session**. Matching runs in **scheduled rounds** ancho
     - **What does not change** — a run whose first day moves forward and an exhibition whose passed opening becomes its run keep the starts of their later days, so no job is enqueued for them (`sessionScheduleChanged`).
     - Every applicant whose days changed gets one `event_changed` notification, in the inbox and by push ([notifications](notifications.md)); it says whether the change cancelled the application, and with a mutual match, it says whether the match was cancelled or stands, so both of the two are told. Its dedupe key names the job and the application: a retried job tells no one twice, and every later change, also one back to an earlier time, comes with a job of its own and is told. A republished event tells no one.
 
+11. **Bans** — a ban reaches matching as the `user.banned` job (HLD I3), enqueued by moderation in the transaction that bans the account (FR-027, UC-001 E3). Matching takes the banned user's active applications one event at a time, each under the event's lock (rule 7), so a repeated job finds nothing left to do.
+    - The applications, in the pool, paired or paused, are cancelled.
+    - A pending proposal is cancelled with `cancel_reason` `participant_banned`, and the other user returns to the pool.
+    - A mutual match is cancelled with `cancel_reason` `participant_banned`, so its contacts are no longer shown. With a shared day still ahead, the other user returns to the pool; with all shared days past, their application stays as it is.
+    - The other user of a cancelled proposal gets `not_a_match`, as after a decline, and of a mutual match with a day ahead `match_cancelled` ([notifications](notifications.md)); neither names the ban. The dedupe key names the match and the user, so a repeated job tells no one twice.
+    - The users returned to the pool are matched in open mode or end with no match, as after a decline (rule 3).
+    - The ban itself, the end of the sessions, the listings marked `removed` and the organization's events cancelled (rule 10) are moderation's part, not matching's.
+
 ## Policy (tunable, not architecture)
 
 | Parameter | Draft value |
