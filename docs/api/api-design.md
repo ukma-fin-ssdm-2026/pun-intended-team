@@ -240,8 +240,10 @@ One row of the signed-in user's inbox ([notifications](../architecture/mechanism
 | Field | Type | Notes |
 |---|---|---|
 | `id` | UUID | |
-| `type` | `match_proposed` \| `match_mutual` \| `respond_soon` \| `not_a_match` \| `match_cancelled` \| `continue_matching` \| `removed_from_matching` \| `no_match_found` \| `event_reminder` \| `event_changed` \| `report_received` \| `listing_request` \| `listing_request_accepted` | The [catalogue](../architecture/mechanisms/notifications.md#catalogue); the app picks the text by it |
+| `type` | `match_proposed` \| `match_mutual` \| `respond_soon` \| `not_a_match` \| `match_cancelled` \| `continue_matching` \| `removed_from_matching` \| `no_match_found` \| `event_reminder` \| `event_changed` \| `report_received` \| `listing_request` \| `listing_request_accepted` | The [catalogue](../architecture/mechanisms/notifications.md#catalogue); the app picks the icon and where a tap leads by it |
 | `payload` | object | Details by type; never contact details, which a mutual match reads from `/matches`. `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled` have `matchId` and `eventId`. `event_changed` has `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the application's days that changed as `{ from, to }`, with `to` null for a day the event no longer has, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match ([matching](../architecture/mechanisms/matching.md), rule 10). `listing_request` (to the author) and `listing_request_accepted` (to the requester) have `listingRequestId`, `listingId` and `displayName`, the other side's |
+| `title` | string | The title of the row, the same as its push, in Ukrainian ([texts](../architecture/mechanisms/notifications.md#texts)) |
+| `text` | string | The line under the title, the same as the body of its push |
 | `readAt` | date-time or `null` | When the caller first marked it read |
 | `createdAt` | date-time | |
 
