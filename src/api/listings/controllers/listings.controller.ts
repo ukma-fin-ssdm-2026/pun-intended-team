@@ -1,13 +1,21 @@
 // Written with the help of Claude
 import { Controller } from '@nestjs/common';
 import type { AccountCaller } from '../../../core/identity/types/caller.ts';
+import { ListingRequestsService } from '../../../core/listing-requests/services/listing-requests.service.ts';
 import { ListingsService } from '../../../core/listings/services/listings.service.ts';
 import { CurrentAccount } from '../../common/auth.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
 import { CropQuery, ImageFileBody, INVALID_IMAGE, UPLOAD_NOTE, toCrop } from '../../images/schemas/images.ts';
-import { CreateListingBody, ListListingsQuery, Listing, ListingIdParams, ListingsPage } from '../schemas/listings.ts';
+import {
+  CreateListingBody,
+  ListListingsQuery,
+  Listing,
+  ListingIdParams,
+  ListingLikes,
+  ListingsPage,
+} from '../schemas/listings.ts';
 
 const ListListingsRequest = { query: ListListingsQuery } satisfies RequestSchemas;
 const GetListingRequest = { params: ListingIdParams } satisfies RequestSchemas;
@@ -19,6 +27,8 @@ const UploadListingPhotoRequest = {
   file: ImageFileBody,
 } satisfies RequestSchemas;
 const DeleteListingPhotoRequest = { params: ListingIdParams } satisfies RequestSchemas;
+const LikeListingRequest = { params: ListingIdParams } satisfies RequestSchemas;
+const UnlikeListingRequest = { params: ListingIdParams } satisfies RequestSchemas;
 
 const NOT_OWN_LISTING = {
   description: 'No active listing with this id, or it is not the caller’s own',
@@ -27,7 +37,10 @@ const NOT_OWN_LISTING = {
 
 @Controller()
 export class ListingsController {
-  constructor(private readonly listingsService: ListingsService) {}
+  constructor(
+    private readonly listingsService: ListingsService,
+    private readonly requestsService: ListingRequestsService,
+  ) {}
 
   @Endpoint({
     method: 'get',
@@ -42,8 +55,12 @@ export class ListingsController {
       200: { description: 'A page of listings', schema: ListingsPage },
     },
   })
-  async listListings(@Input() { query }: RouteInput<typeof ListListingsRequest>): Promise<ListingsPage> {
-    return this.listingsService.list(query);
+  async listListings(
+    @Input() { query }: RouteInput<typeof ListListingsRequest>,
+    @CurrentAccount() account: AccountCaller,
+  ): Promise<ListingsPage> {
+    const page = await this.listingsService.list(account.accountId, query);
+    return { ...page, items: await this.requestsService.addMyRequests(account.accountId, page.items) };
   }
 
   @Endpoint({
@@ -60,8 +77,14 @@ export class ListingsController {
       404: { description: 'No active listing with this id', schema: ErrorResponse },
     },
   })
-  async getListing(@Input() { params }: RouteInput<typeof GetListingRequest>): Promise<Listing> {
-    return this.listingsService.getById(params.id);
+  async getListing(
+    @Input() { params }: RouteInput<typeof GetListingRequest>,
+    @CurrentAccount() account: AccountCaller,
+  ): Promise<Listing> {
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.getById(account.accountId, params.id),
+    );
   }
 
   @Endpoint({
@@ -77,7 +100,7 @@ export class ListingsController {
       422: {
         description:
           '`REFERENCE_NOT_FOUND`: no such active category or event. `EVENT_CANCELLED`: the event is cancelled. ' +
-          '`LISTING_DATE_IN_PAST`: the date is before today.',
+          '`LISTING_DATE_IN_PAST`: the date is before today. `PLACE_OUTSIDE_CITY`: the place is not in Kyiv.',
         schema: ErrorResponse,
       },
     },
@@ -87,7 +110,10 @@ export class ListingsController {
     @Input() { body }: RouteInput<typeof CreateListingRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.create(account.accountId, body);
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.create(account.accountId, body),
+    );
   }
 
   @Endpoint({
@@ -130,7 +156,10 @@ export class ListingsController {
     @Input() { params, query, file }: RouteInput<typeof UploadListingPhotoRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.setPhoto(account.accountId, params.id, { ...file, crop: toCrop(query) });
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.setPhoto(account.accountId, params.id, { ...file, crop: toCrop(query) }),
+    );
   }
 
   @Endpoint({
@@ -151,6 +180,55 @@ export class ListingsController {
     @Input() { params }: RouteInput<typeof DeleteListingPhotoRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.removePhoto(account.accountId, params.id);
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.removePhoto(account.accountId, params.id),
+    );
+  }
+
+  @Endpoint({
+    method: 'put',
+    path: Routes.listings.like,
+    operationId: 'likeListing',
+    summary: 'Like a listing',
+    description:
+      'Like an active listing, the caller’s own too. Liking it again changes nothing. Returns the like count and ' +
+      'whether the caller likes it.',
+    tags: ['Listings'],
+    access: 'user',
+    request: LikeListingRequest,
+    responses: {
+      200: { description: 'The likes of the listing', schema: ListingLikes },
+      404: { description: 'No active listing with this id', schema: ErrorResponse },
+    },
+  })
+  async likeListing(
+    @Input() { params }: RouteInput<typeof LikeListingRequest>,
+    @CurrentAccount() account: AccountCaller,
+  ): Promise<ListingLikes> {
+    return this.listingsService.like(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'delete',
+    path: Routes.listings.like,
+    operationId: 'unlikeListing',
+    summary: 'Take back a like',
+    description:
+      'Take back the caller’s like of an active listing. Without a like, nothing changes. Returns the like count and ' +
+      'whether the caller likes it.',
+    tags: ['Listings'],
+    access: 'user',
+    request: UnlikeListingRequest,
+    responses: {
+      200: { description: 'The likes of the listing', schema: ListingLikes },
+      404: { description: 'No active listing with this id', schema: ErrorResponse },
+    },
+  })
+  async unlikeListing(
+    @Input() { params }: RouteInput<typeof UnlikeListingRequest>,
+    @CurrentAccount() account: AccountCaller,
+  ): Promise<ListingLikes> {
+    return this.listingsService.unlike(account.accountId, params.id);
   }
 }

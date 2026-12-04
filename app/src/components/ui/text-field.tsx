@@ -54,8 +54,6 @@ export function TextField({ label, required = false, error, list, onFocus, onBlu
             placeholderTextColor={colors.text.secondary}
             // A read-only value is shown in the secondary colour, so it does not look editable.
             className={`font-inter text-body ${inputProps.editable === false ? 'text-text-secondary' : 'text-text-primary'}`}
-            // Hides the browser focus ring; the field draws its own focus border.
-            style={{ outlineWidth: 0 }}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

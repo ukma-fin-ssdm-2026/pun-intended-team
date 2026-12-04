@@ -92,10 +92,7 @@ export class MatchesService {
     if (match.status !== 'mutual') {
       throw new DomainError('NOT_FOUND', 'Match not found');
     }
-    if (!(await this.profilesService.hasAcknowledgedSafetyNotice(userId))) {
-      throw new DomainError('SAFETY_NOTICE_REQUIRED', 'Acknowledge the safety notice first');
-    }
-    const contacts = await this.profilesService.getContacts(sidesOf(match, userId)!.other.userId);
+    const contacts = await this.profilesService.revealContacts(userId, sidesOf(match, userId)!.other.userId);
     await recordAudit(this.jobs, {
       actorId: userId,
       action: AuditAction.ContactsReveal,

@@ -20,10 +20,27 @@ repos:
         files: \.(ts|mjs)$
         exclude: ^app/
 
-      # app/ is the client with its own ESLint config and dependencies; the root config ignores it.
+      # app/ has its own hooks below; the root ESLint config ignores it.
       - id: eslint
         name: eslint
         entry: npx eslint --no-warn-ignored
         language: system
         files: \.(ts|mjs)$
         exclude: ^app/
+
+      # The client's files, with its own config and dependencies, as CI checks them.
+      - id: app-prettier
+        name: prettier (app)
+        entry: .githooks/in-app.sh prettier --write --ignore-unknown --
+        language: system
+        files: ^app/
+        require_serial: true
+
+      # public/ holds the minified map library, which CI does not lint either.
+      - id: app-eslint
+        name: eslint (app)
+        entry: .githooks/in-app.sh eslint --no-warn-ignored --
+        language: system
+        files: ^app/.*\.(js|jsx|ts|tsx|mjs|cjs)$
+        exclude: ^app/public/
+        require_serial: true

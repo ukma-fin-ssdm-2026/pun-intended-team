@@ -25,6 +25,9 @@ package "api/common" as API_common {
   }
   class ApiException
   class ApiExpressAdapter
+  class PlaceLookupRateLimitGuard {
+    +canActivate(context)
+  }
 }
 package "api/identity" as API_identity {
   class AuthController {
@@ -83,8 +86,11 @@ package "api/catalog" as API_catalog {
     +deleteCategory()
   }
   class OrganizationsController {
+    +getOrganization()
+    +listOrganizationEvents()
     +getMyOrganization()
     +requestOrganizationStatus()
+    +setOrganizationInstagram()
     +uploadOrganizationLogo()
     +deleteOrganizationLogo()
   }
@@ -110,6 +116,22 @@ package "api/listings" as API_listings {
     +deleteListing()
     +uploadListingPhoto()
     +deleteListingPhoto()
+    +likeListing()
+    +unlikeListing()
+  }
+  class PlacesController {
+    +reversePlace()
+    +searchPlaces()
+  }
+}
+package "api/listing-requests" as API_listing_requests {
+  class ListingRequestsController {
+    +requestToJoinListing()
+    +listMyListingRequests()
+    +getListingRequest()
+    +acceptListingRequest()
+    +declineListingRequest()
+    +getListingRequestContacts()
   }
 }
 package "api/matching" as API_matching {
@@ -176,6 +198,8 @@ package "core services (methods on code-structure-core-*)" as CORE {
   class VenuesService <<other diagram>>
   class ImportFreshnessService <<other diagram>>
   class ListingsService <<other diagram>>
+  class PlacesService <<other diagram>>
+  class ListingRequestsService <<other diagram>>
   class ImagesService <<other diagram>>
   class ApplicationsService <<other diagram>>
   class StatsService <<other diagram>>
@@ -198,10 +222,15 @@ EventsController --> ImportFreshnessService
 CategoriesController --> CategoriesService
 AdminCategoriesController --> CategoriesService
 OrganizationsController --> OrganizationsService
+OrganizationsController --> EventsService
 VenuesController --> VenuesService
 AdminEventsController --> EventsService
 AdminVenuesController --> VenuesService
 ListingsService <-- ListingsController
+ListingRequestsService <-- ListingsController : adds myRequest
+PlacesService <-- PlacesController
+PlaceLookupRateLimitGuard <-- PlacesController
+ListingRequestsService <-- ListingRequestsController
 ApplicationsService <-- ApplicationsController
 ModerationService <-- ReportsController
 ModerationService <-- AdminReportCasesController

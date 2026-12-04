@@ -25,6 +25,7 @@ component "Main Server (CMP-02)" {
       [matching] as MA
       [moderation] as MO
       [listings] as LI
+      [listing-requests] as LR
       [admin] as AD
     }
     package "Foundation" as T2 {
@@ -63,7 +64,8 @@ L2 -down-> L3
 ' Layout only
 MA -[hidden]right- MO
 MO -[hidden]right- LI
-LI -[hidden]right- AD
+LI -[hidden]right- LR
+LR -[hidden]right- AD
 PR -[hidden]right- CA
 CA -[hidden]right- ID
 REPO -[hidden]right- QUEUE

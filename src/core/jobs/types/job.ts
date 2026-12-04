@@ -4,6 +4,8 @@ export interface Job<Payload extends object = object> {
   id: string;
   name: string;
   payload: Payload;
+  /** When the job was enqueued; a retry keeps it. */
+  enqueuedAt: Date;
 }
 
 /**

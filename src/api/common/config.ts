@@ -51,6 +51,14 @@ export const minimumAppVersion = readVersion('MIN_APP_VERSION', '1.2.0');
 // Requests per minute per IP to each public sign-in and code endpoint (SEC-007, TM-08).
 export const authRateLimitPerMinute = readInteger('AUTH_RATE_LIMIT_PER_MINUTE', 20, 1);
 
+// Requests per minute to all endpoints but /health together: per guest or account, and per IP as a backstop for the
+// many users behind one address (SEC-007, catalog-access.md, rule 4).
+export const tokenRateLimitPerMinute = readInteger('TOKEN_RATE_LIMIT_PER_MINUTE', 100, 1);
+export const ipRateLimitPerMinute = readInteger('IP_RATE_LIMIT_PER_MINUTE', 1000, 1);
+
+// Requests per minute per account to GET /places/reverse; the app asks at most once per 600 ms pause of the map.
+export const placeLookupRateLimitPerMinute = readInteger('PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE', 30, 1);
+
 // The proxy whose X-Forwarded-For the per-IP limits trust: a hop count, or Express's addresses and
 // subnets (`loopback`, `uniquelocal`, CIDRs). Unset trusts none.
 export const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);

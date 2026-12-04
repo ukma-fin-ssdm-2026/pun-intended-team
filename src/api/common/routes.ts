@@ -29,6 +29,8 @@ export const Routes = {
     photo: '/api/v1/events/{id}/photo',
     applications: '/api/v1/events/{id}/applications',
     mine: '/api/v1/me/events',
+    saved: '/api/v1/me/saved-events',
+    save: '/api/v1/events/{id}/save',
   },
   venues: {
     mine: '/api/v1/me/venues',
@@ -56,13 +58,29 @@ export const Routes = {
     list: '/api/v1/listings',
     byId: '/api/v1/listings/{id}',
     photo: '/api/v1/listings/{id}/photo',
+    requests: '/api/v1/listings/{id}/requests',
+    like: '/api/v1/listings/{id}/like',
+  },
+  listingRequests: {
+    mine: '/api/v1/me/listing-requests',
+    byId: '/api/v1/listing-requests/{id}',
+    accept: '/api/v1/listing-requests/{id}/accept',
+    decline: '/api/v1/listing-requests/{id}/decline',
+    contacts: '/api/v1/listing-requests/{id}/contacts',
+  },
+  places: {
+    reverse: '/api/v1/places/reverse',
+    search: '/api/v1/places/search',
   },
   images: {
     byId: '/api/v1/images/{id}',
   },
   organizations: {
+    byId: '/api/v1/organizations/{id}',
+    events: '/api/v1/organizations/{id}/events',
     me: '/api/v1/me/organization',
     logo: '/api/v1/me/organization/logo',
+    instagram: '/api/v1/me/organization/instagram',
   },
   profiles: {
     me: '/api/v1/me/profile',
