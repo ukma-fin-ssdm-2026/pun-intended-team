@@ -28,8 +28,8 @@ const ROOT = process.cwd();
 
 function decode(text) {
   return text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (match, name) => {
-    if (name.startsWith('#x') || name.startsWith('#X')) return String.fromCodePoint(parseInt(name.slice(2), 16));
-    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10));
+    if (name.startsWith('#x') || name.startsWith('#X')) return String.fromCodePoint(Number.parseInt(name.slice(2), 16));
+    if (name.startsWith('#')) return String.fromCodePoint(Number.parseInt(name.slice(1), 10));
     return ENTITIES.get(name) ?? match;
   });
 }

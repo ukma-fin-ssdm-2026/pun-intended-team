@@ -187,7 +187,7 @@ describe('categories_name_normalized_key', () => {
       const suffix = randomUUID();
       await aCategoryNamed(db, `Кавʼярні ${suffix}`);
 
-      await aCategoryNamed(db, `Кавʼярня ${suffix}`);
+      await assert.doesNotReject(aCategoryNamed(db, `Кавʼярня ${suffix}`));
     }));
 });
 

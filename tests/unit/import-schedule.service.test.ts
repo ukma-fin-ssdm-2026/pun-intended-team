@@ -81,7 +81,7 @@ describe('ImportScheduleService', () => {
       ),
     );
 
-    await service.handle({ providerId: 'karabas' });
+    await assert.doesNotReject(service.handle({ providerId: 'karabas' }));
   });
 
   test('does nothing, without failing, for a provider that is no longer bound', async () => {
