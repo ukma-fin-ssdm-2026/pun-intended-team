@@ -135,6 +135,8 @@ For a production build: `npm run build`, then `npm start`.
 | `CONTACT_HMAC_KEY_FILE` | — | Key that hashes phone numbers to look accounts up by, created by `npm run keys:generate`; the server does not start without it. Losing or changing it fails without an error: existing accounts are no longer found, and their numbers can register a second account |
 | `DATA_ENCRYPTION_KEY_FILE` | — | Key that encrypts phone numbers and dates of birth in the database (SEC-003), created by `npm run keys:generate`; the server does not start without it. Losing or changing it makes the stored values unreadable |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each sign-in, registration, code and password endpoint and to `refresh` (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
+| `TOKEN_RATE_LIMIT_PER_MINUTE` | `100` | Requests a minute per guest or account to all endpoints together but `/health` (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
+| `IP_RATE_LIMIT_PER_MINUTE` | `1000` | Requests a minute per IP to all endpoints together but `/health`: a backstop for the many users behind one address (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
 | `PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/reverse`, the place picker's lookup. Counted per instance: with N API instances, set it to 1/N of the limit |
 | `NOMINATIM_REQUEST_INTERVAL_MS` | `2000` | Least time between two Nominatim requests, in the API and in the import each, so that together they keep to Nominatim's 1 a second ([external services](docs/operations/external-services.md)). With N API instances, set it to 2000 × N in the API |
 | `TRUST_PROXY` | — | The reverse proxy whose `X-Forwarded-For` the per-IP limits trust: a hop count, `loopback`, `uniquelocal` or CIDRs; `true` is refused. Unset without a proxy; staging sets `uniquelocal` |
@@ -191,7 +193,7 @@ How testing will grow, the current coverage and what is not covered yet are in t
 
 The fault-injection tests in [`tests/reliability/`](tests/reliability/) start the API against a fake Postgres that accepts the connection and stops answering, and check that requests end with `503` within their time limit ([reliability report](docs/reliability/reliability-report.md)).
 
-The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`.
+The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`. All its requests come from one address with one token, so start the API under test with `TOKEN_RATE_LIMIT_PER_MINUTE` and `IP_RATE_LIMIT_PER_MINUTE` raised above 30000; the test measures response times, not the limits.
 
 ### Test documentation
 

@@ -1,6 +1,5 @@
 // Written with the help of Claude
-import { Controller, UseGuards } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Controller } from '@nestjs/common';
 import { AuthService } from '../../../core/identity/services/auth.service.ts';
 import { SessionsService } from '../../../core/identity/services/sessions.service.ts';
 import type { AccessToken, SessionTokens } from '../../../core/identity/types/auth.ts';
@@ -8,6 +7,7 @@ import type { AccountCaller, RegistrantCaller } from '../../../core/identity/typ
 import { CurrentAccount, CurrentRegistrant } from '../../common/auth.ts';
 import { ClientIp } from '../../common/client-ip.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
+import { AuthRateLimit } from '../../common/rate-limits.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
 import {
@@ -43,7 +43,7 @@ export class AuthController {
     private readonly sessionsService: SessionsService,
   ) {}
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.register,
@@ -68,7 +68,7 @@ export class AuthController {
     await this.authService.register(body.phone);
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.verify,
@@ -120,7 +120,7 @@ export class AuthController {
     return withType(await this.authService.completeRegistration(registrant.accountId, body.dateOfBirth));
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.signIn,
@@ -145,7 +145,7 @@ export class AuthController {
     return withType(await this.authService.signIn(body.phone, body.password, ip));
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.google,
@@ -171,7 +171,7 @@ export class AuthController {
     return withType(await this.authService.signInWithGoogle(body.idToken, ip));
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.passwordReset,
@@ -196,7 +196,7 @@ export class AuthController {
     await this.authService.requestPasswordReset(body.phone);
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.passwordResetConfirm,
@@ -223,7 +223,7 @@ export class AuthController {
     return withType(await this.authService.resetPassword(body, ip));
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'put',
     path: Routes.account.password,
@@ -302,7 +302,7 @@ export class AuthController {
     return withType(await this.authService.issueGuestToken());
   }
 
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Endpoint({
     method: 'post',
     path: Routes.auth.refresh,

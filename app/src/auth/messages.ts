@@ -10,18 +10,18 @@ export const messages = {
   underage: 'Nearby лише для людей від 18 років',
 };
 
-// For the failures a screen does not explain itself.
+// For the failures a screen does not explain itself. A 429 is a rate limit of the API (SEC-007): it passes in a minute.
 export function failureMessage(result: Extract<ApiResult<unknown>, { ok: false }>): string {
-  return result.status === 0
-    ? 'Немає з’єднання. Перевір інтернет і спробуй ще раз.'
-    : 'Щось пішло не так. Спробуй ще раз.';
+  if (result.status === 0) return 'Немає з’єднання. Перевір інтернет і спробуй ще раз.';
+  if (result.status === 429) return 'Забагато запитів. Зачекай хвилину й спробуй ще раз.';
+  return 'Щось пішло не так. Спробуй ще раз.';
 }
 
 // The same failures as a snackbar: a title and a one-line note.
 export function failureSnackbar(result: Extract<ApiResult<unknown>, { ok: false }>): SnackbarContent {
-  return result.status === 0
-    ? { tone: 'error', title: 'Немає з’єднання', note: 'Перевір інтернет' }
-    : { tone: 'error', title: 'Щось пішло не так', note: 'Спробуй ще раз за хвилину' };
+  if (result.status === 0) return { tone: 'error', title: 'Немає з’єднання', note: 'Перевір інтернет' };
+  if (result.status === 429) return { tone: 'error', title: 'Забагато запитів', note: 'Спробуй ще раз за хвилину' };
+  return { tone: 'error', title: 'Щось пішло не так', note: 'Спробуй ще раз за хвилину' };
 }
 
 // An upload of a photo or a cover the API refused, or that was refused before it was sent.
