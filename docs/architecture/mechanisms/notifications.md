@@ -52,7 +52,7 @@ Push receipts (Expo's delivery check about 15 minutes later), so a token whose r
 | Continue matching? | First strike (no response) — with a "yes" action | Inbox + push |
 | Removed from matching | Second strike — says the user can apply again | Inbox |
 | No match found | Open-mode cutoff passes, user still unpaired (FR-018) | Inbox + push |
-| Event reminder | 3 h before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h) | Inbox + push |
+| Event reminder | 3 h before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h); the `matching.remind` job tells every active application on each day it lists | Inbox + push |
 | Event changed / cancelled | Organization edit or import (FR-011) | Inbox + push |
 | Report received | Report filed on a user or a listing (SAFE-003); also on a user already banned, so the reporter cannot tell the ban from it | Inbox + push |
 | Someone wants to go with you (`listing_request`) | A user asks to join the recipient's listing; to the author, naming the requester | Inbox + push |

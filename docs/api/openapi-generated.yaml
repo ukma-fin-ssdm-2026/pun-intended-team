@@ -3837,7 +3837,8 @@ components:
             cancelled }` when the application has a mutual match.
             `listing_request` and `listing_request_accepted`:
             `listingRequestId`, `listingId` and `displayName`, the requester’s
-            or the author’s
+            or the author’s. `event_reminder`: `eventId`, `applicationId` and
+            `startsAt`, the start of the day the reminder is for
         readAt:
           type: string
           nullable: true

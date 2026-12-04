@@ -18,7 +18,7 @@
 - **Code delivery from the messaging provider to the phone:** SEC-008 puts it outside our control, since it depends on the carrier; tests stop at the hand-over to the provider.
 - **The live external services** (TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
 - **The Expo client UI, beyond `app/tests/`:** the client's Jest tests cover single components and hooks; screens and navigation are not tested.
-- **Notifications** (FR-023, FR-024): designed but not built yet; rows are added once they are implemented.
+- **Notifications of new matches** (FR-023): designed but not built yet; rows are added once they are implemented.
 - **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 2026-11-03 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
 - **The "last updated" notice of FR-014:** the client part is not built; TC-28 checks only that a failed run leaves the imported events as they were.
 - **Editing another user's profile:** there is no such request. The profile endpoints are `/me/profile` only, and the account comes from the access token; TC-34 covers a request without one.
@@ -177,6 +177,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-104 | Per-token limit on all endpoints | Integration | Negative | With the limit at 3, the fourth request of one guest within a minute, to any endpoint, gets `429 RATE_LIMITED` with `Retry-After`; an account keeps its count with a renewed access token, and another guest on the same address is served | Oleh Moshenskyi | SEC-007 | done |
 | TC-105 | Per-IP backstop on all endpoints | Integration | Negative | With the backstop at 3, the fourth request from one address within a minute gets `429` whatever its token, and `/health` is still served past it | Oleh Moshenskyi | SEC-007, REL-001 | done |
 | TC-106 | `failureMessage`, `failureSnackbar` (client) | Unit | Negative | A `429` says «Забагато запитів» and to try again in a minute; no connection and other failures keep their lines | Oleh Moshenskyi | SEC-007, INTC-004 | done |
+| TC-107 | `MatchingService.remindSession`, `scheduleRounds` | Unit | Positive | A new day gets a `matching.remind` job 3 hours before its start, or none when that time has passed; the job reminds every active application on the day in one transaction under the event lock, and nobody for a cancelled day, one under way or one more than 3 hours away | Vlad Redchuk | FR-024 | done |
+| TC-108 | `matching.remind` job | Integration | Negative | Of two applicants, the one still active gets `event_reminder` in the inbox when the job runs, and the one who withdrew gets nothing | Vlad Redchuk | FR-024 | done |
 
 Owners marked TBD are assigned when the team schedules the test.
 

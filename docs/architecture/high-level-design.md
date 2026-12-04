@@ -35,7 +35,7 @@ This section and the next describe the target design. The **Status** column says
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | partial — no filter by location or by several categories (#494) |
 | matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | partial — proposals do not expire and there are no strikes, see `matching.expire` in I3 (#559); no match notifications (#560); a ban does not cancel matches (#558) |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent only for a report received, an event change and no match found. No new-match or "respond soon" notifications (FR-023, #560), no reminders (FR-024, #506) |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a report received, an event change, no match found and an event reminder. No new-match or "respond soon" notifications (FR-023, #560) |
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
@@ -113,8 +113,9 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 |---|---|---|---|---|---|
 | `matching.round` | matching | matching | `sessionId` | delayed, at each round offset | built |
 | `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool with no match | built |
+| `matching.remind` | matching | matching | `sessionId` | delayed, 3 h before the session starts — every active application on the day gets an event reminder (FR-024) | built |
 | `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | partial — enqueued, but no handler: an overdue proposal only reads as `expired`, both applications stay paired, and there are no strikes (#559) |
-| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders, "respond soon") | partial — immediate only; reminders (#506), "respond soon" (#560) |
+| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed ("respond soon") | partial — immediate only; "respond soon" (#560) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
 | `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (#558) |
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
