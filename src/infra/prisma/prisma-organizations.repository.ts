@@ -92,6 +92,17 @@ export class PrismaOrganizationsRepository implements OrganizationsRepository {
     });
     return count === 1;
   }
+
+  async revoke(accountId: string): Promise<void> {
+    await this.prisma.organization.updateMany({
+      where: { accountId, verificationStatus: 'verified' },
+      data: { verificationStatus: 'revoked' },
+    });
+    await this.prisma.organization.updateMany({
+      where: { accountId, verificationStatus: 'pending' },
+      data: { verificationStatus: 'rejected' },
+    });
+  }
 }
 
 function toOrganization(row: OrganizationRow): Organization {
