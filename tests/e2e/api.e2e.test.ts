@@ -3789,6 +3789,96 @@ describe('Applications', () => {
     assert.deepEqual(await inboxOf(waiting.token), [['match_proposed', about]]);
   });
 
+  /** Runs the proposal's `matching.expire` job now, as if its `validUntil` had passed, and waits until it is done. */
+  async function expireNow(matchId: string): Promise<void> {
+    await withDatabase(async (client) => {
+      await client.query(`UPDATE matches SET valid_until = now() WHERE id = $1`, [matchId]);
+      await client.query(
+        `UPDATE pgboss.job SET start_after = now() WHERE name = 'matching.expire' AND data->>'matchId' = $1`,
+        [matchId],
+      );
+    });
+    await eventually('The expiry', () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ state: string }>(
+          `SELECT state::text FROM pgboss.job WHERE name = 'matching.expire' AND data->>'matchId' = $1`,
+          [matchId],
+        );
+        return rows.some(({ state }) => state === 'completed') ? true : undefined;
+      }),
+    );
+  }
+
+  const resume = (token: string, id: string) => call('POST', `/api/v1/applications/${id}/resume`, { token });
+
+  // UC-001 A4, matching.md rule 6, FR-020
+  test('expires an unanswered proposal: the user who accepted returns to the pool, the other is paused', async () => {
+    const { waiting, newcomer, waited, applied, match } = await aProposal();
+    await answer(waiting.token, match.id, 'accept');
+
+    await expireNow(match.id);
+
+    assert.equal(
+      (await call('GET', `/api/v1/applications/${waited.id}`, { token: waiting.token })).body.status,
+      'in_pool',
+    );
+    assert.equal(
+      (await call('GET', `/api/v1/applications/${applied.id}`, { token: newcomer.token })).body.status,
+      'paused',
+    );
+    assert.equal((await call('GET', `/api/v1/matches/${match.id}`, { token: waiting.token })).body.status, 'expired');
+    const about = { matchId: match.id, eventId: soonEvent };
+    assert.deepEqual(await inboxOf(waiting.token), [
+      ['match_proposed', about],
+      ['not_a_match', about],
+    ]);
+    assert.deepEqual(await inboxOf(newcomer.token), [
+      ['match_proposed', about],
+      ['continue_matching', { applicationId: applied.id, eventId: soonEvent }],
+    ]);
+
+    const resumed = await resume(newcomer.token, applied.id);
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    assert.equal(resumed.body.status, 'in_pool');
+    assert.equal((await resume(newcomer.token, applied.id)).status, 200);
+    assertRejected(await resume(waiting.token, applied.id), 404, 'NOT_FOUND');
+    // Applying again, the same answers would score 1, but the pair stays apart.
+    await call('POST', `/api/v1/applications/${applied.id}/withdraw`, { token: newcomer.token });
+    assert.equal((await apply(newcomer.token, soonEvent)).body.status, 'in_pool');
+  });
+
+  const statusOf = async (token: string, id: string): Promise<string> =>
+    (await call('GET', `/api/v1/applications/${id}`, { token })).body.status;
+
+  // matching.md, rule 6: a strike for each user who did not answer, removal at the second.
+  test('removes a user from the pool at their second unanswered proposal, and lets them apply again', async () => {
+    const { waiting, newcomer, waited, applied, match } = await aProposal();
+    await expireNow(match.id);
+    assert.equal(await statusOf(waiting.token, waited.id), 'paused');
+    assert.equal(await statusOf(newcomer.token, applied.id), 'paused');
+    assert.equal((await resume(newcomer.token, applied.id)).body.status, 'in_pool');
+    const third = await newCompleteProfile();
+    const thirdApplied = await apply(third.token, soonEvent);
+    assert.equal(thirdApplied.body.status, 'paired', JSON.stringify(thirdApplied.body));
+    const [second] = (await call('GET', '/api/v1/me/matches', { token: third.token })).body;
+
+    await expireNow(second.id);
+
+    assert.equal(await statusOf(newcomer.token, applied.id), 'removed');
+    assert.equal(await statusOf(third.token, thirdApplied.body.id), 'paused');
+    assert.deepEqual(
+      (await inboxOf(newcomer.token)).map(([type]) => type),
+      ['match_proposed', 'continue_matching', 'match_proposed', 'removed_from_matching'],
+    );
+    assertRejected(await resume(newcomer.token, applied.id), 409, 'CONFLICT');
+    const again = await apply(newcomer.token, soonEvent);
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    const { rows } = await withDatabase((client) =>
+      client.query('SELECT no_response_count FROM applications WHERE id = $1', [again.body.id]),
+    );
+    assert.deepEqual(rows, [{ no_response_count: 0 }]);
+  });
+
   /** A long event that started an hour ago and ends in 3 hours: past its last round, its cutoff an hour away. */
   async function anEventUnderWay(): Promise<string> {
     const hour = 60 * 60 * 1000;
@@ -3925,6 +4015,34 @@ describe('Applications', () => {
       404,
       'NOT_FOUND',
     );
+  });
+
+  // FR-018, matching.md rules 3 and 6: a paused application ends at the cutoff like one in the pool.
+  test('ends a paused application with no match at the cutoff', async () => {
+    const eventId = await anEventUnderWay();
+    const first = await newCompleteProfile();
+    const second = await newCompleteProfile();
+    const waited = await apply(first.token, eventId);
+    assert.equal((await apply(second.token, eventId)).body.status, 'paired');
+    const [match] = (await call('GET', '/api/v1/me/matches', { token: first.token })).body;
+    await expireNow(match.id);
+    assert.equal(await statusOf(first.token, waited.body.id), 'paused');
+
+    await withDatabase(async (client) => {
+      await client.query(`UPDATE events SET ends_at = now() + interval '1 hour' WHERE id = $1`, [eventId]);
+      await client.query(
+        `UPDATE pgboss.job SET start_after = now()
+          WHERE name = 'matching.cutoff' AND data->>'sessionId' IN
+            (SELECT session_id::text FROM application_sessions WHERE application_id = $1)`,
+        [waited.body.id],
+      );
+    });
+
+    assert.equal(await statusAfter(first.token, waited.body.id, 'paused'), 'no_match');
+    assert.deepEqual((await inboxOf(first.token)).at(-1), [
+      'no_match_found',
+      { applicationId: waited.body.id, eventId },
+    ]);
   });
 
   // SEC-001

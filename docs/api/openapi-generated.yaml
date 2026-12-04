@@ -7902,6 +7902,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/applications/{id}/resume:
+    post:
+      operationId: resumeApplication
+      summary: Continue matching after an unanswered proposal
+      description: >-
+        Put one of the caller’s paused applications back in the matching pool:
+        the answer to "continue matching?" after a proposal the caller left
+        unanswered. It may be matched at once, or end with no match when none of
+        its days takes applications any more. Resuming an application already in
+        the pool or paired changes nothing. Needs a signed-in account; a guest
+        token gets 401.
+      tags:
+        - Matching
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: Application id
+          required: true
+          description: Application id
+          name: id
+          in: path
+      responses:
+        '200':
+          description: The application, as it is after matching
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No application with this id, or it is not the caller’s own
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`CONFLICT`: the application is not paused, in the pool or paired.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/applications/{id}/dismiss:
     post:
       operationId: dismissApplication

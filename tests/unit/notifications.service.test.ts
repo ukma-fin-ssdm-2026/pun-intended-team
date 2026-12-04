@@ -304,6 +304,7 @@ describe('NotificationsService: the notifications.deliver handler', () => {
         body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
       },
     ],
+    ['continue_matching', { title: 'Шукати далі?', body: 'Пропозиція лишилася без відповіді. Продовжити пошук?' }],
   ] as const;
   for (const [type, text] of matchTexts) {
     test(`says the ${type} push in the words of the app's inbox`, async () => {

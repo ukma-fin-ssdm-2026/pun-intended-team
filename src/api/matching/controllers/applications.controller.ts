@@ -13,6 +13,7 @@ const ApplyRequest = { params: EventIdParams, body: CreateApplicationBody } sati
 const GetApplicationRequest = { params: ApplicationIdParams } satisfies RequestSchemas;
 const WithdrawRequest = { params: ApplicationIdParams } satisfies RequestSchemas;
 const DismissRequest = { params: ApplicationIdParams } satisfies RequestSchemas;
+const ResumeRequest = { params: ApplicationIdParams } satisfies RequestSchemas;
 
 @Controller()
 export class ApplicationsController {
@@ -124,6 +125,34 @@ export class ApplicationsController {
     @CurrentAccount() account: AccountCaller,
   ): Promise<Application> {
     return this.applicationsService.withdraw(account.accountId, params.id);
+  }
+
+  @Endpoint({
+    method: 'post',
+    path: Routes.applications.resume,
+    operationId: 'resumeApplication',
+    summary: 'Continue matching after an unanswered proposal',
+    description:
+      'Put one of the caller’s paused applications back in the matching pool: the answer to "continue matching?" ' +
+      'after a proposal the caller left unanswered. It may be matched at once, or end with no match when none of ' +
+      'its days takes applications any more. Resuming an application already in the pool or paired changes nothing.',
+    tags: ['Matching'],
+    access: 'user',
+    request: ResumeRequest,
+    responses: {
+      200: { description: 'The application, as it is after matching', schema: Application },
+      404: { description: 'No application with this id, or it is not the caller’s own', schema: ErrorResponse },
+      409: {
+        description: '`CONFLICT`: the application is not paused, in the pool or paired.',
+        schema: ErrorResponse,
+      },
+    },
+  })
+  async resumeApplication(
+    @Input() { params }: RouteInput<typeof ResumeRequest>,
+    @CurrentAccount() account: AccountCaller,
+  ): Promise<Application> {
+    return this.applicationsService.resume(account.accountId, params.id);
   }
 
   @Endpoint({

@@ -13,7 +13,8 @@ const texts: Partial<Record<NotificationType, (notification: Notification) => Pu
     title: 'Не цього разу',
     body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
   }),
-  no_match_found: () => ({ body: 'Цього разу компанії не знайшлося. Обери іншу подію або створи оголошення.' }),
+  continue_matching: () => ({ title: 'Шукати далі?', body: 'Пропозиція лишилася без відповіді. Продовжити пошук?' }),
+  no_match_found: () => ({ body: 'Цього разу компанії не знайшлося. Але завжди можна обрати іншу подію!' }),
   event_changed: ({ payload }) => eventChangedText(payload),
   report_received: () => ({ body: 'Ми отримали вашу скаргу й розглянемо її.' }),
   // The display name, as the API knows no grammatical gender to agree a verb with.

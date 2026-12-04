@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-04T18:33:26.049Z
+ * Generated on: 2026-12-04T20:09:21.686Z
  */
 
 import { existsSync } from 'node:fs';
@@ -831,6 +831,21 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Application id"}},"required":["id"]},
     method: "post",
     pathTemplate: "/api/v1/applications/{id}/withdraw",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Matching"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+  }],
+  ["resumeApplication", {
+    name: "resumeApplication",
+    title: "Continue matching after an unanswered proposal",
+    description: `Put one of the caller’s paused applications back in the matching pool: the answer to "continue matching?" after a proposal the caller left unanswered. It may be matched at once, or end with no match when none of its days takes applications any more. Resuming an application already in the pool or paired changes nothing. Needs a signed-in account; a guest token gets 401.
+(Tags: Matching)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Application id"}},"required":["id"]},
+    method: "post",
+    pathTemplate: "/api/v1/applications/{id}/resume",
     executionParameters: [{"name":"id","in":"path"}],
     requestBodyContentType: undefined,
     securityRequirements: [{"bearerAuth":[]}],

@@ -205,6 +205,62 @@ describe('PrismaMatchesRepository.decline', () => {
   });
 });
 
+// matching.md, rule 6
+describe('PrismaMatchesRepository.expire', () => {
+  test('expires the match, keeps the two apart on behalf of the user who did not answer and returns the other', async () => {
+    const { tx, transaction } = aTransaction();
+
+    await repository.expire(RECORD, ACCOUNT_ID, APPLICATION_B, transaction);
+
+    assert.deepEqual(tx.match.updateMany.mock.calls[0]?.arguments[0], {
+      where: { id: 'match-1', status: { in: ['proposed', 'accepted_a', 'accepted_b'] } },
+      data: { status: 'expired' },
+    });
+    assert.deepEqual(tx.exclusion.create.mock.calls[0]?.arguments[0], {
+      data: {
+        userId: ACCOUNT_ID,
+        excludedUserId: OTHER_ACCOUNT_ID,
+        eventId: EVENT_ID,
+        matchId: 'match-1',
+        reason: 'expired',
+      },
+    });
+    assert.deepEqual(tx.application.updateMany.mock.calls[0]?.arguments[0], {
+      where: { id: APPLICATION_B, status: 'paired' },
+      data: { status: 'in_pool' },
+    });
+  });
+
+  test('returns no one to the pool when neither answered', async () => {
+    const { tx, transaction } = aTransaction();
+
+    await repository.expire({ ...RECORD, status: 'proposed' }, ACCOUNT_ID, undefined, transaction);
+
+    assert.equal(tx.exclusion.create.mock.callCount(), 1);
+    assert.equal(tx.application.updateMany.mock.callCount(), 0);
+  });
+
+  test('throws when the match was answered meanwhile', async () => {
+    const { tx, transaction } = aTransaction({ answered: 0 });
+
+    await assert.rejects(repository.expire(RECORD, ACCOUNT_ID, APPLICATION_B, transaction));
+    assert.equal(tx.exclusion.create.mock.callCount(), 0);
+  });
+});
+
+describe('PrismaMatchesRepository.findOverdue', () => {
+  test('reads the pending matches whose valid_until is before the time', async () => {
+    const findMany = mock.fn<(args: unknown) => Promise<{ id: string }[]>>(() => Promise.resolve([{ id: 'match-1' }]));
+    const overdue = new PrismaMatchesRepository({ match: { findMany } } as unknown as PrismaService);
+
+    assert.deepEqual(await overdue.findOverdue(VALID_UNTIL), ['match-1']);
+    assert.deepEqual(findMany.mock.calls[0]?.arguments[0], {
+      where: { status: { in: ['proposed', 'accepted_a', 'accepted_b'] }, validUntil: { lt: VALID_UNTIL } },
+      select: { id: true },
+    });
+  });
+});
+
 // UC-001 A5
 describe('PrismaMatchesRepository.cancelForWithdrawal', () => {
   test('cancels the match and returns the other application to the pool', async () => {

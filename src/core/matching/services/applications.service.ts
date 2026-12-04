@@ -100,6 +100,23 @@ export class ApplicationsService {
     return this.withSessionOf(withdrawn);
   }
 
+  /**
+   * The user's "yes" to continuing after a proposal they left unanswered (matching.md, rule 6): the paused application
+   * returns to the pool and is matched as one returned by a decline. An application already back in the pool, or
+   * paired since, is given back unchanged, so a repeated resume does not fail.
+   */
+  async resume(userId: string, id: string): Promise<ApplicationDetails> {
+    const application = await this.requireOwn(userId, id);
+    if (application.status === 'in_pool' || application.status === 'paired') {
+      return this.withSessionOf(application);
+    }
+    if (!(await this.applicationsRepository.resume(application.id))) {
+      throw new DomainError('CONFLICT', 'Only a paused application can be resumed');
+    }
+    await this.matchingService.matchReturned([application.id]);
+    return this.withSessionOf(await this.requireOwn(userId, id));
+  }
+
   /** Takes an application with no match out of the user's list (FR-018); dismissing it again changes nothing. */
   async dismiss(userId: string, id: string): Promise<ApplicationDetails> {
     const application = await this.requireOwn(userId, id);

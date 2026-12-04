@@ -35,8 +35,17 @@ export abstract class ApplicationsRepository {
   /** Every application waiting on `fromSessionId` waits on `toSessionId` instead. */
   abstract moveDay(fromSessionId: string, toSessionId: string, tx?: Transaction): Promise<void>;
 
-  /** Moves the applications still in the pool to `no_match` (FR-018). */
+  /** Moves the applications still in the pool or paused to `no_match` (FR-018). */
   abstract markNoMatch(ids: string[], tx: Transaction): Promise<void>;
+
+  /**
+   * Counts an unanswered proposal against each application still `paired`: it is paused, or removed once it has
+   * `removeAt` strikes (matching.md, rule 6). Returns the applications it struck, with their new status.
+   */
+  abstract strike(ids: string[], removeAt: number, tx: Transaction): Promise<Application[]>;
+
+  /** Puts a paused application back in the pool; false if it has another status. */
+  abstract resume(id: string): Promise<boolean>;
 
   /** Hides an application with no match from the user's list; false if it has another status. */
   abstract dismiss(id: string): Promise<boolean>;

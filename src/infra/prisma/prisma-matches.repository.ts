@@ -119,6 +119,35 @@ export class PrismaMatchesRepository implements MatchesRepository {
     });
   }
 
+  async expire(match: MatchRecord, userId: string, answeredId: string | undefined, tx: Transaction): Promise<void> {
+    const client = clientOf(this.prisma, tx);
+    await this.moveFrom(client, match.id, PENDING_STATUSES, { status: 'expired' });
+    const other = match.applicationA.userId === userId ? match.applicationB : match.applicationA;
+    await client.exclusion.create({
+      data: {
+        userId,
+        excludedUserId: other.userId,
+        eventId: match.eventId,
+        matchId: match.id,
+        reason: 'expired',
+      },
+    });
+    if (answeredId) {
+      await client.application.updateMany({
+        where: { id: answeredId, status: 'paired' },
+        data: { status: 'in_pool' },
+      });
+    }
+  }
+
+  async findOverdue(before: Date): Promise<string[]> {
+    const rows = await this.prisma.match.findMany({
+      where: { status: { in: PENDING_STATUSES }, validUntil: { lt: before } },
+      select: { id: true },
+    });
+    return rows.map(({ id }) => id);
+  }
+
   async cancelForWithdrawal(match: MatchRecord, applicationId: string, tx: Transaction): Promise<void> {
     const client = clientOf(this.prisma, tx);
     await this.moveFrom(client, match.id, PENDING_STATUSES, {

@@ -1,7 +1,12 @@
 // Written with the help of Claude
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acceptedStatus, sidesOf, viewStatus } from '../../dist/core/matching/services/match-sides.js';
+import {
+  acceptedApplication,
+  acceptedStatus,
+  sidesOf,
+  viewStatus,
+} from '../../dist/core/matching/services/match-sides.js';
 import type { Application } from '../../dist/core/matching/types/application.js';
 import type { MatchRecord, MatchStatus } from '../../dist/core/matching/types/match.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
@@ -93,4 +98,12 @@ describe('acceptedStatus', () => {
       assert.equal(acceptedStatus(status, side), expected);
     });
   }
+});
+
+describe('acceptedApplication', () => {
+  test('gives the application whose user accepted, and none when neither has answered', () => {
+    assert.equal(acceptedApplication({ ...MATCH, status: 'accepted_a' }), MATCH.applicationA);
+    assert.equal(acceptedApplication({ ...MATCH, status: 'accepted_b' }), MATCH.applicationB);
+    assert.equal(acceptedApplication(MATCH), undefined);
+  });
 });

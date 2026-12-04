@@ -76,9 +76,36 @@ export class PrismaApplicationsRepository implements ApplicationsRepository {
 
   async markNoMatch(ids: string[], tx: Transaction): Promise<void> {
     await clientOf(this.prisma, tx).application.updateMany({
-      where: { id: { in: ids }, status: 'in_pool' },
+      where: { id: { in: ids }, status: { in: ['in_pool', 'paused'] } },
       data: { status: 'no_match' },
     });
+  }
+
+  async strike(ids: string[], removeAt: number, tx: Transaction): Promise<Application[]> {
+    const client = clientOf(this.prisma, tx);
+    const struck = await client.application.findMany({
+      where: { id: { in: ids }, status: 'paired' },
+      select: { id: true },
+    });
+    const struckIds = struck.map(({ id }) => id);
+    await client.application.updateMany({
+      where: { id: { in: struckIds } },
+      data: { status: 'paused', noResponseCount: { increment: 1 } },
+    });
+    await client.application.updateMany({
+      where: { id: { in: struckIds }, noResponseCount: { gte: removeAt } },
+      data: { status: 'removed' },
+    });
+    const rows = await client.application.findMany({ where: { id: { in: struckIds } }, include: withDaysAndPlans });
+    return rows.map(toApplication);
+  }
+
+  async resume(id: string): Promise<boolean> {
+    const { count } = await this.prisma.application.updateMany({
+      where: { id, status: 'paused' },
+      data: { status: 'in_pool' },
+    });
+    return count > 0;
   }
 
   async dismiss(id: string): Promise<boolean> {
