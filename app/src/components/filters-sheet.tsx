@@ -11,15 +11,27 @@ import { LocationDialog } from '@/components/location-dialog';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { Overlay } from '@/components/ui/overlay';
+import { locateUser } from '@/location';
 import {
   filterEvents,
+  PRICE_OPTIONS,
+  RADIUS_OPTIONS,
   resetFilters,
-  setNearMe,
+  setNear,
+  setRadius,
   toggleCategory,
+  togglePrice,
   toggleWhen,
   useCatalogFilters,
+  type RadiusKm,
   type When,
 } from '@/state/catalog-filters';
+
+// Shown under "Де" when the location cannot be used; the other filters keep working.
+const locationNotices = {
+  denied: 'Без доступу до геолокації не покажемо події поруч. Інші фільтри працюють як завжди.',
+  failed: 'Не вдалося визначити, де ти. Спробуй ще раз трохи згодом.',
+};
 
 const whenOptions: { value: When; label: string }[] = [
   { value: 'today', label: 'Сьогодні' },
@@ -50,16 +62,52 @@ type Props = {
   onClose: () => void;
   // The loaded events of the catalog or the map, so the sheet counts what it will show, and the live categories.
   events: components['schemas']['Event'][];
+  // While the events of the new filters load, the button keeps the last count rather than dropping to 0.
+  loading?: boolean;
   categories: components['schemas']['Category'][];
 };
 
-export function FiltersSheet({ visible, onClose, events, categories }: Props) {
+export function FiltersSheet({ visible, onClose, events, loading = false, categories }: Props) {
   const insets = useSafeAreaInsets();
   const filters = useCatalogFilters();
-  const count = filterEvents(events, filters).length;
-  // "Обрати дати" opens Д1.1 and "Поруч зі мною" Д1.2 in place of the sheet; both return to it.
+  const loadedCount = filterEvents(events, filters).length;
+  const [lastCount, setLastCount] = useState(loadedCount);
+  if (!loading && lastCount !== loadedCount) setLastCount(loadedCount);
+  const count = loading ? lastCount : loadedCount;
+  // "Обрати дати" opens Д1.1 and a distance chip, while the location is unknown, Д1.2 in place of the sheet; both
+  // return to it.
   const [view, setView] = useState<'filters' | 'dates' | 'location'>('filters');
   const back = () => setView('filters');
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<keyof typeof locationNotices>();
+  // The distance tapped before the location is known; applied once it is.
+  const [pendingRadius, setPendingRadius] = useState<RadiusKm>();
+
+  const locateAndApply = async (radiusKm: RadiusKm | undefined) => {
+    back();
+    setLocating(true);
+    setLocationNotice(undefined);
+    const result = await locateUser();
+    setLocating(false);
+    if (result.status === 'located') {
+      setNear(result.point);
+      if (radiusKm) setRadius(radiusKm);
+    } else {
+      setLocationNotice(result.status);
+    }
+  };
+
+  const pressRadius = (radiusKm: RadiusKm) => {
+    if (locating) return;
+    if (!filters.near) {
+      setPendingRadius(radiusKm);
+      setView('location');
+    } else if (filters.radiusKm === radiusKm) {
+      setNear(null);
+    } else {
+      setRadius(radiusKm);
+    }
+  };
 
   return (
     <>
@@ -77,7 +125,14 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
               <Text accessibilityRole="header" className="font-inter-bold text-h1 text-text-primary">
                 Фільтри
               </Text>
-              <Pressable accessibilityRole="button" onPress={resetFilters} hitSlop={8}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  resetFilters();
+                  setLocationNotice(undefined);
+                }}
+                hitSlop={8}
+              >
                 <Text className="font-inter-medium text-label text-brand-coral">Скинути</Text>
               </Pressable>
             </View>
@@ -110,12 +165,29 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
                 />
               </Section>
               <Section title="Де">
-                <FilterChip
-                  label="Поруч зі мною"
-                  icon="pin"
-                  selected={filters.nearMe}
-                  onPress={() => (filters.nearMe ? setNearMe(false) : setView('location'))}
-                />
+                {RADIUS_OPTIONS.map((radiusKm) => (
+                  <FilterChip
+                    key={radiusKm}
+                    label={`До ${radiusKm} км`}
+                    selected={!!filters.near && filters.radiusKm === radiusKm}
+                    onPress={() => pressRadius(radiusKm)}
+                  />
+                ))}
+              </Section>
+              {(locating || locationNotice) && (
+                <Text accessibilityLiveRegion="polite" className="-mt-3 font-inter text-caption text-text-secondary">
+                  {locating ? 'Визначаємо, де ти…' : locationNotice && locationNotices[locationNotice]}
+                </Text>
+              )}
+              <Section title="Ціна">
+                {PRICE_OPTIONS.map((maxPrice) => (
+                  <FilterChip
+                    key={maxPrice}
+                    label={maxPrice === 0 ? 'Безкоштовно' : `До ${maxPrice} ₴`}
+                    selected={filters.maxPrice === maxPrice}
+                    onPress={() => togglePrice(maxPrice)}
+                  />
+                ))}
               </Section>
             </ScrollView>
 
@@ -128,10 +200,7 @@ export function FiltersSheet({ visible, onClose, events, categories }: Props) {
       <LocationDialog
         visible={visible && view === 'location'}
         onClose={back}
-        onAllow={() => {
-          setNearMe(true);
-          back();
-        }}
+        onAllow={() => void locateAndApply(pendingRadius)}
       />
     </>
   );

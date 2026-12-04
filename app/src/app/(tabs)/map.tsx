@@ -202,6 +202,7 @@ export default function MapScreen() {
         visible={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         events={events.data ?? []}
+        loading={events.loading}
         categories={categories.data ?? []}
       />
     </View>
