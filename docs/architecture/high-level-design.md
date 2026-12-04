@@ -23,7 +23,7 @@ This section and the next describe the target design. The **Status** column says
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
-| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (#563) |
+| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS push is deferred, it needs a paid Apple Developer account (#563) |
 | EXT-03 | TurboSMS | Verification codes by SMS (FR-005, SEC-008); see [authentication](mechanisms/authentication.md), rule 6. | built |
 | EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). | built |
 
