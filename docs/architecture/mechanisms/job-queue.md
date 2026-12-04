@@ -43,7 +43,7 @@ await this.transactions.run(async (tx) => {
 
 ## Testing
 
-[`job-queue.e2e.test.ts`](../../../tests/e2e/job-queue.e2e.test.ts) runs the adapter on the real database as `nearby_main`, with a 0.5 s polling interval: a job in a committed transaction runs, one in a rolled back transaction or in one whose work fails never does, a delayed job does not run before its time, and a handler that fails runs again.
+[`job-queue.e2e.test.ts`](../../../tests/e2e/job-queue.e2e.test.ts) runs the adapter on the real database as `nearby_main`, with a 0.5 s polling interval: a job in a committed transaction runs, one in a rolled back transaction or in one whose work fails never does, a delayed job does not run before its time, a handler gets the time its job was enqueued, and a handler that fails runs again.
 
 ## AI Usage Note
 

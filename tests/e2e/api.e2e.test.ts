@@ -733,12 +733,12 @@ interface AuditRecord {
   ip_address: string | null;
 }
 
-/** The audit log's records that match `where`, oldest first. */
+/** The audit log's records that match `where`, in the order of their actions. */
 function auditRecords(where: string, values: unknown[]): Promise<AuditRecord[]> {
   return withDatabase(async (client) => {
     const { rows } = await client.query<AuditRecord>(
       `SELECT actor_id, action, target_type, target_id, result, host(ip_address) AS ip_address
-       FROM audit_logs WHERE ${where} ORDER BY id`,
+       FROM audit_logs WHERE ${where} ORDER BY created_at, id`,
       values,
     );
     return rows;
