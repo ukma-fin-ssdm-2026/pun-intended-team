@@ -15,7 +15,8 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { restoreSession } from '@/api/session';
+import { registerPushToken } from '@/api/push-token';
+import { restoreSession, whenSessionStarts } from '@/api/session';
 import { GuestDialog } from '@/components/guest-dialog';
 import { UnsupportedNotice } from '@/components/unsupported-notice';
 import { useBlurOnNavigate } from '@/hooks/use-blur-on-navigate';
@@ -29,6 +30,7 @@ export default function RootLayout() {
   const support = useSupport();
   useBlurOnNavigate();
   useEffect(() => {
+    whenSessionStarts(() => void registerPushToken());
     void restoreSession();
   }, []);
   const [fontsLoaded] = useFonts({
