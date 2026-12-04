@@ -40,6 +40,21 @@ describe('FiltersSheet', () => {
     expect(screen.getByRole('button', { name: `Показати ${events.length} події` })).toBeTruthy();
   });
 
+  test('keeps the last count while the events of new filters load', async () => {
+    const before = [anEvent('e1', 'Концерт'), anEvent('e2', 'Виставка')];
+    const after = [anEvent('e3', 'Лекція')];
+    const sheet = (events: typeof before, loading: boolean) => (
+      <FiltersSheet visible onClose={() => {}} events={events} loading={loading} categories={categories} />
+    );
+
+    await render(sheet(before, false));
+    await screen.rerender(sheet([], true));
+    expect(screen.getByRole('button', { name: 'Показати 2 події' })).toBeTruthy();
+
+    await screen.rerender(sheet(after, false));
+    expect(screen.getByRole('button', { name: 'Показати 1 подію' })).toBeTruthy();
+  });
+
   test('shows no district chips in "Де"', async () => {
     await render(<FiltersSheet visible onClose={() => {}} events={[]} categories={categories} />);
 

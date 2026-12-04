@@ -62,13 +62,18 @@ type Props = {
   onClose: () => void;
   // The loaded events of the catalog or the map, so the sheet counts what it will show, and the live categories.
   events: components['schemas']['Event'][];
+  // While the events of the new filters load, the button keeps the last count rather than dropping to 0.
+  loading?: boolean;
   categories: components['schemas']['Category'][];
 };
 
-export function FiltersSheet({ visible, onClose, events, categories }: Props) {
+export function FiltersSheet({ visible, onClose, events, loading = false, categories }: Props) {
   const insets = useSafeAreaInsets();
   const filters = useCatalogFilters();
-  const count = filterEvents(events, filters).length;
+  const loadedCount = filterEvents(events, filters).length;
+  const [lastCount, setLastCount] = useState(loadedCount);
+  if (!loading && lastCount !== loadedCount) setLastCount(loadedCount);
+  const count = loading ? lastCount : loadedCount;
   // "Обрати дати" opens Д1.1 and a distance chip, while the location is unknown, Д1.2 in place of the sheet; both
   // return to it.
   const [view, setView] = useState<'filters' | 'dates' | 'location'>('filters');

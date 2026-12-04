@@ -254,6 +254,7 @@ export default function CatalogScreen() {
         visible={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         events={loadedEvents}
+        loading={allEvents.loading}
         categories={categoryList}
       />
     </>
