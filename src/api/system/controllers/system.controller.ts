@@ -1,5 +1,6 @@
 // Written with the help of Claude
 import { Controller, HttpStatus, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { SECOND_MS } from '../../../core/common/durations.ts';
 import { HEALTH_CHECK_TIMEOUT_MS, HealthService } from '../../../core/system/services/health.service.ts';
 import { minimumAppVersion } from '../../common/config.ts';
@@ -11,6 +12,8 @@ import { AppVersionResponse, HealthResponse } from '../schemas/system.ts';
 export class SystemController {
   constructor(private readonly health: HealthService) {}
 
+  // Never limited: the Docker health check, the deploy rollback and uptime monitors poll it (REL-001).
+  @SkipThrottle({ default: true, token: true, ip: true })
   @Endpoint({
     method: 'get',
     path: Routes.system.health,

@@ -29,6 +29,8 @@ export const Routes = {
     photo: '/api/v1/events/{id}/photo',
     applications: '/api/v1/events/{id}/applications',
     mine: '/api/v1/me/events',
+    saved: '/api/v1/me/saved-events',
+    save: '/api/v1/events/{id}/save',
   },
   venues: {
     mine: '/api/v1/me/venues',
@@ -68,6 +70,7 @@ export const Routes = {
   },
   places: {
     reverse: '/api/v1/places/reverse',
+    search: '/api/v1/places/search',
   },
   images: {
     byId: '/api/v1/images/{id}',

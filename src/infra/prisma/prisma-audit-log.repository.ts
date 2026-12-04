@@ -8,8 +8,8 @@ import { PrismaService } from './prisma.service.ts';
 export class PrismaAuditLogRepository implements AuditLogRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(entry: AuditEntry, jobId?: string): Promise<void> {
-    await this.prisma.auditLog.createMany({ data: [{ ...entry, jobId }], skipDuplicates: true });
+  async record(entry: AuditEntry, jobId?: string, at?: Date): Promise<void> {
+    await this.prisma.auditLog.createMany({ data: [{ ...entry, jobId, createdAt: at }], skipDuplicates: true });
   }
 
   async has({

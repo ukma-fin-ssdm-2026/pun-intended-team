@@ -408,8 +408,6 @@ function EventForm({ existing }: Readonly<{ existing?: Event }>) {
                   onChangeText={setDescription}
                   textAlignVertical="top"
                   className="min-h-[120px] rounded-2xl bg-surface-background px-4 py-3.5 font-inter text-body text-text-primary"
-                  // Hides the browser focus ring, as in the other fields.
-                  style={{ outlineWidth: 0 }}
                 />
                 {shown('description') && (
                   <Text className="font-inter text-caption text-brand-coral">{shown('description')}</Text>

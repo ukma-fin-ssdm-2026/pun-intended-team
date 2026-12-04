@@ -225,6 +225,20 @@ export class EventsService {
       throw new DomainError('REFERENCE_NOT_FOUND', 'Venue not found');
     }
   }
+
+  async save(accountId: string, eventId: string): Promise<void> {
+    await this.getStored(eventId);
+    await this.eventsRepository.save(accountId, eventId);
+  }
+
+  async unsave(accountId: string, eventId: string): Promise<void> {
+    await this.eventsRepository.unsave(accountId, eventId);
+  }
+
+  /** Cancelled and past events stay in the list until the user removes them. */
+  async listSaved(accountId: string, page: PageRequest): Promise<Page<WithPhoto<Event>>> {
+    return this.pageWithPhotos(await this.eventsRepository.findSaved(accountId, page));
+  }
 }
 
 function checkTimes(startsAt: string, endsAt: string): void {

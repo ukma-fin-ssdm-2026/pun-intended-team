@@ -2,7 +2,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, HttpAdapterHost } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { MINUTE_MS } from '../core/common/durations.ts';
 import { IdentityModule } from '../core/identity/identity.module.ts';
 import { isGoogleKeyFetchFailure } from '../infra/auth/jose-google-id-tokens.ts';
 import { InfraModule } from '../infra/infra.module.ts';
@@ -11,7 +10,7 @@ import { AdminApiModule } from './admin/admin-api.module.ts';
 import { CatalogApiModule } from './catalog/catalog-api.module.ts';
 import { ApiExceptionFilter } from './common/api-exception.filter.ts';
 import { AuthGuard } from './common/auth.ts';
-import { authRateLimitPerMinute } from './common/config.ts';
+import { RATE_LIMITS, RateLimitGuard } from './common/rate-limits.ts';
 import { IdentityApiModule } from './identity/identity-api.module.ts';
 import { ImagesApiModule } from './images/images-api.module.ts';
 import { ListingRequestsApiModule } from './listing-requests/listing-requests-api.module.ts';
@@ -25,7 +24,7 @@ import { SystemApiModule } from './system/system-api.module.ts';
 @Module({
   imports: [
     // Counted in this process's memory: a stand-in until the load balancer limits per IP (ADR-002).
-    ThrottlerModule.forRoot([{ ttl: MINUTE_MS, limit: authRateLimitPerMinute }]),
+    ThrottlerModule.forRoot(RATE_LIMITS),
     InfraModule,
     IdentityModule,
     SystemApiModule,
@@ -50,7 +49,9 @@ import { SystemApiModule } from './system/system-api.module.ts';
         ),
       inject: [HttpAdapterHost],
     },
+    // In this order: the rate limits count the caller AuthGuard found.
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
 })
 export class AppModule {}

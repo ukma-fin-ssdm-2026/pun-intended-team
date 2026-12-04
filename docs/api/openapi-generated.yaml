@@ -1541,6 +1541,52 @@ components:
         endsAt: '2026-10-25T21:00:00+03:00'
         priceMin: 300
         priceMax: 700
+    SavedEventsPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        page:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - page
+      example:
+        items:
+          - id: 3f1c2a9e-8b4d-4e2a-9c71-5d0e6b7a8f10
+            title: 'Open-air film night: Shadows of Forgotten Ancestors'
+            description: Screening in the park, bring a blanket.
+            category:
+              id: 2d8b4f6c-0e3a-4c5d-9f7b-9a4c6e8d0f03
+              name: Концерти
+            venue:
+              id: 5a1c3e5f-7b9d-4f1a-8c3e-5f7a9b1d3e05
+              name: Natalka Park lawn
+              address: Naberezhno-Luhova St, Kyiv
+              location:
+                lat: 50.4825
+                lng: 30.5181
+            startsAt: '2026-10-17T19:00:00+03:00'
+            startTimeKnown: true
+            endsAt: '2026-10-17T21:30:00+03:00'
+            endTimeKnown: true
+            priceMin: 150
+            priceMax: null
+            imageUrl: null
+            photo: null
+            sourceUrl: null
+            source: organization
+            status: published
+            organizer:
+              id: e1f3a5c7-9b2d-4f6e-8a0c-3d5f7b9e1a2c
+              name: Podil Film Club
+              logo: null
+        page:
+          limit: 20
+          offset: 0
+          hasMore: false
     PublicOrganization:
       type: object
       properties:
@@ -2753,6 +2799,57 @@ components:
       example:
         name: Мистецький Арсенал
         address: вулиця Лаврська, 10-12, Печерський район
+    PlaceSearchResults:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceSuggestion'
+          maxItems: 10
+          description: >-
+            Catalog venues first, then places and addresses from OpenStreetMap;
+            empty when nothing matches
+      required:
+        - items
+      example:
+        items:
+          - name: Мистецький Арсенал
+            address: вул. Лаврська, 10-12
+            location:
+              lat: 50.4357
+              lng: 30.5555
+            venueId: 3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
+          - name: Арсенальна
+            address: вулиця Івана Мазепи, Печерський район
+            location:
+              lat: 50.4442
+              lng: 30.5452
+            venueId: null
+    PlaceSuggestion:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The place or the building, else the street and the house
+        address:
+          type: string
+          description: Street, house and district; may be empty
+        location:
+          $ref: '#/components/schemas/Point'
+        venueId:
+          type: string
+          nullable: true
+          format: uuid
+          description: The catalog venue; null for a place or an address from OpenStreetMap
+      required:
+        - name
+        - address
+        - location
+        - venueId
+      description: >-
+        A match for the place picker’s search: a catalog venue, or a place in
+        Kyiv from OpenStreetMap
     Application:
       type: object
       properties:
@@ -5520,6 +5617,133 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/events/{id}/save:
+    put:
+      operationId: saveEvent
+      summary: Save an event
+      description: >-
+        Add an event to the caller's saved events. Saving it again changes
+        nothing. Needs a signed-in account; a guest token gets 401.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: Event id
+          required: true
+          description: Event id
+          name: id
+          in: path
+      responses:
+        '204':
+          description: The event is saved
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No event with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: unsaveEvent
+      summary: Remove a saved event
+      description: >-
+        Remove an event from the caller's saved events. If it is not saved,
+        nothing changes. Needs a signed-in account; a guest token gets 401.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            description: Event id
+          required: true
+          description: Event id
+          name: id
+          in: path
+      responses:
+        '204':
+          description: The event is not saved
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/saved-events:
+    get:
+      operationId: listSavedEvents
+      summary: List your saved events
+      description: >-
+        List the events the caller saved, the last saved first; cancelled and
+        past ones stay in the list. Needs a signed-in account; a guest token
+        gets 401.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+            description: Items per page, at most 20
+          required: false
+          description: Items per page, at most 20
+          name: limit
+          in: query
+        - schema:
+            type: integer
+            nullable: true
+            minimum: 0
+            default: 0
+            description: Items to skip
+          required: false
+          description: Items to skip
+          name: offset
+          in: query
+      responses:
+        '200':
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedEventsPage'
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/organizations/{id}:
     get:
       operationId: getOrganization
@@ -7413,6 +7637,64 @@ paths:
           description: >-
             `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached, or too
             many lookups are waiting for it; the user can name the place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/places/search:
+    get:
+      operationId: searchPlaces
+      summary: Find a place for a listing by name or address
+      description: >-
+        Search the place picker of a listing: catalog venues whose name or
+        address contains the text, then places and addresses in Kyiv from
+        OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most.
+        OpenStreetMap is asked by default at most once every two seconds for the
+        whole server, and the same text is answered from memory for an hour.
+        Each account may search 30 times a minute by default, counted apart from
+        `reversePlace` (`429 RATE_LIMITED` with `Retry-After` beyond that).
+        Needs a signed-in account; a guest token gets 401.
+      tags:
+        - Listings
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+            description: >-
+              What the user typed: a place, a venue or an address, 2 characters
+              or more
+          required: true
+          description: >-
+            What the user typed: a place, a venue or an address, 2 characters or
+            more
+          name: q
+          in: query
+      responses:
+        '200':
+          description: The matches, possibly none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceSearchResults'
+        '400':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No access token, or an invalid or expired one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the
+            user can move the map instead
           content:
             application/json:
               schema:

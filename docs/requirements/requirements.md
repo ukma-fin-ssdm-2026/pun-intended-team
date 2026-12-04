@@ -34,6 +34,9 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - **TLS** — Transport Layer Security, the encryption protecting traffic between app and API (SEC-001).
 
 ## 3. Functional Requirements (FR)
+
+A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gives the status of every FR.
+
 **Registration & Profile**
 - FR-001: The system shall allow a user to register an account and authenticate on subsequent visits.
 - FR-002: The system shall allow a user to create and edit a profile, including age, gender (female / male / other, with the user's own description for other), description, photo, interests, and desired communication format (friends / dating / company for an event). (US-003)
@@ -65,8 +68,8 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 - FR-022: The system shall allow a user to browse existing listings. (US-010)
 
 **Notifications**
-- FR-023: The system shall notify a user when they receive a new match. (US-009)
-- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected.
+- FR-023: The system shall notify a user when they receive a new match. (US-009) *Deferred: not built this semester ([#560](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/560)).*
+- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected. *Deferred: not built this semester ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)).*
 
 **Reporting & Moderation**
 - FR-025: The system shall allow a user to report another user's profile, selecting a reason and optionally a comment. (US-008)
@@ -87,7 +90,7 @@ For this version the scope is Kyiv only, the interface ships in Ukrainian, and t
 
 ## 4. Non-Functional Requirements (NFR)
 
-Quality attributes follow the **ISO/IEC 25010:2023** product quality model.
+Quality attributes follow the **ISO/IEC 25010:2023** product quality model. Whether each NFR is met, with its evidence and the measured value, is in the [NFR verification table](nfr-verification.md).
 
 ### 4.1 Performance Efficiency
 
@@ -214,7 +217,7 @@ The codebase shall be shared across iOS, Android and web, and the layout shall a
 
 **FLEX-002**
 The API shall hold no session or request state in memory, so that further instances can be added without a code change if load requires it. Production starts with one instance.
-- *Fit criterion:* zero in-memory sessions or request-scoped caches that another instance would not see; when run as 2 instances behind a load balancer, the API passes the full test suite with zero failures attributable to instance affinity.
+- *Fit criterion:* zero in-memory sessions or request-scoped caches that another instance would not see; when run as 2 instances behind a load balancer, the API passes the full test suite with zero failures attributable to instance affinity, apart from the tests of the place cache, which each instance keeps for itself. Per-minute rate limits are counted per instance and set to 1/N of the limit for N instances.
 - *Verification:* when scaling, run two API containers behind a round-robin proxy and execute the integration suite against the proxy.
 
 **FLEX-003**

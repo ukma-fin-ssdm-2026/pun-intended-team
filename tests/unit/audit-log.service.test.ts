@@ -24,7 +24,7 @@ const REVEAL: AuditEntry = {
 
 function makeService({ recorded = false } = {}) {
   const auditLogRepository = {
-    record: mock.fn<(entry: AuditEntry, jobId?: string) => Promise<void>>(() => Promise.resolve()),
+    record: mock.fn<(entry: AuditEntry, jobId?: string, at?: Date) => Promise<void>>(() => Promise.resolve()),
     has: mock.fn(() => Promise.resolve(recorded)),
     deleteBefore: mock.fn<(cutoff: Date) => Promise<number>>(() => Promise.resolve(0)),
   };
@@ -48,14 +48,14 @@ describe('AuditLogService', () => {
     assert.deepEqual(jobs.schedule.mock.calls[0]?.arguments, [AUDIT_RETENTION_JOB, AUDIT_RETENTION_CRON]);
   });
 
-  test('records each job under its id, so a retried job writes its record once', async () => {
+  test('records each job under its id and at the time it was enqueued, so a retried job writes its record once', async () => {
     const { service, jobs, auditLogRepository } = makeService();
     service.onModuleInit();
     const handler = jobs.register.mock.calls[0]?.arguments[1];
 
-    await handler?.({ id: JOB_ID, name: AUDIT_RECORD_JOB, payload: REVEAL });
+    await handler?.({ id: JOB_ID, name: AUDIT_RECORD_JOB, payload: REVEAL, enqueuedAt: NOW });
 
-    assert.deepEqual(auditLogRepository.record.mock.calls[0]?.arguments, [REVEAL, JOB_ID]);
+    assert.deepEqual(auditLogRepository.record.mock.calls[0]?.arguments, [REVEAL, JOB_ID, NOW]);
   });
 
   test('records the entry it is given', async () => {
@@ -68,7 +68,7 @@ describe('AuditLogService', () => {
 
     await service.record(signIn, JOB_ID);
 
-    assert.deepEqual(auditLogRepository.record.mock.calls[0]?.arguments, [signIn, JOB_ID]);
+    assert.deepEqual(auditLogRepository.record.mock.calls[0]?.arguments, [signIn, JOB_ID, undefined]);
     assert.equal(auditLogRepository.has.mock.callCount(), 0);
   });
 
@@ -80,7 +80,7 @@ describe('AuditLogService', () => {
     await again.service.record({ ...REVEAL, once: true });
 
     assert.deepEqual(first.auditLogRepository.has.mock.calls[0]?.arguments, [REVEAL]);
-    assert.deepEqual(first.auditLogRepository.record.mock.calls[0]?.arguments, [REVEAL, undefined]);
+    assert.deepEqual(first.auditLogRepository.record.mock.calls[0]?.arguments, [REVEAL, undefined, undefined]);
     assert.equal(again.auditLogRepository.record.mock.callCount(), 0);
   });
 

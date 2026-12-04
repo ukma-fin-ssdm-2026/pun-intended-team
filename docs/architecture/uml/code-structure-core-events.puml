@@ -145,9 +145,11 @@ package "core (business logic)" as CORE {
     }
     class PlacesService {
       +describe(point)
+      +search(text)
     }
     abstract class PlaceLookup {
       +describe(point)
+      +search(text)
     }
   }
   package "listing-requests" {
@@ -253,6 +255,7 @@ VenuesService --> OrganizationsRepository
 ImportFreshnessService --> ImportRunsRepository
 ListingsService --> ListingsRepository
 PlacesService --> PlaceLookup
+PlacesService --> VenuesService
 ListingsService --> CategoriesService
 ListingsService --> EventsService
 ListingsService --> ProfilesService

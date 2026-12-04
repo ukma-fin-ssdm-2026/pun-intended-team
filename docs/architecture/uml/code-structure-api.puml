@@ -25,9 +25,11 @@ package "api/common" as API_common {
   }
   class ApiException
   class ApiExpressAdapter
-  class PlaceLookupRateLimitGuard {
+  abstract class AccountRateLimitGuard {
     +canActivate(context)
   }
+  class PlaceLookupRateLimitGuard
+  class PlaceSearchRateLimitGuard
 }
 package "api/identity" as API_identity {
   class AuthController {
@@ -121,6 +123,7 @@ package "api/listings" as API_listings {
   }
   class PlacesController {
     +reversePlace()
+    +searchPlaces()
   }
 }
 package "api/listing-requests" as API_listing_requests {
@@ -229,6 +232,9 @@ ListingsService <-- ListingsController
 ListingRequestsService <-- ListingsController : adds myRequest
 PlacesService <-- PlacesController
 PlaceLookupRateLimitGuard <-- PlacesController
+PlaceSearchRateLimitGuard <-- PlacesController
+AccountRateLimitGuard <|-- PlaceLookupRateLimitGuard
+AccountRateLimitGuard <|-- PlaceSearchRateLimitGuard
 ListingRequestsService <-- ListingRequestsController
 ApplicationsService <-- ApplicationsController
 ModerationService <-- ReportsController

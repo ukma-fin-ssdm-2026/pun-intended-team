@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-04T11:07:31.084Z
+ * Generated on: 2026-12-04T18:33:26.049Z
  */
 
 import { existsSync } from 'node:fs';
@@ -373,6 +373,51 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     deprecated: false,
     annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
   }],
+  ["saveEvent", {
+    name: "saveEvent",
+    title: "Save an event",
+    description: `Add an event to the caller's saved events. Saving it again changes nothing. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Event id"}},"required":["id"]},
+    method: "put",
+    pathTemplate: "/api/v1/events/{id}/save",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["unsaveEvent", {
+    name: "unsaveEvent",
+    title: "Remove a saved event",
+    description: `Remove an event from the caller's saved events. If it is not saved, nothing changes. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Event id"}},"required":["id"]},
+    method: "delete",
+    pathTemplate: "/api/v1/events/{id}/save",
+    executionParameters: [{"name":"id","in":"path"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+  }],
+  ["listSavedEvents", {
+    name: "listSavedEvents",
+    title: "List your saved events",
+    description: `List the events the caller saved, the last saved first; cancelled and past ones stay in the list. Needs a signed-in account; a guest token gets 401.
+(Tags: Events)`,
+    inputSchema: {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"}}},
+    method: "get",
+    pathTemplate: "/api/v1/me/saved-events",
+    executionParameters: [{"name":"limit","in":"query"},{"name":"offset","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Events"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
   ["getOrganization", {
     name: "getOrganization",
     title: "Get an organization’s page",
@@ -712,6 +757,21 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     method: "get",
     pathTemplate: "/api/v1/places/reverse",
     executionParameters: [{"name":"lat","in":"query"},{"name":"lng","in":"query"}],
+    requestBodyContentType: undefined,
+    securityRequirements: [{"bearerAuth":[]}],
+    tags: ["Listings"],
+    deprecated: false,
+    annotations: {"readOnlyHint":true,"openWorldHint":true}
+  }],
+  ["searchPlaces", {
+    name: "searchPlaces",
+    title: "Find a place for a listing by name or address",
+    description: `Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+(Tags: Listings)`,
+    inputSchema: {"type":"object","properties":{"q":{"type":"string","minLength":2,"maxLength":100,"description":"What the user typed: a place, a venue or an address, 2 characters or more"}},"required":["q"]},
+    method: "get",
+    pathTemplate: "/api/v1/places/search",
+    executionParameters: [{"name":"q","in":"query"}],
     requestBodyContentType: undefined,
     securityRequirements: [{"bearerAuth":[]}],
     tags: ["Listings"],

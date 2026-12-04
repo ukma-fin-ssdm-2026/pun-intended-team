@@ -348,6 +348,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an event
+         * @description Add an event to the caller's saved events. Saving it again changes nothing. Needs a signed-in account; a guest token gets 401.
+         */
+        put: operations["saveEvent"];
+        post?: never;
+        /**
+         * Remove a saved event
+         * @description Remove an event from the caller's saved events. If it is not saved, nothing changes. Needs a signed-in account; a guest token gets 401.
+         */
+        delete: operations["unsaveEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/saved-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your saved events
+         * @description List the events the caller saved, the last saved first; cancelled and past ones stay in the list. Needs a signed-in account; a guest token gets 401.
+         */
+        get: operations["listSavedEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}": {
         parameters: {
             query?: never;
@@ -988,6 +1032,26 @@ export interface paths {
          * @description Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
          */
         get: operations["reversePlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a place for a listing by name or address
+         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked by default at most once every two seconds for the whole server, and the same text is answered from memory for an hour. Each account may search 30 times a minute by default, counted apart from `reversePlace` (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
+         */
+        get: operations["searchPlaces"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2686,6 +2750,55 @@ export interface components {
             priceMax: number | null;
         };
         /**
+         * @example {
+         *       "items": [
+         *         {
+         *           "id": "3f1c2a9e-8b4d-4e2a-9c71-5d0e6b7a8f10",
+         *           "title": "Open-air film night: Shadows of Forgotten Ancestors",
+         *           "description": "Screening in the park, bring a blanket.",
+         *           "category": {
+         *             "id": "2d8b4f6c-0e3a-4c5d-9f7b-9a4c6e8d0f03",
+         *             "name": "Концерти"
+         *           },
+         *           "venue": {
+         *             "id": "5a1c3e5f-7b9d-4f1a-8c3e-5f7a9b1d3e05",
+         *             "name": "Natalka Park lawn",
+         *             "address": "Naberezhno-Luhova St, Kyiv",
+         *             "location": {
+         *               "lat": 50.4825,
+         *               "lng": 30.5181
+         *             }
+         *           },
+         *           "startsAt": "2026-10-17T19:00:00+03:00",
+         *           "startTimeKnown": true,
+         *           "endsAt": "2026-10-17T21:30:00+03:00",
+         *           "endTimeKnown": true,
+         *           "priceMin": 150,
+         *           "priceMax": null,
+         *           "imageUrl": null,
+         *           "photo": null,
+         *           "sourceUrl": null,
+         *           "source": "organization",
+         *           "status": "published",
+         *           "organizer": {
+         *             "id": "e1f3a5c7-9b2d-4f6e-8a0c-3d5f7b9e1a2c",
+         *             "name": "Podil Film Club",
+         *             "logo": null
+         *           }
+         *         }
+         *       ],
+         *       "page": {
+         *         "limit": 20,
+         *         "offset": 0,
+         *         "hasMore": false
+         *       }
+         *     }
+         */
+        SavedEventsPage: {
+            items: components["schemas"]["Event"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /**
          * @description A verified organization as anyone sees it, on its page
          * @example {
          *       "id": "f4b6d8e0-2c4a-4e6f-9b1d-5a7c9e1f3b4d",
@@ -3564,6 +3677,47 @@ export interface components {
             name: string;
             /** @description Street, house and district; may be empty */
             address: string;
+        };
+        /**
+         * @example {
+         *       "items": [
+         *         {
+         *           "name": "Мистецький Арсенал",
+         *           "address": "вул. Лаврська, 10-12",
+         *           "location": {
+         *             "lat": 50.4357,
+         *             "lng": 30.5555
+         *           },
+         *           "venueId": "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+         *         },
+         *         {
+         *           "name": "Арсенальна",
+         *           "address": "вулиця Івана Мазепи, Печерський район",
+         *           "location": {
+         *             "lat": 50.4442,
+         *             "lng": 30.5452
+         *           },
+         *           "venueId": null
+         *         }
+         *       ]
+         *     }
+         */
+        PlaceSearchResults: {
+            /** @description Catalog venues first, then places and addresses from OpenStreetMap; empty when nothing matches */
+            items: components["schemas"]["PlaceSuggestion"][];
+        };
+        /** @description A match for the place picker’s search: a catalog venue, or a place in Kyiv from OpenStreetMap */
+        PlaceSuggestion: {
+            /** @description The place or the building, else the street and the house */
+            name: string;
+            /** @description Street, house and district; may be empty */
+            address: string;
+            location: components["schemas"]["Point"];
+            /**
+             * Format: uuid
+             * @description The catalog venue; null for a place or an address from OpenStreetMap
+             */
+            venueId: string | null;
         };
         /**
          * @description The caller’s request to be matched in one session of an event
@@ -5707,6 +5861,136 @@ export interface operations {
             };
         };
     };
+    saveEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event is saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No event with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unsaveEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event is not saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSavedEvents: {
+        parameters: {
+            query?: {
+                /** @description Items per page, at most 20 */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedEventsPage"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getOrganization: {
         parameters: {
             query?: never;
@@ -7651,6 +7935,56 @@ export interface operations {
                 };
             };
             /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached, or too many lookups are waiting for it; the user can name the place */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchPlaces: {
+        parameters: {
+            query: {
+                /** @description What the user typed: a place, a venue or an address, 2 characters or more */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matches, possibly none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceSearchResults"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `PLACE_LOOKUP_UNAVAILABLE`: OpenStreetMap cannot be reached; the user can move the map instead */
             503: {
                 headers: {
                     [name: string]: unknown;
