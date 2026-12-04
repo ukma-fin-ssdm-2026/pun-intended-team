@@ -4,7 +4,10 @@ import { describe, mock, test } from 'node:test';
 import { DomainError } from '../../dist/core/common/domain-error.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
 import type { TransactionRunner } from '../../dist/core/common/transaction-runner.js';
+import type { EventsService } from '../../dist/core/catalog/services/events.service.js';
+import type { OrganizationsService } from '../../dist/core/catalog/services/organizations.service.js';
 import type { AccountsService } from '../../dist/core/identity/services/accounts.service.js';
+import type { JobQueue } from '../../dist/core/jobs/adapters/job-queue.js';
 import type { ListingsService } from '../../dist/core/listings/services/listings.service.js';
 import type { Listing } from '../../dist/core/listings/types/listing.js';
 import type { AuditLogRepository } from '../../dist/core/moderation/repositories/audit-log.repository.js';
@@ -15,6 +18,7 @@ import type { NotificationsService } from '../../dist/core/notifications/service
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { ProfileSummary } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
+import { aJobQueue, enqueued } from './fixtures/jobs.ts';
 
 const ADMIN_ID = 'a0000000-0000-4000-8000-000000000009';
 const CASE_ID = 'c0000000-0000-4000-8000-000000000001';
@@ -91,14 +95,21 @@ function makeService() {
     ),
   };
   const accountsService = {
-    ban: mock.fn(() => Promise.resolve()),
+    ban: mock.fn<(accountId: string, tx: Transaction) => Promise<void>>(() => Promise.resolve()),
+    endSessions: mock.fn<(accountId: string) => Promise<void>>(() => Promise.resolve()),
     findStanding: mock.fn(() => Promise.resolve({ role: 'user', status: 'active' })),
     findBanned: mock.fn((): Promise<string[]> => Promise.resolve([])),
   };
   const listingsService = {
     findByIds: mock.fn((ids: string[]): Promise<Listing[]> => Promise.resolve(ids.length > 0 ? [aListing()] : [])),
     removeReported: mock.fn(() => Promise.resolve()),
+    removeAllOf: mock.fn<(authorId: string) => Promise<void>>(() => Promise.resolve()),
   };
+  const organizationsService = { revoke: mock.fn<(accountId: string) => Promise<void>>(() => Promise.resolve()) };
+  const eventsService = {
+    cancelAllOf: mock.fn<(organizationId: string) => Promise<void>>(() => Promise.resolve()),
+  };
+  const jobs = aJobQueue();
   const notificationsService = { notify: mock.fn(() => Promise.resolve(undefined)) };
   const transactions = { run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)) };
 
@@ -108,8 +119,11 @@ function makeService() {
     profilesService as unknown as ProfilesService,
     accountsService as unknown as AccountsService,
     listingsService as unknown as ListingsService,
+    organizationsService as unknown as OrganizationsService,
+    eventsService as unknown as EventsService,
     notificationsService as unknown as NotificationsService,
     transactions as unknown as TransactionRunner,
+    jobs as unknown as JobQueue,
   );
   return {
     service,
@@ -118,7 +132,10 @@ function makeService() {
     profilesService,
     accountsService,
     listingsService,
+    organizationsService,
+    eventsService,
     notificationsService,
+    jobs,
   };
 }
 
@@ -375,10 +392,30 @@ describe('ModerationService.ban', () => {
     await service.ban(CASE_ID, ADMIN_ID);
 
     assert.deepEqual(reportCasesRepository.resolve.mock.calls[0]?.arguments.slice(0, 3), [CASE_ID, 'banned', ADMIN_ID]);
-    assert.deepEqual(accountsService.ban.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
+    assert.deepEqual(accountsService.ban.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID, TX]);
+    assert.deepEqual(accountsService.endSessions.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
     assert.deepEqual(auditLogRepository.record.mock.calls[0]?.arguments, [
       { actorId: ADMIN_ID, action: 'account.ban', targetType: 'account', targetId: OTHER_ACCOUNT_ID, result: 'banned' },
     ]);
+  });
+
+  // UC-001 E3: matching ends the banned user's applications and matches when it takes the job.
+  test('tells matching in the transaction of the ban', async () => {
+    const { service, jobs } = makeService();
+
+    await service.ban(CASE_ID, ADMIN_ID);
+
+    assert.deepEqual(enqueued(jobs), [['user.banned', { userId: OTHER_ACCOUNT_ID }, TX]]);
+  });
+
+  test("removes the banned user's listings, revokes their organization and cancels its events", async () => {
+    const { service, listingsService, organizationsService, eventsService } = makeService();
+
+    await service.ban(CASE_ID, ADMIN_ID);
+
+    assert.deepEqual(listingsService.removeAllOf.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
+    assert.deepEqual(organizationsService.revoke.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
+    assert.deepEqual(eventsService.cancelAllOf.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
   });
 
   test('bans no one when the case was dismissed in the meantime, and records the refusal', async () => {
@@ -394,7 +431,7 @@ describe('ModerationService.ban', () => {
   });
 
   test('bans again on a case already resolved as banned, so a ban that failed halfway can be retried', async () => {
-    const { service, reportCasesRepository, accountsService } = makeService();
+    const { service, reportCasesRepository, accountsService, jobs, eventsService } = makeService();
     reportCasesRepository.resolve.mock.mockImplementation(() => Promise.resolve(false));
     reportCasesRepository.findById.mock.mockImplementation(() =>
       Promise.resolve(aCase({ status: 'resolved', resolution: 'banned' })),
@@ -402,7 +439,9 @@ describe('ModerationService.ban', () => {
 
     await service.ban(CASE_ID, ADMIN_ID);
 
-    assert.deepEqual(accountsService.ban.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID]);
+    assert.deepEqual(accountsService.ban.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID, TX]);
+    assert.deepEqual(enqueued(jobs), [['user.banned', { userId: OTHER_ACCOUNT_ID }, TX]]);
+    assert.equal(eventsService.cancelAllOf.mock.callCount(), 1);
   });
 
   test('refuses to ban an administrator and leaves the case open', async () => {

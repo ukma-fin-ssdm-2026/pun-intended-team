@@ -41,6 +41,7 @@ const looks: Record<Notification['type'], { icon: IconName; tone: Tone }> = {
   match_mutual: { icon: 'check', tone: 'coral' },
   respond_soon: { icon: 'bell', tone: 'ink' },
   not_a_match: { icon: 'close', tone: 'plain' },
+  match_cancelled: { icon: 'close', tone: 'plain' },
   continue_matching: { icon: 'matches', tone: 'plain' },
   removed_from_matching: { icon: 'close', tone: 'plain' },
   no_match_found: { icon: 'close', tone: 'plain' },

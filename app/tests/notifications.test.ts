@@ -151,6 +151,7 @@ describe('notificationText', () => {
     'match_mutual',
     'respond_soon',
     'not_a_match',
+    'match_cancelled',
     'continue_matching',
     'removed_from_matching',
     'no_match_found',

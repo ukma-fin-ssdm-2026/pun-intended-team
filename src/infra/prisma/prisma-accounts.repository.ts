@@ -165,8 +165,8 @@ export class PrismaAccountsRepository implements AccountsRepository {
     return new Map(rows.map(({ id, dateOfBirth }) => [id, this.cipher.decrypt(dateOfBirth!)]));
   }
 
-  async setStatus(accountId: string, status: AccountStatus): Promise<void> {
-    await this.prisma.account.update({ where: { id: accountId }, data: { status } });
+  async setStatus(accountId: string, status: AccountStatus, tx?: Transaction): Promise<void> {
+    await clientOf(this.prisma, tx).account.update({ where: { id: accountId }, data: { status } });
   }
 
   async countByStatus(status: AccountStatus): Promise<number> {

@@ -59,7 +59,7 @@ export abstract class AccountsRepository {
   /** By account, as YYYY-MM-DD; accounts that are unknown or have none are left out. */
   abstract findDatesOfBirth(accountIds: string[], tx?: Transaction): Promise<Map<string, string>>;
 
-  abstract setStatus(accountId: string, status: AccountStatus): Promise<void>;
+  abstract setStatus(accountId: string, status: AccountStatus, tx?: Transaction): Promise<void>;
 
   abstract countByStatus(status: AccountStatus): Promise<number>;
 

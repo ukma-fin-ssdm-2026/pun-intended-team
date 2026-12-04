@@ -15,6 +15,7 @@ import { MatchesRepository } from '../repositories/matches.repository.ts';
 import { ACTIVE_STATUSES, type Application } from '../types/application.ts';
 import { type MatchCancelReason, type MatchRecord, PENDING_STATUSES } from '../types/match.ts';
 import { MatchingService } from './matching.service.ts';
+import { isDayAhead, sharedDays } from './shared-days.ts';
 
 // Every applicant of the event changes in one transaction, which for an event with hundreds of them takes longer than
 // the default 5 s (database-access.md, Transactions).
@@ -98,10 +99,7 @@ export class EventChangesService implements OnModuleInit {
       ],
       tx,
     );
-    const isAhead = (sessionId: string) => {
-      const session = sessions.get(sessionId);
-      return session?.status === 'scheduled' && (new Date(session.startsAt) > now || new Date(session.cutoffAt) > now);
-    };
+    const isAhead = (sessionId: string) => isDayAhead(sessions.get(sessionId), now);
     // The two picked one of their shared days (rule 9): the match ends when the change took one of them away and
     // leaves none ahead. A shared day that moved still counts, and a match whose days are all past is left alone.
     const ended = new Set(
@@ -211,9 +209,4 @@ export class EventChangesService implements OnModuleInit {
     const matches = await this.matchesRepository.findByApplications(paired, ['mutual'], tx);
     return new Map(matches.map((match) => [match.id, match]));
   }
-}
-
-function sharedDays(daysOfA: string[], daysOfB: string[]): string[] {
-  const ofB = new Set(daysOfB);
-  return daysOfA.filter((id) => ofB.has(id));
 }

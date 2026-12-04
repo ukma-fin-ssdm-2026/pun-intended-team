@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-04T20:09:21.686Z
+ * Generated on: 2026-12-04T20:55:14.204Z
  */
 
 import { existsSync } from 'node:fs';
@@ -1036,7 +1036,7 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["adminBanReportedUser", {
     name: "adminBanReportedUser",
     title: "Ban the reported user",
-    description: `Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
+    description: `Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. Their listings leave the feed, their organization is revoked and its events are cancelled, and their applications and matches are cancelled. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
 (Tags: Moderation)`,
     inputSchema: {"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"Report case id"}},"required":["id"]},
     method: "post",

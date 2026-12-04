@@ -49,8 +49,19 @@ export class PrismaApplicationsRepository implements ApplicationsRepository {
     return row ? toApplication(row) : undefined;
   }
 
-  async findByUserAndEvent(userId: string, eventId: string): Promise<Application[]> {
-    const rows = await this.prisma.application.findMany({ where: { userId, eventId }, include: withDaysAndPlans });
+  async findByUserAndEvent(userId: string, eventId: string, tx?: Transaction): Promise<Application[]> {
+    const rows = await clientOf(this.prisma, tx).application.findMany({
+      where: { userId, eventId },
+      include: withDaysAndPlans,
+    });
+    return rows.map(toApplication);
+  }
+
+  async findByUser(userId: string, statuses: ApplicationStatus[], tx?: Transaction): Promise<Application[]> {
+    const rows = await clientOf(this.prisma, tx).application.findMany({
+      where: { userId, status: { in: statuses } },
+      include: withDaysAndPlans,
+    });
     return rows.map(toApplication);
   }
 

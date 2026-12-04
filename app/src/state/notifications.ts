@@ -55,6 +55,10 @@ const texts: Record<Exclude<Notification['type'], ListingRequestType>, Text> = {
     title: 'Не цього разу',
     text: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
   },
+  match_cancelled: {
+    title: 'Метч скасовано',
+    text: 'Компанія на цю подію більше недоступна. Але ми знайдемо тобі когось нового!',
+  },
   continue_matching: { title: 'Шукати далі?', text: 'Пропозиція лишилася без відповіді. Продовжити пошук?' },
   removed_from_matching: {
     title: 'Пошук зупинено',
@@ -122,6 +126,7 @@ const MATCHING: Notification['type'][] = [
   'match_mutual',
   'respond_soon',
   'not_a_match',
+  'match_cancelled',
   'continue_matching',
   'removed_from_matching',
   'no_match_found',

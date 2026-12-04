@@ -204,7 +204,12 @@ export class PrismaMatchesRepository implements MatchesRepository {
     });
   }
 
-  async cancelMutual(matches: MatchRecord[], reason: MatchCancelReason, tx: Transaction): Promise<void> {
+  async cancelMutual(
+    matches: MatchRecord[],
+    reason: MatchCancelReason,
+    tx: Transaction,
+    { returnToPool } = { returnToPool: true },
+  ): Promise<void> {
     if (matches.length === 0) {
       return;
     }
@@ -213,6 +218,9 @@ export class PrismaMatchesRepository implements MatchesRepository {
       where: { id: { in: matches.map(({ id }) => id) }, status: 'mutual' },
       data: { status: 'cancelled', cancelReason: reason },
     });
+    if (!returnToPool) {
+      return;
+    }
     await client.application.updateMany({
       where: {
         id: { in: matches.flatMap(({ applicationAId, applicationBId }) => [applicationAId, applicationBId]) },

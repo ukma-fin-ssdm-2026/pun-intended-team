@@ -11,7 +11,10 @@ export abstract class ApplicationsRepository {
 
   abstract findById(id: string, tx?: Transaction): Promise<Application | undefined>;
 
-  abstract findByUserAndEvent(userId: string, eventId: string): Promise<Application[]>;
+  abstract findByUserAndEvent(userId: string, eventId: string, tx?: Transaction): Promise<Application[]>;
+
+  /** The user's applications with one of the statuses, at any event. */
+  abstract findByUser(userId: string, statuses: ApplicationStatus[], tx?: Transaction): Promise<Application[]>;
 
   /** The user's applications with one of the statuses, and those with no match that the user has not dismissed. */
   abstract findListed(userId: string, statuses: ApplicationStatus[]): Promise<Application[]>;

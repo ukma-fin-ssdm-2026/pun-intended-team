@@ -304,6 +304,13 @@ describe('NotificationsService: the notifications.deliver handler', () => {
         body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
       },
     ],
+    [
+      'match_cancelled',
+      {
+        title: 'Метч скасовано',
+        body: 'Компанія на цю подію більше недоступна. Але ми знайдемо тобі когось нового!',
+      },
+    ],
     ['continue_matching', { title: 'Шукати далі?', body: 'Пропозиція лишилася без відповіді. Продовжити пошук?' }],
   ] as const;
   for (const [type, text] of matchTexts) {
