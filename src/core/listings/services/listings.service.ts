@@ -10,17 +10,14 @@ import { ImagesService } from '../../images/services/images.service.ts';
 import type { ImageUpload } from '../../images/types/image.ts';
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
 import { ListingLikesRepository } from '../repositories/listing-likes.repository.ts';
-import { ListingRequestsRepository } from '../repositories/listing-requests.repository.ts';
 import { ListingsRepository } from '../repositories/listings.repository.ts';
 import type { Listing, ListingDetails, ListingLikes, NewListing } from '../types/listing.ts';
-import type { ListingRequest, OwnListingRequest } from '../types/listing-request.ts';
 import { requirePlaceInKyiv } from './place-area.ts';
 
 @Injectable()
 export class ListingsService {
   constructor(
     private readonly listingsRepository: ListingsRepository,
-    private readonly requestsRepository: ListingRequestsRepository,
     private readonly likesRepository: ListingLikesRepository,
     private readonly categoriesService: CategoriesService,
     private readonly eventsService: EventsService,
@@ -29,7 +26,7 @@ export class ListingsService {
     private readonly transactions: TransactionRunner,
   ) {}
 
-  /** Active listings from today on; past ones stay readable by id. Each says whether the viewer asked to join it. */
+  /** Active listings from today on; past ones stay readable by id. */
   async list(viewerId: string, page: PageRequest): Promise<Page<ListingDetails>> {
     const result = await this.listingsRepository.findActive(kyivDate(), page);
     const withDetails = await this.detailsFor(result.items, viewerId);
@@ -137,6 +134,16 @@ export class ListingsService {
     return ids.length > 0 ? this.listingsRepository.findByIds(ids) : [];
   }
 
+  /** The active listing with this id, past ones included; undefined for a removed or unknown one. */
+  async findActive(id: string): Promise<Listing | undefined> {
+    return this.listingsRepository.findActiveById(id);
+  }
+
+  /** Every listing of the author in any status, for the requests on them. */
+  async findByAuthor(authorId: string): Promise<Listing[]> {
+    return this.listingsRepository.findByAuthor(authorId);
+  }
+
   /** An administrator removes a reported listing (FR-028); as with the author's removal, the row stays as `removed`. */
   async removeReported(id: string): Promise<void> {
     await this.listingsRepository.markRemoved(id);
@@ -171,20 +178,17 @@ export class ListingsService {
   }
 
   /**
-   * Loads the authors and categories of these listings, their likes and the viewer's requests on them, then adds them
-   * to each listing. A listing whose author has no profile gives undefined: the account may never have finished
+   * Loads the authors and categories of these listings and their likes, then adds them to each listing. A listing whose author has no profile gives undefined: the account may never have finished
    * onboarding, or its profile is gone.
    */
   private async detailsFor(
     listings: Listing[],
     viewerId: string,
   ): Promise<(listing: Listing) => ListingDetails | undefined> {
-    const othersListings = listings.filter((listing) => listing.authorId !== viewerId).map((listing) => listing.id);
     const listingIds = listings.map((listing) => listing.id);
-    const [authors, allCategories, ownRequests, likes] = await Promise.all([
+    const [authors, allCategories, likes] = await Promise.all([
       this.profilesService.getSummaries(listings.map((listing) => listing.authorId)),
       this.categoriesService.findAll(),
-      this.requestsRepository.findOwn(viewerId, othersListings),
       this.likesRepository.summaries(listingIds, viewerId),
     ]);
     const photos = await this.imagesService.getRefs([
@@ -201,16 +205,11 @@ export class ListingsService {
           author: { ...author, photo: photoOf(author.photoId) },
           category: required(categories.get(listing.categoryId), `category ${listing.categoryId}`),
           photo: photoOf(listing.photoId),
-          myRequest: requestOf(ownRequests.get(listing.id)),
           ...(likes.get(listing.id) ?? { likeCount: 0, liked: false }),
         }
       );
     };
   }
-}
-
-function requestOf(request: ListingRequest | undefined): OwnListingRequest | null {
-  return request ? { id: request.id, status: request.status } : null;
 }
 
 /** A listing always has a category, and a new one an author profile; a missing one is a data bug, so a 500. */

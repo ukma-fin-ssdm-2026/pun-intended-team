@@ -13,10 +13,8 @@ import type { TransactionRunner } from '../../dist/core/common/transaction-runne
 import type { ImagesService, PreparedImage } from '../../dist/core/images/services/images.service.js';
 import type { ImageRef } from '../../dist/core/images/types/image.js';
 import type { ListingLikesRepository } from '../../dist/core/listings/repositories/listing-likes.repository.js';
-import type { ListingRequestsRepository } from '../../dist/core/listings/repositories/listing-requests.repository.js';
 import type { ListingsRepository } from '../../dist/core/listings/repositories/listings.repository.js';
 import type { Listing, ListingLikes, ListingRecord, NewListing } from '../../dist/core/listings/types/listing.js';
-import type { ListingRequest } from '../../dist/core/listings/types/listing-request.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { ProfileSummary } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
@@ -79,11 +77,6 @@ function makeService() {
     findByIds: mock.fn((): Promise<Listing[]> => Promise.resolve([aListing({ status: 'removed' })])),
     setPhoto: mock.fn((_id: string, photoId: string | null) => Promise.resolve(aListing({ photoId }))),
   };
-  const requestsRepository = {
-    findOwn: mock.fn<(requesterId: string, listingIds: string[]) => Promise<Map<string, ListingRequest>>>(() =>
-      Promise.resolve(new Map()),
-    ),
-  };
   // Every listing asked about is in the map, as in the Prisma repository; nobody likes anything yet.
   const likesRepository = {
     like: mock.fn<(listingId: string, accountId: string) => Promise<void>>(() => Promise.resolve()),
@@ -121,7 +114,6 @@ function makeService() {
 
   const service = new ListingsService(
     listingsRepository as unknown as ListingsRepository,
-    requestsRepository as unknown as ListingRequestsRepository,
     likesRepository as unknown as ListingLikesRepository,
     categoriesService as unknown as CategoriesService,
     eventsService as unknown as EventsService,
@@ -132,7 +124,6 @@ function makeService() {
   return {
     service,
     listingsRepository,
-    requestsRepository,
     likesRepository,
     categoriesService,
     eventsService,
@@ -179,52 +170,6 @@ describe('ListingsService.list', () => {
     const result = await service.list(OTHER_ACCOUNT_ID, PAGE);
 
     assert.deepEqual(result.items, []);
-  });
-});
-
-// One query for the viewer's requests on the whole page, none on their own listings.
-describe('ListingsService myRequest', () => {
-  test("adds the viewer's own request to each listing of the page", async () => {
-    const { service, requestsRepository } = makeService();
-    requestsRepository.findOwn.mock.mockImplementation(() =>
-      Promise.resolve(
-        new Map([
-          [
-            LISTING_ID,
-            {
-              id: 'e0000000-0000-4000-8000-000000000001',
-              listingId: LISTING_ID,
-              requesterId: OTHER_ACCOUNT_ID,
-              status: 'pending' as const,
-              createdAt: '2026-10-14T09:00:00.000Z',
-              decidedAt: null,
-            },
-          ],
-        ]),
-      ),
-    );
-
-    const result = await service.list(OTHER_ACCOUNT_ID, PAGE);
-
-    assert.deepEqual(requestsRepository.findOwn.mock.calls[0]?.arguments, [OTHER_ACCOUNT_ID, [LISTING_ID]]);
-    assert.equal(requestsRepository.findOwn.mock.callCount(), 1);
-    assert.deepEqual(result.items[0]?.myRequest, { id: 'e0000000-0000-4000-8000-000000000001', status: 'pending' });
-  });
-
-  test('gives null without a request', async () => {
-    const { service } = makeService();
-
-    const result = await service.list(OTHER_ACCOUNT_ID, PAGE);
-
-    assert.equal(result.items[0]?.myRequest, null);
-  });
-
-  test("does not look for requests on the viewer's own listings", async () => {
-    const { service, requestsRepository } = makeService();
-
-    await service.list(ACCOUNT_ID, PAGE);
-
-    assert.deepEqual(requestsRepository.findOwn.mock.calls[0]?.arguments, [ACCOUNT_ID, []]);
   });
 });
 

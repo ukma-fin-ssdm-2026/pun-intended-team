@@ -3,8 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../core/common/domain-error.ts';
 import type { Page, PageRequest } from '../../core/common/page.ts';
 import type { Transaction } from '../../core/common/transaction.ts';
-import { ListingRequestsRepository } from '../../core/listings/repositories/listing-requests.repository.ts';
-import type { ListingRequest } from '../../core/listings/types/listing-request.ts';
+import { ListingRequestsRepository } from '../../core/listing-requests/repositories/listing-requests.repository.ts';
+import type { ListingRequest } from '../../core/listing-requests/types/listing-request.ts';
 import type { ListingRequest as ListingRequestRow } from './generated/client.ts';
 import { PrismaService } from './prisma.service.ts';
 import { clientOf } from './transaction-client.ts';
@@ -46,11 +46,18 @@ export class PrismaListingRequestsRepository implements ListingRequestsRepositor
     return new Map(rows.map((row) => [row.listingId, toRequest(row)]));
   }
 
-  async findOnListingsOf(authorId: string, { limit, offset }: PageRequest): Promise<Page<ListingRequest>> {
+  async findOnListings(
+    listingIds: string[],
+    removedListingIds: string[],
+    { limit, offset }: PageRequest,
+  ): Promise<Page<ListingRequest>> {
+    if (listingIds.length === 0) {
+      return { items: [], page: { limit, offset, hasMore: false } };
+    }
     const rows = await this.prisma.listingRequest.findMany({
       where: {
-        listing: { authorId },
-        NOT: { status: 'pending', listing: { status: 'removed' } },
+        listingId: { in: listingIds },
+        NOT: { status: 'pending', listingId: { in: removedListingIds } },
       },
       // The enum is declared pending, accepted, declined, so this lists the pending ones first.
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],

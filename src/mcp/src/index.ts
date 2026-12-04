@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-02T11:37:58.912Z
+ * Generated on: 2026-12-04T12:32:06.327Z
  */
 
 import { existsSync } from 'node:fs';
@@ -271,12 +271,12 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["listEvents", {
     name: "listEvents",
     title: "Browse the event catalog",
-    description: `Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event shows when it is in any of \`categoryIds\`, at \`venueId\`, within \`radiusKm\` of \`lat\`, \`lng\` and on the days from \`from\` to \`to\`. \`lastUpdatedAt\` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
+    description: `Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event shows when it is in any of \`categoryIds\`, at \`venueId\`, within \`radiusKm\` of \`lat\`, \`lng\`, costs at most \`maxPrice\` and is on the days from \`from\` to \`to\`. \`lastUpdatedAt\` is not null while the imported events are those of an earlier import run, or of a run more than 30 hours ago (FR-014). Needs an access token: a guest token or a signed-in account.
 (Tags: Events)`,
-    inputSchema: {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"},"categoryIds":{"type":"array","items":{"type":"string","format":"uuid"},"minItems":1,"maxItems":20,"description":"Only events of any of these categories, at most 20: repeated (`categoryIds=a&categoryIds=b`) or comma-separated (`categoryIds=a,b`). An unknown id matches no event"},"venueId":{"type":"string","format":"uuid","description":"Only events at this venue, e.g. after tapping its map pin"},"lat":{"type":["number","null"],"minimum":-90,"maximum":90,"description":"Latitude of the point; only with lng and radiusKm"},"lng":{"type":["number","null"],"minimum":-180,"maximum":180,"description":"Longitude of the point; only with lat and radiusKm"},"radiusKm":{"type":"number","exclusiveMinimum":0,"maximum":50,"description":"Only events whose venue is within this many kilometres of lat, lng; at most 50"},"from":{"type":"string","format":"date","description":"First day, Kyiv time; earlier dates count as today"},"to":{"type":"string","format":"date","description":"Last day, Kyiv time; later dates count as the end of the catalog window"}}},
+    inputSchema: {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":20,"description":"Items per page, at most 20"},"offset":{"type":["integer","null"],"minimum":0,"default":0,"description":"Items to skip"},"categoryIds":{"type":"array","items":{"type":"string","format":"uuid"},"minItems":1,"maxItems":20,"description":"Only events of any of these categories, at most 20: repeated (`categoryIds=a&categoryIds=b`) or comma-separated (`categoryIds=a,b`). An unknown id matches no event"},"venueId":{"type":"string","format":"uuid","description":"Only events at this venue, e.g. after tapping its map pin"},"lat":{"type":["number","null"],"minimum":-90,"maximum":90,"description":"Latitude of the point; only with lng and radiusKm"},"lng":{"type":["number","null"],"minimum":-180,"maximum":180,"description":"Longitude of the point; only with lat and radiusKm"},"radiusKm":{"type":"number","exclusiveMinimum":0,"maximum":50,"description":"Only events whose venue is within this many kilometres of lat, lng; at most 50"},"maxPrice":{"type":["integer","null"],"minimum":0,"maximum":1000000,"description":"Only events whose lowest ticket price is at most this many hryvnias; 0: free events. Events with an unknown price are left out"},"from":{"type":"string","format":"date","description":"First day, Kyiv time; earlier dates count as today"},"to":{"type":"string","format":"date","description":"Last day, Kyiv time; later dates count as the end of the catalog window"}}},
     method: "get",
     pathTemplate: "/api/v1/events",
-    executionParameters: [{"name":"limit","in":"query"},{"name":"offset","in":"query"},{"name":"categoryIds","in":"query"},{"name":"venueId","in":"query"},{"name":"lat","in":"query"},{"name":"lng","in":"query"},{"name":"radiusKm","in":"query"},{"name":"from","in":"query"},{"name":"to","in":"query"}],
+    executionParameters: [{"name":"limit","in":"query"},{"name":"offset","in":"query"},{"name":"categoryIds","in":"query"},{"name":"venueId","in":"query"},{"name":"lat","in":"query"},{"name":"lng","in":"query"},{"name":"radiusKm","in":"query"},{"name":"maxPrice","in":"query"},{"name":"from","in":"query"},{"name":"to","in":"query"}],
     requestBodyContentType: undefined,
     securityRequirements: [{"bearerAuth":[]}],
     tags: ["Events"],
@@ -706,9 +706,9 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["reversePlace", {
     name: "reversePlace",
     title: "Name a point on the map",
-    description: `Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), at most one request a second for the whole server; recent points are answered from memory. Needs a signed-in account; a guest token gets 401.
+    description: `Say what is at a point the place picker of a listing settles on: the place or the building, and its address. Answers come from OpenStreetMap (© OpenStreetMap contributors, ODbL), by default at most one request every two seconds for the whole server; recent points are answered from memory. Each account may ask 30 times a minute by default (\`429 RATE_LIMITED\` with \`Retry-After\` beyond that). Needs a signed-in account; a guest token gets 401.
 (Tags: Listings)`,
-    inputSchema: {"type":"object","properties":{"lat":{"type":["number","null"],"minimum":-90,"maximum":90,"description":"Latitude of the map centre"},"lng":{"type":["number","null"],"minimum":-180,"maximum":180,"description":"Longitude of the map centre"}}},
+    inputSchema: {"type":"object","properties":{"lat":{"type":"number","minimum":-90,"maximum":90,"description":"Latitude of the map centre"},"lng":{"type":"number","minimum":-180,"maximum":180,"description":"Longitude of the map centre"}},"required":["lat","lng"]},
     method: "get",
     pathTemplate: "/api/v1/places/reverse",
     executionParameters: [{"name":"lat","in":"query"},{"name":"lng","in":"query"}],

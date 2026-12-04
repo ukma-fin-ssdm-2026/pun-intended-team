@@ -2,14 +2,17 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import { DomainError } from '../../dist/core/common/domain-error.js';
-import { ListingRequestsService } from '../../dist/core/listings/services/listing-requests.service.js';
+import { addDays, kyivDate } from '../../dist/core/common/kyiv-time.js';
+import { ListingRequestsService } from '../../dist/core/listing-requests/services/listing-requests.service.js';
 import type { Page, PageRequest } from '../../dist/core/common/page.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
 import type { TransactionRunner } from '../../dist/core/common/transaction-runner.js';
-import type { ListingRequestsRepository } from '../../dist/core/listings/repositories/listing-requests.repository.js';
-import type { ListingsRepository } from '../../dist/core/listings/repositories/listings.repository.js';
-import type { Listing } from '../../dist/core/listings/types/listing.js';
-import type { ListingRequest } from '../../dist/core/listings/types/listing-request.js';
+import type { ListingRequestsRepository } from '../../dist/core/listing-requests/repositories/listing-requests.repository.js';
+import type { ListingRequest } from '../../dist/core/listing-requests/types/listing-request.js';
+import type { ListingsService } from '../../dist/core/listings/services/listings.service.js';
+import type { Listing, ListingDetails } from '../../dist/core/listings/types/listing.js';
+import type { ModerationService } from '../../dist/core/moderation/services/moderation.service.js';
+import type { MatchingExclusions } from '../../dist/core/moderation/types/report.js';
 import type { NotificationsService } from '../../dist/core/notifications/services/notifications.service.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { Contacts, ProfileSummary, PublicProfile } from '../../dist/core/profiles/types/profile.js';
@@ -33,7 +36,7 @@ function aListing(overrides: Partial<Listing> = {}): Listing {
     eventId: null,
     title: 'Looking for company for an exhibition',
     description: 'Evening, coffee after.',
-    date: '2026-10-22',
+    date: addDays(kyivDate(), 7),
     status: 'active',
     photoId: null,
     place: null,
@@ -71,15 +74,20 @@ function aProfile(accountId: string, displayName: string): PublicProfile {
 function makeService({
   listing = aListing(),
   request = aRequest(),
-}: { listing?: Listing; request?: ListingRequest } = {}) {
+  exclusions = { reported: [], banned: [] },
+}: { listing?: Listing; request?: ListingRequest; exclusions?: MatchingExclusions } = {}) {
   const requestsRepository = {
     create: mock.fn<(listingId: string, requesterId: string, tx?: Transaction) => Promise<ListingRequest>>(
       (listingId, requesterId) => Promise.resolve(aRequest({ listingId, requesterId })),
     ),
     findById: mock.fn((): Promise<ListingRequest | undefined> => Promise.resolve(request)),
     findByListingAndRequester: mock.fn((): Promise<ListingRequest | undefined> => Promise.resolve(undefined)),
-    findOnListingsOf: mock.fn((_authorId: string, page: PageRequest): Promise<Page<ListingRequest>> =>
-      Promise.resolve({ items: [request], page: { ...page, hasMore: false } }),
+    findOwn: mock.fn<(requesterId: string, listingIds: string[]) => Promise<Map<string, ListingRequest>>>(() =>
+      Promise.resolve(new Map()),
+    ),
+    findOnListings: mock.fn(
+      (_listingIds: string[], _removedIds: string[], page: PageRequest): Promise<Page<ListingRequest>> =>
+        Promise.resolve({ items: [request], page: { ...page, hasMore: false } }),
     ),
     decide: mock.fn<
       (
@@ -90,11 +98,17 @@ function makeService({
       ) => Promise<ListingRequest | undefined>
     >((_id, status, decidedAt) => Promise.resolve(aRequest({ status, decidedAt: decidedAt.toISOString() }))),
   };
-  const listingsRepository = {
-    findActiveById: mock.fn((): Promise<Listing | undefined> =>
+  const listingsService = {
+    findActive: mock.fn((): Promise<Listing | undefined> =>
       Promise.resolve(listing.status === 'active' ? listing : undefined),
     ),
     findByIds: mock.fn((): Promise<Listing[]> => Promise.resolve([listing])),
+    findByAuthor: mock.fn((): Promise<Listing[]> => Promise.resolve([listing])),
+  };
+  const moderationService = {
+    exclusionsFor: mock.fn<(userIds: string[], tx?: Transaction) => Promise<MatchingExclusions>>(() =>
+      Promise.resolve(exclusions),
+    ),
   };
   const profilesService = {
     isComplete: mock.fn(() => Promise.resolve(true)),
@@ -130,12 +144,22 @@ function makeService({
 
   const service = new ListingRequestsService(
     requestsRepository as unknown as ListingRequestsRepository,
-    listingsRepository as unknown as ListingsRepository,
+    listingsService as unknown as ListingsService,
+    moderationService as unknown as ModerationService,
     profilesService as unknown as ProfilesService,
     notificationsService as unknown as NotificationsService,
     transactions as unknown as TransactionRunner,
   );
-  return { service, requestsRepository, listingsRepository, profilesService, notificationsService, transactions, tx };
+  return {
+    service,
+    requestsRepository,
+    listingsService,
+    moderationService,
+    profilesService,
+    notificationsService,
+    transactions,
+    tx,
+  };
 }
 
 function isDomainError(code: string) {
@@ -185,6 +209,22 @@ describe('ListingRequestsService.create', () => {
     assert.equal(requestsRepository.create.mock.callCount(), 0);
   });
 
+  test('reports a listing whose date has passed as missing', async () => {
+    const { service, requestsRepository, notificationsService } = makeService({
+      listing: aListing({ date: addDays(kyivDate(), -1) }),
+    });
+
+    await assert.rejects(service.create(REQUESTER_ID, LISTING_ID), isDomainError('NOT_FOUND'));
+    assert.equal(requestsRepository.create.mock.callCount(), 0);
+    assert.equal(notificationsService.notify.mock.callCount(), 0);
+  });
+
+  test('accepts a request on a listing for today', async () => {
+    const { service } = makeService({ listing: aListing({ date: kyivDate() }) });
+
+    assert.equal((await service.create(REQUESTER_ID, LISTING_ID)).status, 'pending');
+  });
+
   test("rejects a request on the caller's own listing", async () => {
     const { service, requestsRepository } = makeService();
 
@@ -215,7 +255,7 @@ describe('ListingRequestsService.listIncoming', () => {
 
     const result = await service.listIncoming(AUTHOR_ID, PAGE);
 
-    assert.deepEqual(requestsRepository.findOnListingsOf.mock.calls[0]?.arguments, [AUTHOR_ID, PAGE]);
+    assert.deepEqual(requestsRepository.findOnListings.mock.calls[0]?.arguments, [[LISTING_ID], [], PAGE]);
     assert.equal(result.items[0]?.role, 'author');
     assert.equal(result.items[0]?.requester.displayName, 'Taras');
     assert.deepEqual(result.items[0]?.listing, {
@@ -391,5 +431,113 @@ describe('ListingRequestsService.getContacts', () => {
 
     await assert.rejects(service.getContacts(STRANGER_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
     assert.equal(profilesService.revealContacts.mock.callCount(), 0);
+  });
+});
+
+describe('ListingRequestsService.listIncoming on removed listings', () => {
+  test("asks for the author's listings in any status and names the removed ones", async () => {
+    const { service, requestsRepository, listingsService } = makeService();
+    const removed = aListing({ id: 'd0000000-0000-4000-8000-000000000002', status: 'removed' });
+    listingsService.findByAuthor.mock.mockImplementation(() => Promise.resolve([aListing(), removed]));
+
+    await service.listIncoming(AUTHOR_ID, PAGE);
+
+    assert.deepEqual(requestsRepository.findOnListings.mock.calls[0]?.arguments, [
+      [LISTING_ID, removed.id],
+      [removed.id],
+      PAGE,
+    ]);
+  });
+});
+
+// FR-020: a reported pair or a banned user never meet through a listing either.
+describe('ListingRequestsService with moderation exclusions', () => {
+  const exclusionCases: [string, MatchingExclusions][] = [
+    ['the author reported the requester', { reported: [[AUTHOR_ID, REQUESTER_ID]], banned: [] }],
+    ['the requester reported the author', { reported: [[REQUESTER_ID, AUTHOR_ID]], banned: [] }],
+    ['the requester is banned', { reported: [], banned: [REQUESTER_ID] }],
+    ['the author is banned', { reported: [], banned: [AUTHOR_ID] }],
+  ];
+  const accepted = aRequest({ status: 'accepted', decidedAt: '2026-10-15T13:00:00.000Z' });
+
+  for (const [when, exclusions] of exclusionCases) {
+    test(`create reports the listing as missing and tells nobody when ${when}`, async () => {
+      const { service, requestsRepository, notificationsService, moderationService } = makeService({ exclusions });
+
+      await assert.rejects(service.create(REQUESTER_ID, LISTING_ID), isDomainError('NOT_FOUND'));
+      assert.deepEqual(moderationService.exclusionsFor.mock.calls[0]?.arguments[0], [REQUESTER_ID, AUTHOR_ID]);
+      assert.equal(requestsRepository.create.mock.callCount(), 0);
+      assert.equal(notificationsService.notify.mock.callCount(), 0);
+    });
+
+    test(`accept reports the request as missing and leaves it pending when ${when}`, async () => {
+      const { service, requestsRepository, notificationsService } = makeService({ exclusions });
+
+      await assert.rejects(service.accept(AUTHOR_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
+      assert.equal(requestsRepository.decide.mock.callCount(), 0);
+      assert.equal(notificationsService.notify.mock.callCount(), 0);
+    });
+
+    test(`getContacts reports an accepted request as missing when ${when}`, async () => {
+      const { service, profilesService } = makeService({ request: accepted, exclusions });
+
+      await assert.rejects(service.getContacts(REQUESTER_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
+      await assert.rejects(service.getContacts(AUTHOR_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
+      assert.equal(profilesService.revealContacts.mock.callCount(), 0);
+    });
+
+    test(`getOwn and the author's list hide the request when ${when}`, async () => {
+      const { service } = makeService({ exclusions });
+
+      await assert.rejects(service.getOwn(REQUESTER_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
+      assert.deepEqual((await service.listIncoming(AUTHOR_ID, PAGE)).items, []);
+    });
+  }
+
+  test('accept checks the pair again inside its transaction, so a report made meanwhile stops it', async () => {
+    const { service, requestsRepository, moderationService, tx } = makeService();
+    moderationService.exclusionsFor.mock.mockImplementation((_ids, txArg) =>
+      Promise.resolve(txArg ? { reported: [[AUTHOR_ID, REQUESTER_ID]], banned: [] } : { reported: [], banned: [] }),
+    );
+
+    await assert.rejects(service.accept(AUTHOR_ID, REQUEST_ID), isDomainError('NOT_FOUND'));
+    assert.equal(moderationService.exclusionsFor.mock.calls.at(-1)?.arguments[1], tx);
+    assert.equal(requestsRepository.decide.mock.callCount(), 0);
+  });
+
+  test('a pair one of whom reported someone else is not excluded', async () => {
+    const { service } = makeService({ exclusions: { reported: [[REQUESTER_ID, STRANGER_ID]], banned: [STRANGER_ID] } });
+
+    assert.equal((await service.create(REQUESTER_ID, LISTING_ID)).status, 'pending');
+  });
+});
+
+describe('ListingRequestsService.addMyRequests', () => {
+  const details = (overrides: Partial<ListingDetails> = {}): ListingDetails => ({
+    ...aListing(),
+    author: { accountId: AUTHOR_ID, username: 'olena', displayName: 'Olena', photoId: null, photo: null },
+    category: { id: CATEGORY_ID, name: 'Exhibitions' },
+    photo: null,
+    likeCount: 0,
+    liked: false,
+    ...overrides,
+  });
+
+  test("adds the viewer's own request to someone else's listing", async () => {
+    const { service, requestsRepository } = makeService();
+    requestsRepository.findOwn.mock.mockImplementation(() => Promise.resolve(new Map([[LISTING_ID, aRequest()]])));
+
+    const [listing] = await service.addMyRequests(REQUESTER_ID, [details()]);
+
+    assert.deepEqual(listing?.myRequest, { id: REQUEST_ID, status: 'pending' });
+  });
+
+  test('gives null without a request, and never asks about the viewer’s own listings', async () => {
+    const { service, requestsRepository } = makeService();
+
+    const [listing] = await service.addMyRequests(AUTHOR_ID, [details()]);
+
+    assert.equal(listing?.myRequest, null);
+    assert.deepEqual(requestsRepository.findOwn.mock.calls[0]?.arguments, [AUTHOR_ID, []]);
   });
 });

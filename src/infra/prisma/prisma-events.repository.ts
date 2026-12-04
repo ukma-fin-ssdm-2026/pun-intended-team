@@ -34,6 +34,7 @@ export class PrismaEventsRepository implements EventsRepository {
         status: 'published',
         categoryId: filter.categoryIds && { in: filter.categoryIds },
         venueId: filter.venueId,
+        ...(filter.maxPrice !== undefined && { priceMin: { lte: filter.maxPrice } }),
         ...(nearVenueIds && { AND: { venueId: { in: nearVenueIds } } }),
         endsAt: { gt: endOfKyivDay(addDays(filter.from, -1)) },
         startsAt: { lte: endOfKyivDay(filter.to) },

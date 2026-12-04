@@ -13,7 +13,7 @@ The catalog module as the example; every other module follows the same pattern.
 - [Modules](../uml/rendered/code-structure.svg) ([source](../uml/code-structure.puml)): the overview. The layers and the import process, one box per module, which modules call which, and which infra package implements each module's ports. No classes.
 - [API](../uml/rendered/code-structure-api.svg) ([source](../uml/code-structure-api.puml)): every controller with its handlers, the guard and the rest of `api/common`, and the services each controller calls.
 - [Core: users](../uml/rendered/code-structure-core-users.svg) ([source](../uml/code-structure-core-users.puml)): identity, profiles and moderation, with their services, repositories and adapters.
-- [Core: events](../uml/rendered/code-structure-core-events.svg) ([source](../uml/code-structure-core-events.puml)): catalog, listings and matching.
+- [Core: events](../uml/rendered/code-structure-core-events.svg) ([source](../uml/code-structure-core-events.puml)): catalog, listings, listing requests and matching.
 - [Core: operations](../uml/rendered/code-structure-core-operations.svg) ([source](../uml/code-structure-core-operations.puml)): admin, system, notifications, jobs and `core/common`.
 - [Infra](../uml/rendered/code-structure-infra.svg) ([source](../uml/code-structure-infra.puml)): what `InfraModule` binds to each repository and adapter, by infra package.
 - [Import](../uml/rendered/code-structure-import.svg) ([source](../uml/code-structure-import.puml)): the import process, `core/import`, what `ImportInfraModule` binds, and the stub.

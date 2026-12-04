@@ -21,7 +21,7 @@ import { PasswordHasher } from '../core/identity/adapters/password-hasher.ts';
 import { SessionsRepository } from '../core/identity/repositories/sessions.repository.ts';
 import { VerificationCodesRepository } from '../core/identity/repositories/verification-codes.repository.ts';
 import { ListingLikesRepository } from '../core/listings/repositories/listing-likes.repository.ts';
-import { ListingRequestsRepository } from '../core/listings/repositories/listing-requests.repository.ts';
+import { ListingRequestsRepository } from '../core/listing-requests/repositories/listing-requests.repository.ts';
 import { ListingsRepository } from '../core/listings/repositories/listings.repository.ts';
 import { ApplicationsRepository } from '../core/matching/repositories/applications.repository.ts';
 import { MatchesRepository } from '../core/matching/repositories/matches.repository.ts';
@@ -159,13 +159,14 @@ export function personalDataCipher(): PersonalDataCipher {
 export class InfraModule {}
 
 /**
- * The place picker's lookup shares the import geocoder's Nominatim settings. A user waits for it, so it retries once
- * and gives up sooner than the import does.
+ * The place picker's lookup shares the import geocoder's Nominatim settings, its interval too: with the import's half,
+ * the two stay within Nominatim's 1 request a second. A user waits for it, so it retries once and gives up sooner than
+ * the import does.
  */
 function placeLookup(): PlaceLookup {
-  const { userAgent, intervalMs, nominatimBaseUrl } = importSettings();
+  const { userAgent, nominatimIntervalMs, nominatimBaseUrl } = importSettings();
   return new NominatimPlaceLookup(
-    new PoliteHttpClient({ userAgent, intervalMs, retries: 1, backoffMs: 500, timeoutMs: 5000 }),
+    new PoliteHttpClient({ userAgent, intervalMs: nominatimIntervalMs, retries: 1, backoffMs: 500, timeoutMs: 5000 }),
     nominatimBaseUrl,
   );
 }

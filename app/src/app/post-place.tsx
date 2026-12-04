@@ -35,13 +35,19 @@ const SEARCH_SHADOW = '0px 4px 14px rgba(0, 0, 0, 0.08)';
 const DROP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 // "Мітка / Обране місце": a 48 px pin. It stands over the map's centre, the point that is picked.
 const PIN_SIZE = 48;
-// The API's limit.
+// The API's limits, after it trims the text.
 const NAME_MAX = 100;
+const ADDRESS_MAX = 200;
 const SEARCH_HEIGHT = 50;
 // About five suggestions; more scroll.
 const SUGGESTIONS_MAX_HEIGHT = 300;
 // A suggestion stays picked while the map rests within about 10 m of it; a drag further names the new point.
 const STILL_THERE = 0.0001;
+
+// OpenStreetMap's names and addresses can be longer than the API takes; the picker keeps the start.
+function fit(text: string, max: number): string {
+  return text.trim().slice(0, max).trim();
+}
 
 const near = (a: MapPoint, b: MapPoint) =>
   Math.abs(a.lat - b.lat) < STILL_THERE && Math.abs(a.lng - b.lng) < STILL_THERE;
@@ -101,9 +107,10 @@ function PostPlaceScreenContent() {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/announcements'));
 
   const found = chosen ?? lookup.place;
-  const name = found ? found.name : typedName.trim();
-  const address = found ? found.address : '';
-  const canPick = !loading && name.length > 0 && name.length <= NAME_MAX;
+  // A typed name keeps to NAME_MAX through the field's maxLength.
+  const name = found ? fit(found.name, NAME_MAX) : typedName.trim();
+  const address = found ? fit(found.address, ADDRESS_MAX) : '';
+  const canPick = !loading && name.length > 0;
 
   const moveTo = (suggestion: PlaceSuggestion) => {
     Keyboard.dismiss();
@@ -120,7 +127,7 @@ function PostPlaceScreenContent() {
   };
 
   const choose = () => {
-    pickPlace({ name: name.slice(0, NAME_MAX), address, location: point });
+    pickPlace({ name, address, location: point });
     goBack();
   };
 

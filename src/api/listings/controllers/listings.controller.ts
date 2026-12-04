@@ -1,6 +1,7 @@
 // Written with the help of Claude
 import { Controller } from '@nestjs/common';
 import type { AccountCaller } from '../../../core/identity/types/caller.ts';
+import { ListingRequestsService } from '../../../core/listing-requests/services/listing-requests.service.ts';
 import { ListingsService } from '../../../core/listings/services/listings.service.ts';
 import { CurrentAccount } from '../../common/auth.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
@@ -36,7 +37,10 @@ const NOT_OWN_LISTING = {
 
 @Controller()
 export class ListingsController {
-  constructor(private readonly listingsService: ListingsService) {}
+  constructor(
+    private readonly listingsService: ListingsService,
+    private readonly requestsService: ListingRequestsService,
+  ) {}
 
   @Endpoint({
     method: 'get',
@@ -55,7 +59,8 @@ export class ListingsController {
     @Input() { query }: RouteInput<typeof ListListingsRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<ListingsPage> {
-    return this.listingsService.list(account.accountId, query);
+    const page = await this.listingsService.list(account.accountId, query);
+    return { ...page, items: await this.requestsService.addMyRequests(account.accountId, page.items) };
   }
 
   @Endpoint({
@@ -76,7 +81,10 @@ export class ListingsController {
     @Input() { params }: RouteInput<typeof GetListingRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.getById(account.accountId, params.id);
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.getById(account.accountId, params.id),
+    );
   }
 
   @Endpoint({
@@ -102,7 +110,10 @@ export class ListingsController {
     @Input() { body }: RouteInput<typeof CreateListingRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.create(account.accountId, body);
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.create(account.accountId, body),
+    );
   }
 
   @Endpoint({
@@ -145,7 +156,10 @@ export class ListingsController {
     @Input() { params, query, file }: RouteInput<typeof UploadListingPhotoRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.setPhoto(account.accountId, params.id, { ...file, crop: toCrop(query) });
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.setPhoto(account.accountId, params.id, { ...file, crop: toCrop(query) }),
+    );
   }
 
   @Endpoint({
@@ -166,7 +180,10 @@ export class ListingsController {
     @Input() { params }: RouteInput<typeof DeleteListingPhotoRequest>,
     @CurrentAccount() account: AccountCaller,
   ): Promise<Listing> {
-    return this.listingsService.removePhoto(account.accountId, params.id);
+    return this.requestsService.addMyRequest(
+      account.accountId,
+      await this.listingsService.removePhoto(account.accountId, params.id),
+    );
   }
 
   @Endpoint({

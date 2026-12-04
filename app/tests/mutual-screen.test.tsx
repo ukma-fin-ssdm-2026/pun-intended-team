@@ -1,6 +1,6 @@
 // Written with the help of Claude
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { getListingRequest, getListingRequestContacts, type ListingRequest } from '@/api/listing-requests';
 import MutualMatchScreen from '@/app/mutual';
@@ -104,6 +104,56 @@ describe('MutualMatchScreen', () => {
       expect(screen.getByText('Шукаю компанію на виставку')).toBeTruthy();
       expect(screen.getByText('Контакти')).toBeTruthy();
       expect(screen.queryByText('Зрозуміло')).toBeNull();
+    });
+
+    test('leaves for a request it cannot see (404)', async () => {
+      mockParams.request = 'r1';
+      jest.mocked(getListingRequest).mockResolvedValue({ ok: false, status: 404, code: 'NOT_FOUND' });
+
+      await render(<MutualMatchScreen />);
+
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    });
+
+    test('leaves when the contacts are not found (404)', async () => {
+      mockParams.request = 'r1';
+      mockProfile.safetyNotice = 'hidden';
+      jest.mocked(getListingRequestContacts).mockResolvedValue({ ok: false, status: 404, code: 'NOT_FOUND' });
+
+      await render(<MutualMatchScreen />);
+
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    });
+
+    test('stays on a network error with a snackbar, and loads again on retry', async () => {
+      mockParams.request = 'r1';
+      mockProfile.safetyNotice = 'hidden';
+      jest.mocked(getListingRequest).mockResolvedValueOnce({ ok: false, status: 0 });
+
+      await render(<MutualMatchScreen />);
+
+      expect(await screen.findByText('Немає з’єднання')).toBeTruthy();
+      expect(mockRouter.back).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByText('Повторити'));
+
+      expect(await screen.findByText('Це взаємно!')).toBeTruthy();
+      expect(getListingRequest).toHaveBeenCalledTimes(2);
+      expect(mockRouter.back).not.toHaveBeenCalled();
+    });
+
+    test('stays when the contacts fail with a server error, and asks for them again on retry', async () => {
+      mockParams.request = 'r1';
+      mockProfile.safetyNotice = 'hidden';
+      jest.mocked(getListingRequestContacts).mockResolvedValueOnce({ ok: false, status: 500, code: 'INTERNAL_ERROR' });
+
+      await render(<MutualMatchScreen />);
+
+      expect(await screen.findByText('Щось пішло не так')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Повторити'));
+
+      expect(await screen.findByText('Це взаємно!')).toBeTruthy();
+      expect(getListingRequestContacts).toHaveBeenCalledTimes(2);
+      expect(mockRouter.back).not.toHaveBeenCalled();
     });
 
     test('leaves for a request that is not accepted', async () => {

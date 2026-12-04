@@ -495,6 +495,17 @@ async function newCompleteProfile(
   return { phone, token, accountId, username };
 }
 
+/** Every item of a paginated list, page after page, as `token` sees it. */
+async function allPages(path: string, token: string): Promise<Response['body'][]> {
+  const items: Response['body'][] = [];
+  for (let offset = 0; ; offset += 20) {
+    const res = await call('GET', `${path}${path.includes('?') ? '&' : '?'}limit=20&offset=${offset}`, { token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    items.push(...res.body.items);
+    if (!res.body.page.hasMore) return items;
+  }
+}
+
 /** Reports the user and resolves the case with `action`; returns the case id. */
 async function reportAndResolve(username: string, accountId: string, action: 'ban' | 'dismiss'): Promise<string> {
   await call('POST', '/api/v1/reports', { token: tokens.user, body: { username, reason: 'other' } });
@@ -856,6 +867,7 @@ before(async () => {
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
     ALLOW_TEST_ADAPTERS: 'true',
     NOMINATIM_BASE_URL: `http://localhost:${nominatimPort}`,
+    NOMINATIM_REQUEST_INTERVAL_MS: '0',
     MESSAGING_PROVIDER: 'console',
     MIN_APP_VERSION: '1.3.0',
   };
@@ -2281,6 +2293,20 @@ describe('GET /api/v1/listings', () => {
   test('rejects a negative offset with 400', async () => {
     assertInvalid(await call('GET', '/api/v1/listings?offset=-1', { token: tokens.user }), 'query', 'offset');
   });
+
+  // TC-03, US-010 AC1
+  test('shows a listing one user posted to another user', async () => {
+    const posted = await call('POST', '/api/v1/listings', { token: tokens.user, body: newListing });
+    assert.equal(posted.status, 201);
+    const reader = await newProfile();
+
+    const listings = await allPages('/api/v1/listings', reader.token);
+
+    const found = listings.find(({ id }) => id === posted.body.id);
+    assert.ok(found, 'the new listing is on a page of GET /listings');
+    assert.equal(found.title, newListing.title);
+    assert.equal(found.author.username, 'olena_k');
+  });
 });
 
 describe('GET /api/v1/listings/{id}', () => {
@@ -2382,14 +2408,57 @@ describe('GET /api/v1/places/reverse', () => {
     assertRejected(res, 503, 'PLACE_LOOKUP_UNAVAILABLE');
   });
 
-  test('rejects a point outside Kyiv with 422', async () => {
-    const res = await call('GET', '/api/v1/places/reverse?lat=49.8441&lng=24.0262', { token: tokens.user });
-    assertRejected(res, 422, 'PLACE_OUTSIDE_CITY');
+  test('rejects a point outside Kyiv with 422, naming the coordinate that is outside', async () => {
+    const fieldsOf = async (query: string) => {
+      const res = await call('GET', `/api/v1/places/reverse?${query}`, { token: tokens.user });
+      assertRejected(res, 422, 'PLACE_OUTSIDE_CITY');
+      return res.body.error.details.map((issue: { field: string }) => issue.field);
+    };
+
+    assert.deepEqual(await fieldsOf('lat=49.8441&lng=24.0262'), ['lat', 'lng']);
+    assert.deepEqual(await fieldsOf('lat=50.4357&lng=24.0262'), ['lng']);
+    assert.deepEqual(await fieldsOf('lat=49.8441&lng=30.5555'), ['lat']);
+  });
+
+  test('rejects a missing, empty or non-numeric coordinate with 400', async () => {
+    for (const query of ['lat=&lng=30.5555', 'lat=50.4357&lng=abc', 'lng=30.5555', 'lat=50.4357&lng=Infinity']) {
+      const res = await call('GET', `/api/v1/places/reverse?${query}`, { token: tokens.user });
+      assertRejected(res, 400, 'VALIDATION_ERROR');
+    }
   });
 
   test('rejects a guest token with 401', async () => {
     const res = await call('GET', '/api/v1/places/reverse?lat=50.4357&lng=30.5555', { token: tokens.guest });
     assertRejected(res, 401, 'UNAUTHENTICATED');
+  });
+
+  describe('with a limit of 2 a minute', () => {
+    let limited: { child: ChildProcess; url: string };
+
+    before(async () => {
+      limited = await startApi({ PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE: '2' });
+    });
+
+    after(() => {
+      limited?.child.kill();
+    });
+
+    const lookUp = (token: string) =>
+      fetch(`${limited.url}/api/v1/places/reverse?lat=50.4357&lng=30.5555`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+
+    test('refuses a third lookup by one account with 429 and Retry-After, and counts each account apart', async () => {
+      assert.equal((await lookUp(tokens.user)).status, 200);
+      assert.equal((await lookUp(tokens.user)).status, 200);
+
+      const res = await lookUp(tokens.user);
+
+      assert.equal(res.status, 429);
+      assert.equal((await res.json()).error.code, 'RATE_LIMITED');
+      assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
+      assert.equal((await lookUp(tokens.org)).status, 200);
+    });
   });
 });
 
@@ -2588,6 +2657,71 @@ describe('Listing requests', () => {
     );
     const mine = await call('GET', '/api/v1/me/listing-requests', { token: author });
     assert.deepEqual(mine.body.items, []);
+  });
+
+  test('answers 404 for a listing whose date has passed', async () => {
+    const { listingId } = await newAuthorListing();
+    await withDatabase((client) =>
+      client.query(`UPDATE listings SET date = $2 WHERE id = $1`, [listingId, addDays(kyivDate(), -1)]),
+    );
+    const { token } = await newCompleteProfile();
+
+    assertRejected(await request(token, listingId), 404, 'NOT_FOUND');
+  });
+
+  describe('between a reported pair (FR-020)', () => {
+    const report = (token: string, username: string) =>
+      call('POST', '/api/v1/reports', { token, body: { username, reason: 'other' } });
+    const usernameOf = async (token: string): Promise<string> =>
+      (await call('GET', '/api/v1/me/profile', { token })).body.username;
+
+    test('A reports B: B’s request is 404, A is not told, and A’s contacts never reach B', async () => {
+      const { token: author } = await newCompleteProfile();
+      const listing = await call('POST', '/api/v1/listings', { token: author, body: newListing });
+      const { token: requester, username: requesterName } = await newCompleteProfile();
+      assert.equal((await report(author, requesterName)).status, 204);
+
+      assertRejected(await request(requester, listing.body.id), 404, 'NOT_FOUND');
+
+      assert.equal(
+        (await inboxOf(author)).some(({ type }) => type === 'listing_request'),
+        false,
+      );
+      assert.deepEqual((await call('GET', '/api/v1/me/listing-requests', { token: author })).body.items, []);
+    });
+
+    test('a report after the request: accepting is 404 and leaves it pending', async () => {
+      const { author, requester, requestId } = await requested();
+      assert.equal((await report(author, await usernameOf(requester))).status, 204);
+
+      assertRejected(
+        await call('POST', `/api/v1/listing-requests/${requestId}/accept`, { token: author }),
+        404,
+        'NOT_FOUND',
+      );
+      const status = await withDatabase((client) =>
+        client.query(`SELECT status FROM listing_requests WHERE id = $1`, [requestId]),
+      );
+      assert.equal(status.rows[0]?.status, 'pending');
+      assert.deepEqual((await call('GET', '/api/v1/me/listing-requests', { token: author })).body.items, []);
+    });
+
+    test('a report after accepting: the contacts are 404 for both sides from then on', async () => {
+      const { author, requester, requestId } = await requested();
+      assert.equal((await call('POST', `/api/v1/listing-requests/${requestId}/accept`, { token: author })).status, 200);
+      const contacts = (token: string) => call('GET', `/api/v1/listing-requests/${requestId}/contacts`, { token });
+      for (const token of [author, requester]) {
+        assert.equal((await acknowledge(token)).status, 200);
+      }
+      assert.equal((await contacts(requester)).status, 200);
+
+      assert.equal((await report(requester, await usernameOf(author))).status, 204);
+
+      for (const token of [author, requester]) {
+        assertRejected(await contacts(token), 404, 'NOT_FOUND');
+        assertRejected(await call('GET', `/api/v1/listing-requests/${requestId}`, { token }), 404, 'NOT_FOUND');
+      }
+    });
   });
 
   test('accepted: the contacts wait for each side’s safety notice, then both see the other’s', async () => {
@@ -6378,6 +6512,7 @@ describe('Event import', () => {
         KARABAS_BASE_URL: providerSiteUrl,
         NOMINATIM_BASE_URL: providerSiteUrl,
         IMPORT_REQUEST_INTERVAL_MS: '0',
+        NOMINATIM_REQUEST_INTERVAL_MS: '0',
         IMPORT_NOW: '2026-11-03T10:00:00Z',
       },
     });
@@ -6673,6 +6808,50 @@ describe('Event import', () => {
       assert.equal(res.body.sourceUrl, sourceUrl);
     }
     assert.ok(rows.some(({ source_url: sourceUrl }) => sourceUrl !== null));
+  });
+
+  // TC-29
+  test('lists the imported events next to the organization events in GET /events', async () => {
+    await runImport();
+    // The import runs as of 3 November and the catalog lists from today, so one imported event moves to tomorrow for
+    // the request and back after it; the organization event is posted for tomorrow.
+    const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(
+      Date.now() + 24 * 3600 * 1000,
+    );
+    const [imported] = (
+      await withDatabase((client) =>
+        client.query<{ id: string; starts_at: Date; ends_at: Date }>(
+          `SELECT id, starts_at, ends_at FROM events WHERE source = 'import' AND status = 'published' LIMIT 1`,
+        ),
+      )
+    ).rows;
+    assert.ok(imported);
+    const posted = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${tomorrow}T19:00:00+02:00`, endsAt: `${tomorrow}T21:00:00+02:00` },
+    });
+    assert.equal(posted.status, 201);
+    await withDatabase((client) =>
+      client.query(`UPDATE events SET starts_at = $2, ends_at = $3 WHERE id = $1`, [
+        imported.id,
+        `${tomorrow}T12:00:00+02:00`,
+        `${tomorrow}T14:00:00+02:00`,
+      ]),
+    );
+    try {
+      const events = await allPages(`/api/v1/events?from=${tomorrow}&to=${tomorrow}`, tokens.guest);
+
+      assert.equal(events.find(({ id }) => id === imported.id)?.source, 'import');
+      assert.equal(events.find(({ id }) => id === posted.body.id)?.source, 'organization');
+    } finally {
+      await withDatabase((client) =>
+        client.query(`UPDATE events SET starts_at = $2, ends_at = $3 WHERE id = $1`, [
+          imported.id,
+          imported.starts_at,
+          imported.ends_at,
+        ]),
+      );
+    }
   });
 
   test('says through the API which imported events have no known end', async () => {

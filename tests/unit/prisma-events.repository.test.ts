@@ -54,6 +54,16 @@ describe('PrismaEventsRepository.findPublished', () => {
     assert.deepEqual(whereOf(event.findMany).categoryId, { in: categoryIds });
   });
 
+  for (const maxPrice of [0, 500]) {
+    test(`asks for events whose lowest price is at most ${maxPrice}`, async () => {
+      const { repository, event } = makeRepository();
+
+      await repository.findPublished({ ...FILTER, maxPrice }, { limit: 20, offset: 0 });
+
+      assert.deepEqual(whereOf(event.findMany).priceMin, { lte: maxPrice });
+    });
+  }
+
   test('looks up no venues without a point', async () => {
     const { repository, event, queryRaw } = makeRepository();
 

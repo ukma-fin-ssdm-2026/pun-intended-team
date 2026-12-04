@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CalendarDate, Id, PageQuery, pageOf } from '../../common/schemas/common.ts';
 import { CoverImage, Image } from '../../images/schemas/images.ts';
 import { Interest, interestExample } from '../../profiles/schemas/profiles.ts';
-import { ListingPlace, ListingRequestStatus, listingExample } from './listings.ts';
+import { ListingPlace, ListingRequestStatus, listingExample } from '../../listings/schemas/listings.ts';
 
 const ListingRequestPerson = z
   .object({

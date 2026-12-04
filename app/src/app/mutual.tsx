@@ -191,25 +191,51 @@ function ApiMutualMatch({ id }: { id: string }) {
 
 // An accepted listing join request: the other side is the requester for the author and the author for the requester.
 // The event block is the listing, with the cover of its catalog event when it has one. A request that is not accepted,
-// or that the caller cannot see, leaves the screen.
+// or that the caller cannot see (404), leaves the screen; any other failure stays, with a snackbar to try again.
 function ListingRequestMutual({ id }: { id: string }) {
   const router = useRouter();
   useStatusBarStyle('light');
 
   const gate = useSafetyGate(`listing-request:${id}`);
-  const { data: request, failure } = useApiQuery(id, () => getListingRequest(id));
+  const requestQuery = useApiQuery(id, () => getListingRequest(id));
+  const { data: request, failure } = requestQuery;
   const accepted = request?.status === 'accepted';
-  const { data: contacts, failure: contactsFailure } = useApiQuery(accepted && gate.acknowledged ? id : null, () =>
-    getListingRequestContacts(id),
-  );
+  const contactsQuery = useApiQuery(accepted && gate.acknowledged ? id : null, () => getListingRequestContacts(id));
+  const { data: contacts, failure: contactsFailure } = contactsQuery;
   const { data: catalogEvent } = useEvent(request?.listing.eventId ?? undefined);
+  const { snackbar, show, hide } = useSnackbar();
   const leave = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/announcements')), [router]);
+  const { reload: reloadRequest } = requestQuery;
+  const { reload: reloadContacts } = contactsQuery;
 
   useEffect(() => {
-    if (failure || contactsFailure || (request && !accepted)) leave();
+    if (failure?.status === 404 || contactsFailure?.status === 404 || (request && !accepted)) leave();
   }, [failure, contactsFailure, request, accepted, leave]);
 
-  if (!request || !accepted || !gate.ready || (gate.acknowledged && !contacts)) return <Loading />;
+  useEffect(() => {
+    const shown = failure ?? contactsFailure;
+    if (!shown || shown.status === 404) return;
+    const retry = failure ? reloadRequest : reloadContacts;
+    show({
+      ...failureSnackbar(shown),
+      action: {
+        label: 'Повторити',
+        onPress: () => {
+          hide();
+          retry();
+        },
+      },
+    });
+  }, [failure, contactsFailure, reloadRequest, reloadContacts, show, hide]);
+
+  if (!request || !accepted || !gate.ready || (gate.acknowledged && !contacts)) {
+    return (
+      <>
+        <Loading />
+        {snackbar && <Snackbar {...snackbar} />}
+      </>
+    );
+  }
 
   const { listing } = request;
   const other = request.role === 'author' ? request.requester : request.author;

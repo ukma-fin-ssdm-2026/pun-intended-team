@@ -130,9 +130,17 @@ export const createListingExample: CreateListingBody = {
 
 export const CreateListingBody = CreateListingFields.meta({ id: 'CreateListingBody', example: createListingExample });
 
+/** A number written in the query. Unlike z.coerce, a missing or empty one is not read as 0: it is a 400. */
+function coordinate(min: number, max: number) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
+    z.number().min(min).max(max),
+  );
+}
+
 export const ReversePlaceQuery = z.object({
-  lat: z.coerce.number().min(-90).max(90).describe('Latitude of the map centre'),
-  lng: z.coerce.number().min(-180).max(180).describe('Longitude of the map centre'),
+  lat: coordinate(-90, 90).describe('Latitude of the map centre'),
+  lng: coordinate(-180, 180).describe('Longitude of the map centre'),
 });
 
 const PlaceDescriptionFields = z.object({

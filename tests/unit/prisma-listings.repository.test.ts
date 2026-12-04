@@ -41,6 +41,16 @@ function makeRepository(rows: ListingRow[] = []) {
   return { repository: new PrismaListingsRepository({ listing } as unknown as PrismaService), listing };
 }
 
+describe('PrismaListingsRepository.findByAuthor', () => {
+  test("asks for the author's listings in any status", async () => {
+    const { repository, listing } = makeRepository();
+
+    await repository.findByAuthor(ACCOUNT_ID);
+
+    assert.deepEqual(listing.findMany.mock.calls[0]?.arguments[0], { where: { authorId: ACCOUNT_ID } });
+  });
+});
+
 describe('PrismaListingsRepository.findActive', () => {
   test('asks for active listings from the Kyiv date on, soonest first', async () => {
     const { repository, listing } = makeRepository();

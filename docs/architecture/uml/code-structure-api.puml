@@ -25,6 +25,9 @@ package "api/common" as API_common {
   }
   class ApiException
   class ApiExpressAdapter
+  class PlaceLookupRateLimitGuard {
+    +canActivate(context)
+  }
 }
 package "api/identity" as API_identity {
   class AuthController {
@@ -116,6 +119,12 @@ package "api/listings" as API_listings {
     +likeListing()
     +unlikeListing()
   }
+  class PlacesController {
+    +reversePlace()
+    +searchPlaces()
+  }
+}
+package "api/listing-requests" as API_listing_requests {
   class ListingRequestsController {
     +requestToJoinListing()
     +listMyListingRequests()
@@ -123,10 +132,6 @@ package "api/listings" as API_listings {
     +acceptListingRequest()
     +declineListingRequest()
     +getListingRequestContacts()
-  }
-  class PlacesController {
-    +reversePlace()
-    +searchPlaces()
   }
 }
 package "api/matching" as API_matching {
@@ -222,7 +227,9 @@ VenuesController --> VenuesService
 AdminEventsController --> EventsService
 AdminVenuesController --> VenuesService
 ListingsService <-- ListingsController
+ListingRequestsService <-- ListingsController : adds myRequest
 PlacesService <-- PlacesController
+PlaceLookupRateLimitGuard <-- PlacesController
 ListingRequestsService <-- ListingRequestsController
 ApplicationsService <-- ApplicationsController
 ModerationService <-- ReportsController

@@ -5,7 +5,7 @@ import type { Point } from '@/state/catalog-filters';
 
 export type LocateResult = { status: 'located'; point: Point } | { status: 'denied' } | { status: 'failed' };
 
-// Asks for the permission only when called: when the user turns "Поруч зі мною" on, never at start.
+// Asks for the permission only when called: when the user picks a distance, never at start.
 export async function locateUser(): Promise<LocateResult> {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();

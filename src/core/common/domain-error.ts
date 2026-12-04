@@ -44,11 +44,11 @@ export const domainErrorCodes = [
 export type DomainErrorCode = (typeof domainErrorCodes)[number];
 
 export class DomainError extends Error {
-  /** `field`: the input the rule is about, as a path such as `linkedAccounts.1.username`. */
+  /** `field`: the input the rule is about, as a path such as `linkedAccounts.1.username`, or several of them. */
   constructor(
     readonly code: DomainErrorCode,
     message: string,
-    readonly field?: string,
+    readonly field?: string | readonly string[],
   ) {
     super(message);
   }

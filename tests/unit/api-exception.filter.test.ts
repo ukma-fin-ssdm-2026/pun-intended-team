@@ -141,6 +141,15 @@ describe('ApiExceptionFilter', () => {
     });
 
     // Odd: an empty field name is falsy, so the error is treated as naming no field.
+    test('points details at each field when the error names several', () => {
+      const { body } = runFilter(new DomainError('PLACE_OUTSIDE_CITY', 'The place must be in Kyiv', ['lat', 'lng']));
+
+      assert.deepEqual(body.error.details, [
+        { location: 'body', field: 'lat', message: 'The place must be in Kyiv' },
+        { location: 'body', field: 'lng', message: 'The place must be in Kyiv' },
+      ]);
+    });
+
     test('gives no details for an empty field name', () => {
       const reply = runFilter(new DomainError('UNDERAGE', 'You must be 18', ''));
 

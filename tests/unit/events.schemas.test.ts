@@ -252,4 +252,16 @@ describe('ListEventsQuery', () => {
 
     assert.deepEqual([result.data?.lat, result.data?.lng, result.data?.radiusKm], [undefined, undefined, undefined]);
   });
+
+  for (const value of ['0', '500', String(MAX_PRICE)]) {
+    test(`reads maxPrice=${value} as a number`, () => {
+      assert.equal(ListEventsQuery.safeParse({ maxPrice: value }).data?.maxPrice, Number(value));
+    });
+  }
+
+  for (const value of ['-1', '499.5', 'cheap', String(MAX_PRICE + 1)]) {
+    test(`rejects maxPrice=${value}`, () => {
+      assert.deepEqual(issuePaths({ maxPrice: value }), [['maxPrice']]);
+    });
+  }
 });

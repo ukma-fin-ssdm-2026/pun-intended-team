@@ -1,7 +1,7 @@
 // Written with the help of Claude
 import { Controller } from '@nestjs/common';
 import type { AccountCaller } from '../../../core/identity/types/caller.ts';
-import { ListingRequestsService } from '../../../core/listings/services/listing-requests.service.ts';
+import { ListingRequestsService } from '../../../core/listing-requests/services/listing-requests.service.ts';
 import { CurrentAccount } from '../../common/auth.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { Routes } from '../../common/routes.ts';
@@ -13,7 +13,7 @@ import {
   ListingRequestsPage,
   ListListingRequestsQuery,
 } from '../schemas/listing-requests.ts';
-import { ListingIdParams } from '../schemas/listings.ts';
+import { ListingIdParams } from '../../listings/schemas/listings.ts';
 
 const CreateListingRequestRequest = { params: ListingIdParams } satisfies RequestSchemas;
 const ListMyListingRequestsRequest = { query: ListListingRequestsQuery } satisfies RequestSchemas;
@@ -53,7 +53,7 @@ export class ListingRequestsController {
     request: CreateListingRequestRequest,
     responses: {
       201: { description: 'The caller’s request, `pending`', schema: ListingRequest },
-      404: { description: 'No active listing with this id', schema: ErrorResponse },
+      404: { description: 'No active listing with this id, or its date has passed', schema: ErrorResponse },
       409: { description: '`ALREADY_REQUESTED`: the caller has already asked to join it.', schema: ErrorResponse },
       422: {
         description:

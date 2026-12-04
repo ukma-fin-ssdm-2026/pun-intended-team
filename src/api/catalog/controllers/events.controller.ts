@@ -58,8 +58,8 @@ export class EventsController {
     summary: 'Browse the event catalog',
     description:
       'Browse the event catalog: published events in the catalog window, soonest first. Filters combine: an event ' +
-      'shows when it is in any of `categoryIds`, at `venueId`, within `radiusKm` of `lat`, `lng` and on the days ' +
-      'from `from` to `to`. ' +
+      'shows when it is in any of `categoryIds`, at `venueId`, within `radiusKm` of `lat`, `lng`, costs at most ' +
+      '`maxPrice` and is on the days from `from` to `to`. ' +
       '`lastUpdatedAt` is not null while the imported events are those of an earlier import run, or of a run more ' +
       'than 30 hours ago (FR-014).',
     tags: ['Events'],

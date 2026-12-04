@@ -65,6 +65,8 @@ export interface EventFilter {
   venueId?: string;
   /** Events whose venue is inside the circle. */
   near?: Circle;
+  /** Events whose lowest price is at most this many hryvnias; events with an unknown price are left out. */
+  maxPrice?: number;
   from: string;
   to: string;
 }

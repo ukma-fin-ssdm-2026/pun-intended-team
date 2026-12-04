@@ -15,10 +15,14 @@ export abstract class ListingRequestsRepository {
   abstract findOwn(requesterId: string, listingIds: string[]): Promise<Map<string, ListingRequest>>;
 
   /**
-   * Requests on the author's listings, pending first, newest first. Pending requests on a removed listing are left
-   * out, since nobody can decide them any more.
+   * Requests on these listings, pending first, newest first. Pending requests on the removed ones are left out, since
+   * nobody can decide them any more.
    */
-  abstract findOnListingsOf(authorId: string, page: PageRequest): Promise<Page<ListingRequest>>;
+  abstract findOnListings(
+    listingIds: string[],
+    removedListingIds: string[],
+    page: PageRequest,
+  ): Promise<Page<ListingRequest>>;
 
   /** Accepts or declines a pending request; undefined when it is no longer pending. */
   abstract decide(

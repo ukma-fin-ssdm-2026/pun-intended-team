@@ -219,6 +219,16 @@ export const ListEventsQuery = PageQuery.extend({
     .max(MAX_RADIUS_KM)
     .optional()
     .describe(`Only events whose venue is within this many kilometres of lat, lng; at most ${MAX_RADIUS_KM}`),
+  maxPrice: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PRICE)
+    .optional()
+    .describe(
+      'Only events whose lowest ticket price is at most this many hryvnias; 0: free events. Events with an unknown ' +
+        'price are left out',
+    ),
   from: CalendarDate.optional().describe('First day, Kyiv time; earlier dates count as today'),
   to: CalendarDate.optional().describe('Last day, Kyiv time; later dates count as the end of the catalog window'),
 })
