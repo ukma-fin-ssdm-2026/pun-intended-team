@@ -137,6 +137,30 @@ describe('NotificationsScreen', () => {
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
 
+  // matching.md, rule 6
+  test('opens the search screen of the event a "continue matching?" is about, to resume it there', async () => {
+    const notification = aNotification({ type: 'continue_matching', payload: { applicationId: 'a1', eventId: 'e1' } });
+    setNotificationsState({ status: 'loaded', notifications: [notification] });
+    await render(<NotificationsScreen />);
+
+    await fireEvent.press(screen.getByText('Шукати далі?'));
+
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/events/[id]/search', params: { id: 'e1' } });
+  });
+
+  test('opens the event a "removed from matching" is about, to apply again', async () => {
+    const notification = aNotification({
+      type: 'removed_from_matching',
+      payload: { applicationId: 'a1', eventId: 'e1' },
+    });
+    setNotificationsState({ status: 'loaded', notifications: [notification] });
+    await render(<NotificationsScreen />);
+
+    await fireEvent.press(screen.getByText('Пошук зупинено'));
+
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/events/[id]', params: { id: 'e1' } });
+  });
+
   test('opens the Метчі tab from a matching notification without an event', async () => {
     setNotificationsState({ status: 'loaded', notifications: [aNotification({ type: 'match_proposed' })] });
     await render(<NotificationsScreen />);

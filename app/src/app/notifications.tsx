@@ -136,9 +136,15 @@ export default function NotificationsScreen() {
   const open = (notification: Notification) => () => {
     void markNotificationRead(notification.id);
     const { eventId, listingRequestId } = notification.payload;
-    // "No match found" opens the search screen of its event, which shows what to do next.
-    if (notification.type === 'no_match_found' && typeof eventId === 'string') {
+    // "No match found" and "continue matching?" open the search screen of their event, which shows what to do next;
+    // "removed from matching" opens the event, to apply again.
+    if (
+      (notification.type === 'no_match_found' || notification.type === 'continue_matching') &&
+      typeof eventId === 'string'
+    ) {
       router.push({ pathname: '/events/[id]/search', params: { id: eventId } });
+    } else if (notification.type === 'removed_from_matching' && typeof eventId === 'string') {
+      router.push({ pathname: '/events/[id]', params: { id: eventId } });
     } else if (notification.type === 'listing_request' && typeof listingRequestId === 'string') {
       void openRequest(listingRequestId);
     } else if (notification.type === 'listing_request_accepted' && typeof listingRequestId === 'string') {

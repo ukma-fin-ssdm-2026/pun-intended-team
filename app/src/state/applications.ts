@@ -4,8 +4,8 @@ import { createStore } from '@/state/store';
 
 export type Application = components['schemas']['Application'];
 
-// What GET /me/applications returns, besides a no-match one not yet dismissed; a withdrawn application drops out.
-const ACTIVE: Application['status'][] = ['in_pool', 'paired', 'paused'];
+// What GET /me/applications returns: the active ones, and one with no match until it is dismissed.
+const LISTED: Application['status'][] = ['in_pool', 'paired', 'paused', 'no_match'];
 
 export type ApplicationsState =
   | { status: 'idle' | 'loading' | 'error'; applications?: undefined }
@@ -25,12 +25,12 @@ export function setApplicationsState(state: ApplicationsState, from = session) {
   if (from === session) store.set({ state });
 }
 
-// Puts in what an apply or a withdraw returned, keeping the soonest session first.
+// Puts in what an apply, a withdraw or a resume returned, keeping the soonest session first.
 export function putApplication(application: Application, from = session) {
   const current = store.get().state;
   if (from !== session || current.status !== 'loaded') return;
   const others = current.applications.filter(({ id }) => id !== application.id);
-  const applications = ACTIVE.includes(application.status) ? [...others, application] : others;
+  const applications = LISTED.includes(application.status) ? [...others, application] : others;
   applications.sort((a, b) => firstStart(a) - firstStart(b));
   store.set({ state: { status: 'loaded', applications } });
 }

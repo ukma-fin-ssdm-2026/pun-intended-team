@@ -64,6 +64,15 @@ export async function withdrawApplication(id: string) {
   return result;
 }
 
+// The "yes" to continuing after an unanswered proposal: it may come back paired, or with no match once no day is open.
+export async function resumeApplication(id: string) {
+  const result = await saved(
+    call(() => apiClient.POST('/api/v1/applications/{id}/resume', { params: { path: { id } } })),
+  );
+  if (result.ok) invalidateMatches();
+  return result;
+}
+
 // Takes an application that found no match off the Метчі tab (FR-018).
 export async function dismissApplication(id: string) {
   const from = applicationsSession();
