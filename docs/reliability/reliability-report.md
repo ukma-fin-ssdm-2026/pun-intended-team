@@ -4,23 +4,23 @@ Fixes of the risks found in the [reliability scavenger hunt](scavenger-hunt.md),
 
 ## Findings
 
-Severity rates the consequence if the failure happens, not how likely it is. It is the severity of the finding as found; for a mitigated finding, what is left is described in its section. **Fixed** means the failure in the finding can no longer happen; **Mitigated** means it is less likely or no longer silent, but can still happen.
+Severity rates the consequence if the failure happens, not how likely it is, and is the severity of the finding as found; what is left of a mitigated finding is described in its section. **Fixed** means the failure in the finding can no longer happen; **Mitigated** means it is less likely or no longer silent, but can still happen.
 
 | ID | Finding | Severity | Reason | Status |
 |---|---|---|---|---|
-| [REL-01](scavenger-hunt.md#rel-01-database-calls-without-timeouts) | Database calls have no connection or statement timeout | High | One stuck query could exhaust the pool and stop the whole API, sign-in included. | Fixed (#367) |
-| [REL-02](scavenger-hunt.md#rel-02-app-requests-without-a-timeout) | App requests have no timeout | Medium | A request could leave a screen loading forever on Android, but only that screen is affected. | Fixed (#367) |
-| [REL-03](scavenger-hunt.md#rel-03-sign-out-dispatches-an-unhandled-navigation-action) | Sign-out dispatches a navigation action no navigator handles | Low | Sign-out still reaches the onboarding; the only effect is an error logged in development builds. | Fixed (#367) |
-| [REL-04](scavenger-hunt.md#rel-04-health-does-not-check-the-database) | `/health` answers "ok" without checking the database | High | A dead database goes unnoticed by the deploy rollback, the compose health gate and the uptime monitor, while every request that needs it fails. | Fixed (#399) |
-| [REL-05](scavenger-hunt.md#rel-05-port-and-auth_rate_limit_per_minute-are-not-checked) | `PORT` and `AUTH_RATE_LIMIT_PER_MINUTE` are not checked | High | The API becomes unreachable or refuses every sign-in. | Fixed (#425) |
-| [REL-06](scavenger-hunt.md#rel-06-a-failed-nightly-backup-skips-the-day) | A failed nightly backup skips the day without notice | Medium | The day has no backup and nobody is told. | Fixed (#398) |
-| [REL-07](scavenger-hunt.md#rel-07-profile-edit-hides-the-more-button-when-interests-fail-to-load) | Profile edit hides the "more" button when interests fail to load | Low | One optional list is missing and the rest of the screen works. | Fixed (#398) |
-| [REL-08](scavenger-hunt.md#rel-08-a-lost-refresh-response-ends-the-session) | A lost refresh response ends the session | Medium | The user is signed out of the account and has to sign in again. | Mitigated (#398) |
-| [REL-09](scavenger-hunt.md#rel-09-a-google-key-fetch-failure-answers-500) | A Google key fetch failure answers 500 instead of 503 | Low | Sign-in fails either way; only the status the app could retry on is wrong. | Fixed (#511) |
-| [REL-10](scavenger-hunt.md#rel-10-the-rollback-runs-old-code-on-a-migrated-database) | The automatic rollback runs the old image on migrated data | High | The API can run against a schema it does not match while the deploy reports a successful rollback. | Mitigated (#398) |
-| [REL-11](scavenger-hunt.md#rel-11-importfrom-loses-the-cause-when-finishrun-throws) | `importFrom()` loses the cause when `finishRun` throws | Low | The cause of a failed import is lost and the run stays marked `running`; no user is affected. | Open |
-| [REL-12](scavenger-hunt.md#rel-12-any-refresh-error-other-than-401-reads-as-no-connection) | Any refresh error other than 401 reads as "no connection" | Low | The message is misleading, but the user's data and session are not harmed. | Fixed (#511) |
-| [REL-14](scavenger-hunt.md#rel-14-karabas-pages-without-usable-json-ld-give-a-succeeded-run) | Karabas pages without usable JSON-LD give a succeeded run with 0 events | Medium | New and changed Karabas events stop arriving while every run is recorded as succeeded; the events imported earlier stay in the catalog. | Mitigated (#511) |
+| [REL-01](scavenger-hunt.md#rel-01-database-calls-without-timeouts) | Database calls have no connection or statement timeout | High | One stuck query could exhaust the pool and stop the whole API, sign-in included. | Fixed |
+| [REL-02](scavenger-hunt.md#rel-02-app-requests-without-a-timeout) | App requests have no timeout | Medium | A request could leave a screen loading forever on Android, but only that screen is affected. | Fixed |
+| [REL-03](scavenger-hunt.md#rel-03-sign-out-dispatches-an-unhandled-navigation-action) | Sign-out dispatches a navigation action no navigator handles | Low | Sign-out still reaches the onboarding; the only effect is an error logged in development builds. | Fixed |
+| [REL-04](scavenger-hunt.md#rel-04-health-does-not-check-the-database) | `/health` answers "ok" without checking the database | High | A dead database goes unnoticed by the deploy rollback, the compose health gate and the uptime monitor, while every request that needs it fails. | Fixed |
+| [REL-05](scavenger-hunt.md#rel-05-port-and-auth_rate_limit_per_minute-are-not-checked) | `PORT` and `AUTH_RATE_LIMIT_PER_MINUTE` are not checked | High | The API becomes unreachable or refuses every sign-in. | Fixed |
+| [REL-06](scavenger-hunt.md#rel-06-a-failed-nightly-backup-skips-the-day) | A failed nightly backup skips the day without notice | Medium | The day has no backup and nobody is told. | Fixed |
+| [REL-07](scavenger-hunt.md#rel-07-profile-edit-hides-the-more-button-when-interests-fail-to-load) | Profile edit hides the "more" button when interests fail to load | Low | One optional list is missing and the rest of the screen works. | Fixed |
+| [REL-08](scavenger-hunt.md#rel-08-a-lost-refresh-response-ends-the-session) | A lost refresh response ends the session | Medium | The user is signed out of the account and has to sign in again. | Mitigated |
+| [REL-09](scavenger-hunt.md#rel-09-a-google-key-fetch-failure-answers-500) | A Google key fetch failure answers 500 instead of 503 | Low | Sign-in fails either way; only the status the app could retry on is wrong. | Fixed |
+| [REL-10](scavenger-hunt.md#rel-10-the-rollback-runs-old-code-on-a-migrated-database) | The automatic rollback runs the old image on migrated data | High | The API can run against a schema it does not match while the deploy reports a successful rollback. | Mitigated |
+| [REL-11](scavenger-hunt.md#rel-11-importfrom-loses-the-cause-when-finishrun-throws) | `importFrom()` loses the cause when `finishRun` throws | Low | The cause of a failed import is lost and the run stays marked `running`; no user is affected. | Fixed |
+| [REL-12](scavenger-hunt.md#rel-12-any-refresh-error-other-than-401-reads-as-no-connection) | Any refresh error other than 401 reads as "no connection" | Low | The message is misleading, but the user's data and session are not harmed. | Fixed |
+| [REL-14](scavenger-hunt.md#rel-14-karabas-pages-without-usable-json-ld-give-a-succeeded-run) | Karabas pages without usable JSON-LD give a succeeded run with 0 events | Medium | New and changed Karabas events stop arriving while every run is recorded as succeeded; the events imported earlier stay in the catalog. | Mitigated |
 
 Each fix below starts from one question (§3.1 of the lecture): which is worse in this place, a wrong answer or no answer? A wrong answer being worse calls for failing fast, no answer being worse for failing safe. Where one call gets a timeout, retries and a fallback, they are stacked in the order of §3.5: the timeout on each attempt, bounded retries over it, and the way out once the retries are spent.
 
@@ -85,7 +85,7 @@ private unavailable(exception: unknown): ApiException | undefined {
 },
 ```
 
-The limits come from the environment, are checked at startup like the rest of the config and are listed in [`.env.example`](../../.env.example) and the [README](../../README.md). The server refuses to start on a value that is not a positive integer, on a value above one day (added in #405, after the boundary test found that a longer value broke every database call), or on a lock timeout above the statement timeout.
+The limits come from the environment, are checked at startup like the rest of the config and are listed in [`.env.example`](../../.env.example) and the [README](../../README.md). The server refuses to start on a value that is not a positive integer, on a value above one day (added after the boundary test found that a longer value broke every database call), or on a lock timeout above the statement timeout.
 
 | Variable | Default | pg / Postgres setting | Error when it fires |
 |---|---|---|---|
@@ -100,9 +100,9 @@ The limits come from the environment, are checked at startup like the rest of th
 ### Patterns Applied
 
 - **Timeouts on every external call.** A pool checkout, a statement and a lock wait each have an upper bound, so no request can wait on the database forever.
-- **Narrow error mapping.** [`isDatabaseTimeout`](../../src/infra/prisma/database-timeouts.ts) accepts only those timeout errors: the three pg messages above and `P2039` with `57014` or `55P03`. Any other database error, a refused connection or a bug stays a logged `500 INTERNAL_ERROR`, so real defects are not hidden behind a "try again later". The check lives in `infra`, which knows pg and Prisma. The existing `ApiExceptionFilter` gets it from `app.module.ts`, so `api` still does not import `infra` and the filter stays the only place that builds an error body.
+- **Narrow error mapping.** [`isDatabaseTimeout`](../../src/infra/prisma/database-timeouts.ts) accepts only those timeout errors: the three pg messages above and `P2039` with `57014` or `55P03`. Any other database error, a refused connection or a bug stays a logged `500 INTERNAL_ERROR`, so real defects are not hidden behind a "try again later". The check lives in `infra`, which knows pg and Prisma; `ApiExceptionFilter` gets it from `app.module.ts`, so `api` still does not import `infra` and the filter stays the only place that builds an error body.
 - **Input check at startup.** Each limit must be a positive integer of at most one day, so a typo stops the start instead of giving a pool that fails every call.
-- **Logging.** Every timeout is logged as an error with its cause and stack (`A dependency is unavailable: Query read timeout`; "timed out" until #511 widened it to REL-09). Before, nothing was thrown and nothing was logged.
+- **Logging.** Every timeout is logged as an error with its cause and stack (`A dependency is unavailable: Query read timeout`; the message said "timed out" until the REL-09 fix widened it). Before, nothing was thrown and nothing was logged.
 
 ### Fail Fast or Fail Safe
 
@@ -145,7 +145,7 @@ No manual action is needed. When Postgres cancels a statement, the connection go
 ### Open Issues
 
 - **Migrations can still queue behind a backup.** `deploy/deploy-staging.sh` runs `migrate` while the previous API version still serves. The pre-deploy backup runs to the end before it, but the nightly `pg_dump` of `deploy/backup-db.sh` can overlap a deploy. An `ALTER TABLE` then waits for the dump's lock, and the API's queries on that table queue behind the `ALTER`. The API now gives up after `DATABASE_LOCK_TIMEOUT_MS` and answers `503` instead of hanging, but the table stays unusable until the dump ends. Suggested fix, not made here: run migrations with a short `lock_timeout` (for example `PGOPTIONS='-c lock_timeout=5s'` on the `migrate` service), so a migration that cannot get its lock fails and the deploy stops with the previous version still serving.
-- **The import service has no limits yet.** `ImportPrismaService` still uses the pg defaults. It serves no HTTP request, so a hang does not block users, but a stuck run never ends. Its statements may legitimately run longer, so it needs limits of its own.
+- **The import service has no limits yet.** `ImportPrismaService` still uses the pg defaults. It serves no HTTP request, so a hang does not block users. Its statements may legitimately run longer, so it needs limits of its own. The scheduled `import.run` job now counts a run still going after an hour as failed, but its database calls still have no limit.
 - **No real-database lock test.** The fault-injection test uses a fake server, so `statement_timeout` and `lock_timeout` are checked as settings passed to pg (unit test) and by the error Postgres sends (fake), not against a real `LOCK TABLE`. A test in `tests/e2e/` that holds `LOCK TABLE categories IN ACCESS EXCLUSIVE MODE` in a second connection would close the gap.
 - **The limit is per database call, not per request.** A request that makes several queries can take several limits in total. No endpoint makes more than a few, but there is no overall request deadline.
 - **No `Retry-After` header** on the `503`; the app decides on its own when to retry.
@@ -223,8 +223,8 @@ No manual action is needed beyond trying again. An aborted request leaves no sta
 
 ### Verification
 
-- [`tests/reliability/request-timeout.reliability.test.ts`](../../tests/reliability/request-timeout.reliability.test.ts) (fault injection, added in #405) runs the app's `fetchWithTimeout` against a fake API on a local port: a request with no answer is aborted after 15 s and not before, a body that stops in the middle is aborted after 15 s, and a dropped connection fails at once. The 15 s run on mock timers.
-- Checked in the code: `apiClient` and `publicClient` are the only `createClient` calls in `app/src`, both pass `fetch: fetchWithTimeout`, and `fetchWithTimeout` is the only direct `fetch` call. `openapi-fetch` rethrows an error from `fetch` when no middleware handles it with `onError`, and `call()` turns it into status `0`.
+- [`tests/reliability/request-timeout.reliability.test.ts`](../../tests/reliability/request-timeout.reliability.test.ts) (fault injection) runs the app's `fetchWithTimeout` against a fake API on a local port: a request with no answer is aborted after 15 s and not before, a body that stops in the middle is aborted after 15 s, and a dropped connection fails at once. The 15 s run on mock timers.
+- Checked in the code: `apiClient` and `publicClient` are the only `createClient` calls in `app/src`, both pass `fetch: fetchWithTimeout`, and `fetchWithTimeout` is the only direct `fetch` call. `openapi-fetch` rethrows an error from `fetch` when no middleware handles it with `onError`, and `call()` turns it into status `0`. Photo uploads, added later, pass their own `uploadFetch` with a 90-second limit ([`images.ts`](../../app/src/api/images.ts)).
 
 ### Open Issues
 
@@ -292,7 +292,7 @@ No recovery is needed: the unhandled action changed no state, and each sign-out 
 
 ### Open Issues
 
-- **The handler is written twice.** The same three lines are in `profile.tsx` and `organization/settings.tsx`, so a later change has to be made in both.
+- **The handler is written more than once.** The same three lines are in `profile.tsx` and `organization/settings.tsx`, and now also in the sign-out menu of `organization/_layout.tsx`, so a change has to be made in each.
 - **`signOut()` is not awaited.** The onboarding opens before the session is ended locally; the request to the API that comes first can take up to the app's 15 s timeout (REL-02).
 
 ## REL-04: `/health` Does Not Check the Database
@@ -519,8 +519,8 @@ Both, at different levels.
 
 ### What the User Sees
 
-- **Administrators in the app:** the admin overview shows "Резервне копіювання бази даних потребує уваги." with the time of the last good copy, and the new **Резервні копії** page lists the last 30 nights with date, status, attempts, duration, size and the reason in Ukrainian. Hosts, users and error messages never reach the API.
-- **Server operators:** the `backup` container turns unhealthy, and the next deploy job shows a `::warning::`. For 26 h after a restart (`start_period` in `docker-compose.staging.yml`) a failed check leaves the container `starting`, not `unhealthy`, so the deploy also looks for the `nightly-failed` marker, which stays in the backups folder across a restart: a night that failed every attempt is still warned about, but a copy that is only older than 26 h, with no failed night, is not warned about until the start period ends.
+- **Administrators in the app:** the admin overview shows "Резервні копії потребують уваги." with the time of the last good copy, and the **Резервні копії** page lists the last 30 nights with date, status, attempts, duration, size and the reason in Ukrainian. Hosts, users and error messages never reach the API.
+- **Server operators:** the `backup` container turns unhealthy, and the next deploy job shows a `::warning::`. For 26 h after a restart (`start_period` in `docker-compose.staging.yml`) a failed check leaves the container `starting`, not `unhealthy`, so the deploy also looks for the `nightly-failed` marker, which stays in the backups folder across a restart. A night that failed every attempt is therefore still warned about; a copy that is only older than 26 h, with no failed night, is not warned about until the start period ends.
 - **Users:** nothing; the backup does not affect requests.
 
 ### Recovery
@@ -529,7 +529,7 @@ Automatic the next night: a good night removes the marker and the health check p
 
 ### Verification
 
-- [`tests/unit/backup-db.test.ts`](../../tests/unit/backup-db.test.ts) runs the real script with fake Postgres tools, under `sh` and `dash`: a good night, three failed attempts with no `.partial` left, a success after a failure, an unreadable copy, a run that cannot be recorded, every reason code, the health check, and the pre-deploy backup failing at once.
+- [`tests/unit/backup-db.test.ts`](../../tests/unit/backup-db.test.ts) runs the real script with fake Postgres tools under `sh`: a good night, three failed attempts with no `.partial` left, a success after a failure, an unreadable copy, a run that cannot be recorded, every reason code, the health check, and the pre-deploy backup failing at once.
 - [`tests/unit/backups.service.test.ts`](../../tests/unit/backups.service.test.ts) and the e2e tests of `GET /admin/backups` in [`tests/e2e/api.e2e.test.ts`](../../tests/e2e/api.e2e.test.ts).
 
 ### Open Issues
@@ -849,7 +849,7 @@ A deploy of an earlier commit by hand, which also runs old code on a newer schem
 The chosen reaction is to **fail safe**, but no longer silently.
 
 - Here **no answer is worse**: without the rollback no API answers at all.
-- How the previous version behaves on the newer schema depends on the migrations, so the job names them. They were checked for the case at hand on 2026-11-08: the 7 migrations `main` has and `staging` (`e56f92b`) does not, read against the code of `staging`.
+- How the previous version behaves on the newer schema depends on the migrations, so the job names them. They were checked for the case at hand on 8 November 2026: the 7 migrations `main` had and `staging` did not, read against the code of `staging`.
   - **Reads keep working.** Prisma selects only the columns its client knows, and the old code does not read the new columns (`events.image_url`, `events.source_url`, `categories.slug`, `refresh_tokens.previous_token_hash`, `refresh_tokens.rotated_at`) or the new `backup_runs` table and `pgboss` schema.
   - **One write fails.** Creating a category: `categories.slug` is `NOT NULL` with no default, and the old code does not set it, so the insert is refused and the API answers `500`.
   - **The old import imports nothing.** It looks categories up by their English names, which a migration renamed into Ukrainian, so every record is skipped as `Unknown category` and reported as skipped.
@@ -878,7 +878,7 @@ Manual, following "A version runs on a newer schema" in [staging](../operations/
 
 ## REL-12: Any Refresh Error Other Than 401 Reads as "No Connection"
 
-**Fault:** `renew` threw a plain `Error` for every answer other than 200 and 401, and `call()` turns any thrown error into status `0`. **Failure:** when the refresh endpoint answered, for example with `503`, the request that needed the renewal was never sent and the screens said "Could not reach the server." or "Немає зʼєднання", although the API had answered.
+**Fault:** `renew` threw a plain `Error` for every answer other than 200 and 401, and `call()` turns any thrown error into status `0`. **Failure:** when the refresh endpoint answered, for example with `503`, the request that needed the renewal was never sent and the screens said "Could not reach the server." or "Немає з’єднання", although the API had answered.
 
 ### Before
 
@@ -949,7 +949,7 @@ The chosen reaction is to **fail fast** with the true cause.
 
 ### What the User Sees
 
-Before: "Could not reach the server." (the hooks of `use-categories.ts`, `use-events.ts` and `use-event.ts`) or "Немає зʼєднання / Перевір інтернет" (`failureSnackbar`), while the API answered.
+Before: "Could not reach the server." (the hooks of `use-categories.ts`, `use-events.ts` and `use-event.ts`) or "Немає з’єднання / Перевір інтернет" (`failureSnackbar`), while the API answered.
 
 After: the screen's own message for a failure with an answer, e.g. "Could not load categories." or "Щось пішло не так / Спробуй ще раз за хвилину". With no answer at all, the "no connection" messages stay as before.
 
@@ -1020,7 +1020,7 @@ A page that is read but has some blocks that do not parse is warned about too (`
 
 The chosen reaction is to **fail fast** for the run and **fail safe** for the catalog.
 
-- For the run, a **wrong answer is worse**: "succeeded, 0 events" hid the change. Now a section without usable JSON-LD is a failure that is logged and counted, and a run where every section is so fails (`importFrom()` records it `failed`, the import exits non-zero).
+- For the run, a **wrong answer is worse**: "succeeded, 0 events" hid the change. Now a section without usable JSON-LD is a failure that is logged and counted, and a run where every section is so fails (`importFrom()` records it `failed`, and the import fails its `import.run` job, or exits with 1 when started with `--once`).
 - For the catalog, **no answer is worse** than an old one: a failed or incomplete section makes the list incomplete, so nothing is cancelled, and a failed run keeps the events of the last good run (NFR REL-003, FR-014).
 
 ### What the User Sees
@@ -1034,7 +1034,7 @@ Manual: the provider has to be fitted to the new markup. The next run after that
 
 ### Verification
 
-[`tests/unit/karabas-event-provider.test.ts`](../../tests/unit/karabas-event-provider.test.ts), with three pages derived from the saved sport page of 2026-11-07 in [`tests/unit/fixtures/providers/karabas/`](../../tests/unit/fixtures/providers/karabas/) (no JSON-LD, every block cut short, no events):
+[`tests/unit/karabas-event-provider.test.ts`](../../tests/unit/karabas-event-provider.test.ts), with three pages derived from the sport page saved on 7 November 2026 in [`tests/unit/fixtures/providers/karabas/`](../../tests/unit/fixtures/providers/karabas/) (no JSON-LD, every block cut short, no events):
 
 - every section without JSON-LD, or with only blocks that do not parse: `fetch` throws `No Karabas section page could be fetched`, with one warning per section naming its URL;
 - one section without JSON-LD: the other sections are imported, the summary counts 1 failed section, and the list is not complete;
@@ -1052,7 +1052,7 @@ On the provider before the fix, the five tests that expect a failure or a warnin
 
 ## Reliability Tests
 
-The tests in [`tests/reliability/`](../../tests/reliability/) start the built API, or the app's request code, against fake dependencies, so none needs a database. They run with `npm run test:reliability` and as the CI job `Reliability tests` ([bonus 3](#reliability-tests-as-a-required-check)). When this report was last updated (#511): 35 tests in 7 files, all passing.
+The tests in [`tests/reliability/`](../../tests/reliability/) start the built API, or the app's request code, against fake dependencies, so none needs a database. They run with `npm run test:reliability` and as the CI job `Reliability tests` ([bonus 3](#reliability-tests-as-a-required-check)). On 21 November 2026: 35 tests in 7 files, all passing.
 
 | File | Type | Finding | What it proves |
 |---|---|---|---|
@@ -1061,7 +1061,7 @@ The tests in [`tests/reliability/`](../../tests/reliability/) start the built AP
 | [`request-timeout.reliability.test.ts`](../../tests/reliability/request-timeout.reliability.test.ts) | Fault injection | REL-02 | The app's `fetchWithTimeout` against a fake API: no answer and a body that stops in the middle are aborted after 15 s and not before; a dropped connection fails at once. |
 | [`google-keys.reliability.test.ts`](../../tests/reliability/google-keys.reliability.test.ts) | Fault injection | REL-09 | A fake Google key server that never answers, answers `500` or is not there: a Google sign-in answers `503 SERVICE_UNAVAILABLE` and logs the cause; a token that is not a JWT keeps its own error. |
 | [`health-check.reliability.test.ts`](../../tests/reliability/health-check.reliability.test.ts) | Fault injection | REL-04 | A database that refuses the connection or never answers: `/health` answers `503 unhealthy` within its limit, and the Dockerfile's `HEALTHCHECK` command fails. |
-| [`database-timeout-settings.reliability.test.ts`](../../tests/reliability/database-timeout-settings.reliability.test.ts) | Boundary | REL-01 | The API starts with `DATABASE_STATEMENT_TIMEOUT_MS` empty or exactly one day, and stops with exit code 1 and a message naming the variable on `0`, `-1`, `abc`, one day and 1 ms, and `99999999999999999999`. This test found that a value too long for Node's timers started an API whose every database call failed; #405 fixed it. |
+| [`database-timeout-settings.reliability.test.ts`](../../tests/reliability/database-timeout-settings.reliability.test.ts) | Boundary | REL-01 | The API starts with `DATABASE_STATEMENT_TIMEOUT_MS` empty or exactly one day, and stops with exit code 1 and a message naming the variable on `0`, `-1`, `abc`, one day and 1 ms, and `99999999999999999999`. This test found that a value too long for Node's timers started an API whose every database call failed, which the one-day limit fixed. |
 | [`port-and-rate-limit-settings.reliability.test.ts`](../../tests/reliability/port-and-rate-limit-settings.reliability.test.ts) | Boundary | REL-05 | The API stops with exit code 1 and a message naming the variable on `PORT` `0`, `-1`, `abc`, `70000` and `1.5`, and on `AUTH_RATE_LIMIT_PER_MINUTE` `0`, `-5`, `abc` and `1.5`. With an empty limit the first sign-in request is not refused, and a limit of `1` starts the API. |
 
 [`api-process.ts`](../../tests/reliability/api-process.ts) is not a test: it starts and stops the built API for the others and checks that a start is refused.
@@ -1080,14 +1080,14 @@ The fixes of REL-06, REL-07, REL-08, REL-10, REL-12 and REL-14 are covered by un
 
 ## Open Findings
 
-- **REL-11** (Low): no user request is affected. Proposed: guard `finishRun` in the `catch` of `importFrom()`, log its error and rethrow the original one.
+- **REL-11** (Low) has been fixed since: [`importFrom()`](../../src/core/import/services/event-import.service.ts) records a failed run in a guarded step that logs its own error and rethrows the original one, and a provider's next run first marks a run left `running` as failed ([`event-import.service.test.ts`](../../tests/unit/event-import.service.test.ts)).
 - **What is left of REL-08, REL-10 and REL-14** is in their Open Issues: [REL-08](#rel-08-a-lost-refresh-response-ends-the-session), [REL-10](#rel-10-the-rollback-runs-old-code-on-a-migrated-database) and [REL-14](#rel-14-karabas-pages-without-usable-json-ld-give-a-succeeded-run).
 
 ## Bonuses
 
-### Retries With Backoff and Jitter
+### Retries with Backoff and Jitter
 
-The import's GET requests to ArtWizard, Karabas and Nominatim go through [`PoliteHttpClient`](../../src/infra/providers/http-client.ts). They are idempotent reads, run in the background, and the import runs once and exits, so this client is the only level that retries. In the order of §3.5:
+The import's GET requests to ArtWizard, Karabas and Nominatim go through [`PoliteHttpClient`](../../src/infra/providers/http-client.ts). They are idempotent reads that run in the background, and the `import.run` job that starts a run is never retried, so this client is the only level that retries. In the order of §3.5:
 
 1. **Timeout** on each attempt: 20 s (`AbortSignal.timeout`).
 2. **Bounded retries** over it: at most 4 attempts, only after a network error, a timeout, `429` or `5xx`; a `404` is returned at once. Before each retry the client waits a random time between 0 and `backoffMs · 2^attempt` (1, 2, then 4 s), never above `maxBackoffMs` (8 s): full jitter.
@@ -1101,19 +1101,17 @@ await sleep(wait);
 ```
 
 - **Test:** [`tests/unit/polite-http-client.test.ts`](../../tests/unit/polite-http-client.test.ts): a server that keeps answering `503` gets exactly the allowed attempts and the failure is logged; an unreachable server makes the call throw after its attempts and log it; with `Math.random` fixed at 0.5 the waits are 2, 4 and 5 ms, the last cut to the 10 ms cap.
-- **PR:** #400 (issue #389).
 
 ### Health Check (REL-04)
 
-`GET /health` checks the database with `SELECT 1` and answers `503 unhealthy` when it fails or does not answer within 2 s, so the deploy's rollback reacts to a dead database; a fault-injection test shows "unhealthy" with a database that refuses the connection and with one that never answers. Details in [REL-04](#rel-04-health-does-not-check-the-database); code in [`health.service.ts`](../../src/core/system/services/health.service.ts) and [`prisma-database-probe.ts`](../../src/infra/prisma/prisma-database-probe.ts), test in [`health-check.reliability.test.ts`](../../tests/reliability/health-check.reliability.test.ts), PR #399.
+`GET /health` checks the database with `SELECT 1` and answers `503 unhealthy` when it fails or does not answer within 2 s, so the deploy's rollback reacts to a dead database; a fault-injection test shows "unhealthy" with a database that refuses the connection and with one that never answers. Details in [REL-04](#rel-04-health-does-not-check-the-database); code in [`health.service.ts`](../../src/core/system/services/health.service.ts) and [`prisma-database-probe.ts`](../../src/infra/prisma/prisma-database-probe.ts), test in [`health-check.reliability.test.ts`](../../tests/reliability/health-check.reliability.test.ts).
 
 ### Reliability Tests as a Required Check
 
 The `Reliability tests` job in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs `npm run test:reliability` on every pull request and every push to `main` and `staging`, as a job of its own next to `CI passed`. The `main` ruleset lists `Reliability tests` among its required status checks, with `CI passed` and `SonarCloud Code Analysis`, so a pull request cannot be merged while it fails.
 
-- **Passing runs:** on `main`, [run 42476676384](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/42476676384/job/128719478167); on a pull request, [#411](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/42475237652/job/128714980762).
-- **PRs:** #406 (the job, issue #390) and #411 (an assertion SonarCloud asked for in the boundary test).
+- **Passing runs:** on `main`, [run 42476676384](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/42476676384/job/128719478167); on a pull request, [run 42475237652](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/42475237652/job/128714980762).
 
 ## AI Usage Note
 
-Drafted with Claude Code from the team's findings, fixes and pull requests. Every code snippet and claim was checked against the code, and the reliability tests were run against the code before the fixes where stated. Reviewed by Daryna Halytska.
+Drafted with Claude Code from the team's findings and fixes. Every code snippet and claim was checked against the code, and the reliability tests were run against the code before the fixes where stated. Reviewed by Daryna Halytska.

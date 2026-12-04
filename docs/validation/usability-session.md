@@ -1,6 +1,6 @@
 # Usability Session
 
-A moderated usability session with five first-time users, checking whether the app explains itself on the first screen and whether a profile can be filled in quickly: [INTC-001 and INTC-002](../requirements/requirements.md#44-interaction-capability). It is run for issue [#499](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/499), from the final checklist in [#432](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/432). The session is in progress: 1 of 5 participants is done, and this page is filled in as the others are tested.
+A moderated usability session with five first-time users, checking whether the app explains itself on the first screen and whether a profile can be filled in quickly: [INTC-001 and INTC-002](../requirements/requirements.md#44-interaction-capability). The session is in progress: 1 of 5 participants is done, and this page is filled in as the others are tested.
 
 ## Method
 
@@ -19,7 +19,7 @@ Two timed tasks, and one secondary metric:
 
 ## Profile Field Count (INTC-002)
 
-INTC-002 allows at most 10 required fields. The count below comes from the zod schemas in [`profiles.ts`](../../src/api/profiles/schemas/profiles.ts): `CreateProfileBody` for the first step, and the four fields that `isComplete` needs before matching accepts the profile.
+INTC-002 allows at most 10 required fields. The count below comes from `CreateProfileBody` in [`profiles.ts`](../../src/api/profiles/schemas/profiles.ts), the first step, and the four fields that `isComplete` in [`profiles.service.ts`](../../src/core/profiles/services/profiles.service.ts) needs before matching accepts the profile.
 
 | № | Field | Where it is required |
 |---|---|---|
@@ -57,7 +57,7 @@ INTC-001 for P1 is neither a pass nor a fail: the purpose was stated correctly a
 1. **Buttons need several taps before they react** (P1).
    - **Impact:** slowed both tasks and may have inflated the profile time and the match-request time.
    - **Component and platform:** TBD; which buttons, and whether on Expo web or a phone, is still to be confirmed.
-   - **Follow-up:** a bug issue to be opened; issue: TBD.
+   - **Follow-up:** a bug issue, still to be opened.
 
 ## Lesson for the Remaining Sessions
 

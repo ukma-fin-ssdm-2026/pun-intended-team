@@ -32,7 +32,7 @@ Their two improvement proposals:
 1. **Complete the RTM:** test IDs, references to the tests, owners and execution results.
 2. **Separate CI tests from staging load tests,** with the environment, fixtures, commands and pass/fail thresholds of each.
 
-Their four findings; the first three are accepted, the fourth is left for the staging run:
+Their four findings; the first three were accepted, the fourth was left for the staging run:
 
 1. **Profile editing has no test case.** The scope includes editing, but only profile creation (TC-12) was in the plan, although e2e tests for `PATCH /me/profile` and the interests existed.
 2. **Underage registration is not traced.** Only the positive case was in the plan (TC-23); the tests for refusing someone under 18 existed but had no row, so SAFE-001 was traced only halfway.
@@ -45,17 +45,17 @@ Their four findings; the first three are accepted, the fourth is left for the st
 |---|---|---|
 | 1. Profile editing | Accepted | TC-32 to TC-35: unit tests for `ProfilesService.update` and `replaceInterests` (new), the existing e2e tests for `PATCH /me/profile` and the interests, and two new e2e tests: a change is still there on the next `GET`, and `PATCH` without a token gets `401`. Editing another user's profile is out of scope with the reason: the endpoints are `/me/profile` only, so no request can name another profile. Unsaved form values (INTC-003) are out of scope as client behaviour. |
 | 2. Underage users | Accepted | TC-30 (unit: the day before the 18th birthday, an hour before Kyiv midnight on it, 29 February on 28 February; the account is deleted and no session starts) and TC-31 (integration: `422 UNDERAGE`, then `404` for the same token), both pointing at existing tests, and a SAFE-001 risk row. |
-| 3. Matching and contact reveal | Accepted as planned rows | TC-36 determinism and tie order (FUNC-001), TC-37 exclusions and unmatched users (FR-020, FR-018), TC-38 the reveal after both accept (FR-019), TC-39 no contact before the safety notice is acknowledged (SAFE-002, FR-032), TC-40 concurrent requests (FUNC-002). TC-14 and TC-36 are done since `match` was built (Bonuses in the test plan); the others become due with the rest of matching. |
-| 4. Failed k6 run | Not changed now | The run is a local measurement on one laptop shared by the API, PostgreSQL and k6, with listings still served from memory; the test plan already says so and keeps TC-10 planned until staging, where it is repeated with the real persistence layer. The cause of the two failures and the 30 s request is not investigated in this lab. |
+| 3. Matching and contact reveal | Accepted as planned rows | TC-36 determinism and tie order (FUNC-001), TC-37 exclusions and unmatched users (FR-020, FR-018), TC-38 the reveal after both accept (FR-019), TC-39 no contact before the safety notice is acknowledged (SAFE-002, FR-032), TC-40 concurrent requests (FUNC-002). TC-14 and TC-36 were done once `match` was built (Bonuses in the test plan); TC-37 to TC-40 are done now that matching is built. |
+| 4. Failed k6 run | Not changed now | The run is a local measurement on one laptop shared by the API, PostgreSQL and k6, with listings still served from memory; the test plan already says so and keeps TC-10 planned until staging, where it is repeated with the real persistence layer. The cause of the two failures and the 30 s request was not investigated in this lab. |
 | Checklist 2. Acceptance criteria | Open | Not changed yet. Each row states one expected result; preconditions, request data and database changes per row were not added. |
-| Proposal 1. Complete the RTM | Partly | The new test case IDs are in the Tests column of `rtm.md`. Owners and status are kept in the test plan (Owner and Status columns), not in the RTM. |
+| Proposal 1. Complete the RTM | Partly | The new test case IDs are in the Tests column of [`rtm.md`](../requirements/rtm.md) (FR-001, FR-002, FR-017 to FR-020, FR-032). Owners and test status are kept in the test plan (Owner and Status columns); the RTM has since gained a Status column for each FR. |
 | Proposal 2. CI and staging tests | Already in the plan | TC-10 is a k6 script outside CI and stays planned until staging; its command and environment are in Bonuses. The other rows run in CI. |
-
-The new test case IDs are in the Tests column of `rtm.md` (FR-001, FR-002, FR-017 to FR-020, FR-032).
 
 ## Review of AI-Generated Code
 
-- **Pull request:** [#258](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/258), basic event import (#211, FR-008, FLEX-003). The code and tests were generated with Claude Code; the author checked them by running the tests and the import.
+### Event Import
+
+- **Pull request:** [#258](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/258), basic event import (FR-008, FLEX-003). The code and tests were generated with Claude Code; the author checked them by running the tests and the import.
 - **Reviewer:** Viktoriia Baran, in the review comments on the pull request.
 
 | № | Criterion | Yes/No | Comment |
@@ -66,17 +66,17 @@ The new test case IDs are in the Tests column of `rtm.md` (FR-001, FR-002, FR-01
 | 4 | No dead code: no generated functions that nothing calls | Yes | Every class and function is called by the service, the start command or the tests. |
 | 5 | The author explained the key decisions in reply to the reviewer's questions | Yes | Each review thread has a reply saying what was changed and why, e.g. why `IMPORT_ON_START` was dropped rather than limited to development. |
 
-The review also moved the import out of the catalog into its own module with its own repository (`src/core/import/`), so the API never builds it. That was a design comment rather than a checklist item.
+The review also moved the import out of the catalog into its own module with its own repository (`src/core/import/`), so the API never builds it: a design comment rather than a checklist item.
 
-## Review of AI-generated code (#285)
+### Matching Algorithm
 
-- **Pull request:** [#288](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/288), `match(pool, exclusions, seed)` for matching rounds (#285, FR-017, FR-020, FUNC-001, FUNC-002). The tests were committed failing first; the implementation was generated with Claude Code until they passed.
+- **Pull request:** [#288](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/288), `match(pool, exclusions, seed)` for matching rounds (FR-017, FR-020, FUNC-001, FUNC-002). The tests were committed failing first; the implementation was generated with Claude Code until they passed.
 - **Reviewer:** Viktoriia Baran, in the review comments on the pull request.
 
 | № | Criterion | Yes/No | Comment |
 |---|---|---|---|
 | 1 | All imported packages are real and used | Yes | Only local imports, no external packages. Unused imports are caught by ESLint (`no-unused-vars`); a missing module fails the build (TS2307). |
-| 2 | Error handling covers realistic failures | Yes, Nit (fixed) | Empty pool and fully excluded pool are tested. **Nit:** a duplicated `userId` in the pool paired a user with themselves (`[u1, u1]` gave `u1+u1`). The pool builder is expected to prevent duplicates; still, a failing test (`6a764d1`) and the fix (`0eb195a`) were added after the review. |
+| 2 | Error handling covers realistic failures | Yes, Nit (fixed) | Empty pool and fully excluded pool are tested. **Nit:** a duplicated `userId` in the pool paired a user with themselves (`[u1, u1]` gave `u1+u1`). The pool builder is expected to prevent duplicates; still, a failing test and the fix were added after the review. |
 | 3 | Logic matches the requirements and the test plan | Yes | Mutation check: ignoring the seed, sorting from the lowest score, ignoring exclusions and dropping the greedy check each made 1–7 tests fail. |
 | 4 | No dead code | Yes | Line, branch and function coverage of `match.ts` is 100%; every helper is called. |
 | 5 | The author explained key decisions on request | Yes | Asked about duplicated users and about sorting after the shuffle; both answered (stable sort keeps the shuffled order only among equal scores). |
