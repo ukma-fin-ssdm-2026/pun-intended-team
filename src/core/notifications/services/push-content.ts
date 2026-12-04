@@ -8,6 +8,7 @@ type PushText = Pick<PushMessage, 'title' | 'body'>;
 const texts: Partial<Record<NotificationType, (notification: Notification) => PushText>> = {
   no_match_found: () => ({ body: 'Цього разу компанії не знайшлося. Обери іншу подію або створи оголошення.' }),
   event_changed: ({ payload }) => eventChangedText(payload),
+  event_reminder: () => ({ title: 'Скоро подія', body: 'Подія з твоєї заявки починається за 3 години.' }),
   report_received: () => ({ body: 'Ми отримали вашу скаргу й розглянемо її.' }),
   // The display name, as the API knows no grammatical gender to agree a verb with.
   listing_request: ({ payload }) => ({ title: 'Новий запит', body: `${nameOf(payload)} хоче піти з тобою` }),

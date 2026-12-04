@@ -16,7 +16,11 @@ import type { Match, MatchRecord, MatchStatus, NewMatch } from '../../dist/core/
 import type { ModerationService } from '../../dist/core/moderation/services/moderation.service.js';
 import type { MatchingExclusions } from '../../dist/core/moderation/types/report.js';
 import type { NotificationsService } from '../../dist/core/notifications/services/notifications.service.js';
-import type { NotificationPayload, NotificationType } from '../../dist/core/notifications/types/notification.js';
+import type {
+  NewNotification,
+  NotificationPayload,
+  NotificationType,
+} from '../../dist/core/notifications/types/notification.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { Interest, MatchingTraits } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
@@ -126,6 +130,12 @@ function makeService({
       calls.push(tx ? 'find in tx' : 'find');
       return Promise.resolve(stored.find((application) => application.id === id));
     }),
+    findBySessions: mock.fn<
+      (sessionIds: string[], statuses: ApplicationStatus[], tx?: Transaction) => Promise<Application[]>
+    >(() => {
+      calls.push('applications');
+      return Promise.resolve(stored);
+    }),
     markNoMatch: mock.fn<(ids: string[], tx: Transaction) => Promise<void>>(() => {
       calls.push('no match');
       return Promise.resolve();
@@ -162,6 +172,9 @@ function makeService({
         tx: Transaction,
       ) => Promise<undefined>
     >(() => Promise.resolve(undefined)),
+    notifyMany: mock.fn<(notifications: NewNotification[], tx: Transaction) => Promise<unknown[]>>(() =>
+      Promise.resolve([]),
+    ),
   };
   const transactions = { run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)) };
   const jobs = {
@@ -217,13 +230,24 @@ describe('MatchingService.onModuleInit', () => {
     assert.equal(name, 'matching.cutoff');
     assert.deepEqual(eventSessionsService.getByIds.mock.calls[0]?.arguments, [[CLOSED_SESSION_ID]]);
   });
+
+  test('handles the matching.remind job by reminding the applicants of its session', async () => {
+    const { service, jobs, eventSessionsService } = makeService();
+
+    service.onModuleInit();
+    const [name, handler] = jobs.register.mock.calls[2]?.arguments ?? [];
+    await handler?.({ id: 'job-3', name: 'matching.remind', payload: { sessionId: SESSION_ID } });
+
+    assert.equal(name, 'matching.remind');
+    assert.deepEqual(eventSessionsService.getByIds.mock.calls[0]?.arguments, [[SESSION_ID]]);
+  });
 });
 
 // matching.md, rules 2 and 3
 describe('MatchingService.scheduleRounds', () => {
   useFixedClock();
 
-  test('plans every round still to come of a new session and its cutoff at their time, in the transaction', async () => {
+  test('plans every round still to come of a new session, its reminder and its cutoff, in the transaction', async () => {
     const { service, jobs } = makeService();
 
     await service.scheduleRounds([{ ...SESSION, created: true }], TX);
@@ -237,6 +261,8 @@ describe('MatchingService.scheduleRounds', () => {
           '2026-10-24T17:00:00.000Z',
           '2026-10-25T11:00:00.000Z',
         ].map((runAt) => ['matching.round', { sessionId: SESSION_ID }, { runAt: new Date(runAt) }, TX]),
+        // FR-024: 3 hours before the start.
+        ['matching.remind', { sessionId: SESSION_ID }, { runAt: new Date('2026-10-25T14:00:00.000Z') }, TX],
         ['matching.cutoff', { sessionId: SESSION_ID }, { runAt: new Date(SESSION.cutoffAt) }, TX],
       ],
     );
@@ -251,18 +277,34 @@ describe('MatchingService.scheduleRounds', () => {
 
     assert.deepEqual(
       jobs.enqueue.mock.calls.map(({ arguments: [name] }) => name),
-      ['matching.round', 'matching.round', 'matching.cutoff'],
+      ['matching.round', 'matching.round', 'matching.remind', 'matching.cutoff'],
     );
   });
 
-  test('plans only the cutoff of a session past its last round', async () => {
+  test('plans only the reminder and the cutoff of a session past its last round', async () => {
     const { service, jobs } = makeService();
 
     await service.scheduleRounds([{ ...OPEN_SESSION, created: true }], TX);
 
     assert.deepEqual(
       jobs.enqueue.mock.calls.map(({ arguments: args }) => args),
-      [['matching.cutoff', { sessionId: OPEN_SESSION_ID }, { runAt: new Date(OPEN_SESSION.cutoffAt) }, TX]],
+      [
+        ['matching.remind', { sessionId: OPEN_SESSION_ID }, { runAt: new Date('2026-10-15T10:00:00.000Z') }, TX],
+        ['matching.cutoff', { sessionId: OPEN_SESSION_ID }, { runAt: new Date(OPEN_SESSION.cutoffAt) }, TX],
+      ],
+    );
+  });
+
+  test('skips the reminder of a session that starts within 3 hours', async () => {
+    const { service, jobs } = makeService();
+    // Starts 2 hours after NOW.
+    const soon: OpenedSession = { ...OPEN_SESSION, startsAt: '2026-10-15T11:00:00.000Z', created: true };
+
+    await service.scheduleRounds([soon], TX);
+
+    assert.deepEqual(
+      jobs.enqueue.mock.calls.map(({ arguments: [name] }) => name),
+      ['matching.cutoff'],
     );
   });
 
@@ -725,6 +767,66 @@ describe('MatchingService.closeSession', () => {
 
       assert.equal(transactions.run.mock.callCount(), 0);
       assert.equal(jobs.enqueue.mock.callCount(), 0);
+    });
+  }
+});
+
+// FR-024; notifications.md, rule 3
+describe('MatchingService.remindSession', () => {
+  useFixedClock();
+
+  /** Starts 2 hours after NOW, so its reminder is due. */
+  const DUE_SESSION: EventSession = { ...OPEN_SESSION, startsAt: '2026-10-15T11:00:00.000Z' };
+
+  function makeDueService(
+    stored: Application[] = [NEWCOMER, anApplication({ userId: OTHER_ACCOUNT_ID, status: 'paired' })],
+  ) {
+    const made = makeService({ stored });
+    made.eventSessionsService.getByIds.mock.mockImplementation(() =>
+      Promise.resolve(new Map([[OPEN_SESSION_ID, DUE_SESSION]])),
+    );
+    return made;
+  }
+
+  test('reminds every active application on the day, under the event lock, in one transaction', async () => {
+    const { service, calls, matchesRepository, applicationsRepository, notificationsService } = makeDueService();
+
+    await service.remindSession(OPEN_SESSION_ID);
+
+    assert.deepEqual(calls, ['lock', 'applications']);
+    assert.deepEqual(matchesRepository.lockEvent.mock.calls[0]?.arguments, [EVENT_ID, TX]);
+    assert.deepEqual(applicationsRepository.findBySessions.mock.calls[0]?.arguments, [
+      [OPEN_SESSION_ID],
+      ['in_pool', 'paired', 'paused'],
+      TX,
+    ]);
+    assert.deepEqual(notificationsService.notifyMany.mock.calls[0]?.arguments, [
+      [ACCOUNT_ID, OTHER_ACCOUNT_ID].map((userId) => ({
+        accountId: userId,
+        type: 'event_reminder',
+        payload: { eventId: EVENT_ID, applicationId: `application-of-${userId}`, startsAt: DUE_SESSION.startsAt },
+        dedupeKey: `event_reminder:${OPEN_SESSION_ID}:application-of-${userId}`,
+      })),
+      TX,
+    ]);
+  });
+
+  for (const { title, session } of [
+    { title: 'an unknown session', session: undefined },
+    { title: 'a cancelled session', session: { ...DUE_SESSION, status: 'cancelled' as const } },
+    { title: 'a session that started', session: { ...DUE_SESSION, startsAt: '2026-10-15T08:00:00.000Z' } },
+    { title: 'a session more than 3 hours away', session: { ...DUE_SESSION, startsAt: '2026-10-15T13:00:00.000Z' } },
+  ]) {
+    test(`reminds nobody of ${title}`, async () => {
+      const { service, eventSessionsService, transactions, notificationsService } = makeDueService();
+      eventSessionsService.getByIds.mock.mockImplementation(() =>
+        Promise.resolve(new Map(session ? [[OPEN_SESSION_ID, session]] : [])),
+      );
+
+      await service.remindSession(OPEN_SESSION_ID);
+
+      assert.equal(transactions.run.mock.callCount(), 0);
+      assert.equal(notificationsService.notifyMany.mock.callCount(), 0);
     });
   }
 });

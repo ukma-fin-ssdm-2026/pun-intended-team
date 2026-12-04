@@ -13,17 +13,18 @@ import { NotificationsService } from '../../notifications/services/notifications
 import { ProfilesService } from '../../profiles/services/profiles.service.ts';
 import { ApplicationsRepository } from '../repositories/applications.repository.ts';
 import { MatchesRepository } from '../repositories/matches.repository.ts';
-import type { Application, ApplicationStatus } from '../types/application.ts';
+import { ACTIVE_STATUSES, type Application, type ApplicationStatus } from '../types/application.ts';
 import { type Match, type MatchSource, PENDING_STATUSES } from '../types/match.ts';
 import type { Exclusion, Pairing, PoolMember } from '../types/matching.ts';
 import { instantCandidate } from './instant-match.ts';
 import { match } from './match.ts';
 import { openCandidate } from './open-match.ts';
-import { nextRoundAt, proposalValidUntil, roundTimes } from './rounds.ts';
+import { nextRoundAt, proposalValidUntil, reminderTime, roundTimes } from './rounds.ts';
 
 const ROUND_JOB = 'matching.round';
 const CUTOFF_JOB = 'matching.cutoff';
 const EXPIRE_JOB = 'matching.expire';
+const REMIND_JOB = 'matching.remind';
 
 /** The pool of an event as one matching step reads it under the lock. */
 interface Pool {
@@ -55,6 +56,7 @@ export class MatchingService implements OnModuleInit {
   onModuleInit(): void {
     this.jobs.register<{ sessionId: string }>(ROUND_JOB, ({ payload }) => this.runRound(payload.sessionId));
     this.jobs.register<{ sessionId: string }>(CUTOFF_JOB, ({ payload }) => this.closeSession(payload.sessionId));
+    this.jobs.register<{ sessionId: string }>(REMIND_JOB, ({ payload }) => this.remindSession(payload.sessionId));
   }
 
   /** Every match proposed so far, whatever its state. */
@@ -63,14 +65,18 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
-   * Plans the rounds and the cutoff of the sessions an application has just created, in its transaction (matching.md,
-   * rules 2 and 3).
+   * Plans the rounds, the reminder and the cutoff of the sessions an application has just created, in its transaction
+   * (matching.md, rules 2 and 3; FR-024). A reminder whose time has passed is skipped, as a round is.
    */
   async scheduleRounds(sessions: OpenedSession[], tx: Transaction): Promise<void> {
     const now = new Date();
     for (const session of sessions.filter(({ created }) => created)) {
       for (const runAt of roundTimes(session.startsAt, now)) {
         await this.jobs.enqueue(ROUND_JOB, { sessionId: session.id }, { runAt }, tx);
+      }
+      const remindAt = reminderTime(session.startsAt);
+      if (remindAt > now) {
+        await this.jobs.enqueue(REMIND_JOB, { sessionId: session.id }, { runAt: remindAt }, tx);
       }
       await this.jobs.enqueue(CUTOFF_JOB, { sessionId: session.id }, { runAt: new Date(session.cutoffAt) }, tx);
     }
@@ -215,6 +221,33 @@ export class MatchingService implements OnModuleInit {
       const now = new Date();
       await this.endWithNoMatch(
         waiting.filter(({ sessionIds }) => !sessionIds.some((id) => isOpenAt(days.get(id), now))),
+        tx,
+      );
+    });
+  }
+
+  /**
+   * The `matching.remind` job, 3 hours before the session starts (FR-024): every application still active on the day
+   * gets an `event_reminder`, in the inbox and by push. It reads the applications under the event lock, so one withdrawn
+   * or cancelled meanwhile, also with its event, is not reminded (notifications.md, rule 3). A cancelled session, one
+   * already under way and an early job do nothing; the dedupe key keeps a repeated job from telling anyone twice.
+   */
+  async remindSession(sessionId: string): Promise<void> {
+    const session = (await this.eventSessionsService.getByIds([sessionId])).get(sessionId);
+    const now = new Date();
+    if (session?.status !== 'scheduled' || reminderTime(session.startsAt) > now || new Date(session.startsAt) <= now) {
+      return;
+    }
+    await this.transactions.run(async (tx) => {
+      await this.matchesRepository.lockEvent(session.eventId, tx);
+      const applications = await this.applicationsRepository.findBySessions([sessionId], ACTIVE_STATUSES, tx);
+      await this.notificationsService.notifyMany(
+        applications.map(({ id, userId, eventId }) => ({
+          accountId: userId,
+          type: 'event_reminder',
+          payload: { eventId, applicationId: id, startsAt: session.startsAt },
+          dedupeKey: `event_reminder:${sessionId}:${id}`,
+        })),
         tx,
       );
     });

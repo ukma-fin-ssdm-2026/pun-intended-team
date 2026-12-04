@@ -312,6 +312,25 @@ describe('NotificationsService: the notifications.deliver handler', () => {
     });
   }
 
+  // FR-024
+  test('says in the event_reminder push that the event starts in 3 hours', async () => {
+    const mocks = makeService();
+    const stored = aNotification({
+      type: 'event_reminder',
+      payload: { eventId: 'e', applicationId: 'a', startsAt: '2026-10-15T17:00:00.000Z' },
+    });
+    mocks.repository.findById.mock.mockImplementation(() => Promise.resolve(stored));
+
+    await registeredHandler(mocks)(deliverJob);
+
+    const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
+    assert.ok(message);
+    assert.deepEqual(
+      { title: message.title, body: message.body },
+      { title: 'Скоро подія', body: 'Подія з твоєї заявки починається за 3 години.' },
+    );
+  });
+
   test('marks it skipped and pushes nothing when the account has no device', async () => {
     const mocks = makeService();
     const stored = withStoredNotification(mocks.repository, 'pending');

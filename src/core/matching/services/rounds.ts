@@ -5,6 +5,9 @@ import { DAY_MS, HOUR_MS } from '../../common/durations.ts';
 /** How long before a session starts each round pairs its pool (matching.md, policy). */
 const ROUND_OFFSETS_MS = [7 * DAY_MS, 3 * DAY_MS, DAY_MS, 6 * HOUR_MS];
 
+/** How long before a session starts its applicants are reminded of it (FR-024). */
+const REMINDER_OFFSET_MS = 3 * HOUR_MS;
+
 /** The longest a proposal waits for both answers (matching.md, rule 4). */
 const PROPOSAL_LIFETIME_MS = DAY_MS;
 
@@ -12,6 +15,11 @@ const PROPOSAL_LIFETIME_MS = DAY_MS;
 export function roundTimes(sessionStartsAt: Date | string, now: Date = new Date()): Date[] {
   const start = new Date(sessionStartsAt).getTime();
   return ROUND_OFFSETS_MS.map((offset) => new Date(start - offset)).filter((round) => round > now);
+}
+
+/** When the applicants of a session are reminded of it: 3 hours before it starts. */
+export function reminderTime(sessionStartsAt: Date | string): Date {
+  return new Date(new Date(sessionStartsAt).getTime() - REMINDER_OFFSET_MS);
 }
 
 /** The first round after `now`; undefined once the last round has run. */
