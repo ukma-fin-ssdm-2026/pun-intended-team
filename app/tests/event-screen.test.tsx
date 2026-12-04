@@ -35,7 +35,7 @@ jest.mock('@/hooks/use-profile', () => ({
 }));
 jest.mock('@/hooks/use-status-bar-style', () => ({ useStatusBarStyle: () => {} }));
 jest.mock('@/state/session', () => ({ useSession: () => ({ isGuest: false }) }));
-jest.mock('@/state/favorites', () => ({ useFavorite: () => false, toggleFavorite: () => {} }));
+jest.mock('@/hooks/use-favorites', () => ({ useFavorites: () => ({ isFavorite: () => false, toggle: () => {} }) }));
 
 // Over the 105 characters of the preview, so it is cut at the last word before them.
 const LONG_DESCRIPTION =
