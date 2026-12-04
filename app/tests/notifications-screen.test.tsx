@@ -16,10 +16,12 @@ import { setNotificationsState } from '@/state/notifications';
 type Notification = components['schemas']['Notification'];
 
 const mockRouter = { back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() };
+let mockParams: { request?: string } = {};
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => mockRouter,
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: () => {},
 }));
 // The real client signs requests through the session, which needs the device's push and secure storage.
@@ -84,6 +86,7 @@ const loaded = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
 });
 
 describe('NotificationsScreen', () => {
@@ -222,6 +225,17 @@ describe('NotificationsScreen', () => {
 
       expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/mutual', params: { request: 'r1' } });
       expect(screen.queryByText('Хоче піти з тобою')).toBeNull();
+    });
+
+    test('opens Д4 for the request of a tapped push', async () => {
+      jest.mocked(getListingRequest).mockReturnValue(loaded(aListingRequest()));
+      setNotificationsState({ status: 'loaded', notifications: [] });
+      mockParams = { request: 'r1' };
+
+      await render(<NotificationsScreen />);
+
+      expect(getListingRequest).toHaveBeenCalledWith('r1');
+      expect(screen.getByText('Хоче піти з тобою')).toBeTruthy();
     });
 
     test('opens 07 from an accepted notification', async () => {

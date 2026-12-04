@@ -1,6 +1,6 @@
 // Written with the help of Claude
 // AI Usage: notifications screen from the Figma "Т5 Сповіщення" frame, on the inbox from the API; reviewed by Daryna Halytska.
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatDateTime } from '@/dates';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
-import { notificationText, useNotificationsState, type Notification } from '@/state/notifications';
+import { notificationHref, notificationText, useNotificationsState, type Notification } from '@/state/notifications';
 import { colors, shadows } from '@/styles/tokens';
 
 // "01 Навігація": top padding 56 in the iPhone 14 frame, 9 px below its status bar.
@@ -35,15 +35,15 @@ const tiles: Record<Tone, { box: string; icon: string }> = {
   plain: { box: 'bg-surface-background', icon: colors.text.primary },
 };
 
-// The tile of each type, as in the Figma frame; the matching ones open the Метчі tab.
-const looks: Record<Notification['type'], { icon: IconName; tone: Tone; toMatches?: boolean }> = {
-  match_proposed: { icon: 'matches', tone: 'ink', toMatches: true },
-  match_mutual: { icon: 'check', tone: 'coral', toMatches: true },
-  respond_soon: { icon: 'bell', tone: 'ink', toMatches: true },
-  not_a_match: { icon: 'close', tone: 'plain', toMatches: true },
-  continue_matching: { icon: 'matches', tone: 'plain', toMatches: true },
-  removed_from_matching: { icon: 'close', tone: 'plain', toMatches: true },
-  no_match_found: { icon: 'close', tone: 'plain', toMatches: true },
+// The tile of each type, as in the Figma frame.
+const looks: Record<Notification['type'], { icon: IconName; tone: Tone }> = {
+  match_proposed: { icon: 'matches', tone: 'ink' },
+  match_mutual: { icon: 'check', tone: 'coral' },
+  respond_soon: { icon: 'bell', tone: 'ink' },
+  not_a_match: { icon: 'close', tone: 'plain' },
+  continue_matching: { icon: 'matches', tone: 'plain' },
+  removed_from_matching: { icon: 'close', tone: 'plain' },
+  no_match_found: { icon: 'close', tone: 'plain' },
   event_reminder: { icon: 'bell', tone: 'plain' },
   event_changed: { icon: 'calendar', tone: 'plain' },
   report_received: { icon: 'shield', tone: 'plain' },
@@ -103,8 +103,7 @@ export default function NotificationsScreen() {
   const toMutual = (id: string) => router.push({ pathname: '/mutual', params: { request: id } });
 
   // A request already accepted goes straight to 07; a pending or declined one opens Д4, read-only once declined.
-  const openRequest = async (id: string) => {
-    const result = await getListingRequest(id);
+  const showRequest = (id: string, result: Awaited<ReturnType<typeof getListingRequest>>) => {
     if (!result.ok) {
       show(
         result.status === 404
@@ -117,6 +116,7 @@ export default function NotificationsScreen() {
       setRequest(result.data);
     }
   };
+  const openRequest = (id: string) => getListingRequest(id).then((result) => showRequest(id, result));
 
   const answer = async (choice: 'accept' | 'decline') => {
     if (!request) return;
@@ -133,25 +133,23 @@ export default function NotificationsScreen() {
     else show({ title: 'Запит відхилено', note: `${request.requester.displayName} не отримає сповіщення` });
   };
 
+  // A tapped push of a listing request opens the inbox with its sheet.
+  const { request: pushedRequest } = useLocalSearchParams<{ request?: string }>();
+  useEffect(() => {
+    if (pushedRequest) void openRequest(pushedRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushedRequest]);
+
   const open = (notification: Notification) => () => {
     void markNotificationRead(notification.id);
-    const { eventId, listingRequestId } = notification.payload;
-    // "No match found" and "continue matching?" open the search screen of their event, which shows what to do next;
-    // "removed from matching" opens the event, to apply again.
-    if (
-      (notification.type === 'no_match_found' || notification.type === 'continue_matching') &&
-      typeof eventId === 'string'
-    ) {
-      router.push({ pathname: '/events/[id]/search', params: { id: eventId } });
-    } else if (notification.type === 'removed_from_matching' && typeof eventId === 'string') {
-      router.push({ pathname: '/events/[id]', params: { id: eventId } });
-    } else if (notification.type === 'listing_request' && typeof listingRequestId === 'string') {
+    const { listingRequestId } = notification.payload;
+    if (notification.type === 'listing_request' && typeof listingRequestId === 'string') {
       void openRequest(listingRequestId);
-    } else if (notification.type === 'listing_request_accepted' && typeof listingRequestId === 'string') {
-      toMutual(listingRequestId);
-    } else if (looks[notification.type].toMatches) {
-      router.dismissTo('/matches');
+      return;
     }
+    const href = notificationHref(notification);
+    if (href === '/matches') router.dismissTo(href);
+    else if (href) router.push(href);
   };
 
   const notifications = inbox.notifications ?? [];

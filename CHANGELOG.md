@@ -10,6 +10,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - Matching after the last round: a user who asks for a match close to the event, or comes back after a decline, gets a proposal at once if someone suitable is still waiting. A user still without a match at the cutoff is told so and can pick another event or post a listing.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
 - Proposals that end unanswered: whoever accepted is matched again, and a user who did not answer is asked whether to keep searching, or leaves the search after a second unanswered proposal and can apply again.
+- A push also shows while the app is open, and tapping one opens what it is about: the Метчі tab, the event or the request.
 
 ## [1.2.0] - 2026-11-16
 

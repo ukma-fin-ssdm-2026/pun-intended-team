@@ -1,4 +1,6 @@
 // Written with the help of Claude
+import type { Href } from 'expo-router';
+
 import type { components } from '@/api/schema';
 import { createStore } from '@/state/store';
 
@@ -56,7 +58,7 @@ const texts: Record<Exclude<Notification['type'], ListingRequestType>, Text> = {
   continue_matching: { title: 'Шукати далі?', text: 'Пропозиція лишилася без відповіді. Продовжити пошук?' },
   removed_from_matching: {
     title: 'Пошук зупинено',
-    text: 'Дві пропозиції лишилися без відповіді. Заявку можна подати знову.',
+    text: 'Ви залишили дві пропозиції без відповіді - так не робиться!( Пошук метчу можна розпочати ще раз',
   },
   no_match_found: { title: 'Метч не знайшовся', text: 'Цього разу компанії не знайшлося.' },
   event_reminder: { title: 'Нагадування', text: 'Скоро подія, на яку ти йдеш.' },
@@ -112,4 +114,34 @@ function eventChangedText(payload: Notification['payload']): Text {
     };
   }
   return { title: 'Розклад події змінився', text: 'Один із днів твоєї заявки скасовано. Перевір заявку.' };
+}
+
+// Without an event in the payload, every matching notification opens the Метчі tab.
+const MATCHING: Notification['type'][] = [
+  'match_proposed',
+  'match_mutual',
+  'respond_soon',
+  'not_a_match',
+  'continue_matching',
+  'removed_from_matching',
+  'no_match_found',
+];
+
+/**
+ * Where a notification leads, from its inbox row or its push. "No match found" and "continue matching?" open the search
+ * screen of their event, which says what to do next; "removed from matching" opens the event, to apply again. A listing
+ * request opens its sheet on the inbox.
+ */
+export function notificationHref({ type, payload: { eventId, listingRequestId } }: Notification): Href | undefined {
+  if (typeof eventId === 'string') {
+    if (type === 'no_match_found' || type === 'continue_matching') {
+      return { pathname: '/events/[id]/search', params: { id: eventId } };
+    }
+    if (type === 'removed_from_matching') return { pathname: '/events/[id]', params: { id: eventId } };
+  }
+  if (typeof listingRequestId === 'string') {
+    if (type === 'listing_request') return { pathname: '/notifications', params: { request: listingRequestId } };
+    if (type === 'listing_request_accepted') return { pathname: '/mutual', params: { request: listingRequestId } };
+  }
+  return MATCHING.includes(type) ? '/matches' : undefined;
 }
