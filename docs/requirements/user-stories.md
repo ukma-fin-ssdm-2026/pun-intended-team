@@ -2,7 +2,7 @@
 
 ## Stories
 
-### US-001: Organization posts an event
+### US-001: Organization Posts an Event
 
 **As an** organization/venue
 **I want to** post my own events
@@ -29,7 +29,7 @@
 
 ---
 
-### US-002: Organization edits or cancels an event
+### US-002: Organization Edits or Cancels an Event
 
 **As an** organization/venue
 **I want to** edit or cancel the events I posted
@@ -52,7 +52,7 @@
 
 ---
 
-### US-003: User fills in their profile
+### US-003: User Fills in Their Profile
 
 **As a** user,
 **I want to** be able to fill in my profile (age, description, photo, interests, communication format),
@@ -79,7 +79,7 @@
 
 ---
 
-### US-004: User browses and filters the event catalog
+### US-004: User Browses and Filters the Event Catalog
 
 **As a** user,
 **I want to** browse and filter the event catalog by category, date and location,
@@ -106,15 +106,17 @@
 
 ---
 
-### US-005: Administrator bans user
+### US-005: Administrator Bans a User
+
 **As an** administrator
-**I want to** ban user if necessary
-**so that** I can control misbehavior of app users
+**I want to** ban a user when necessary
+**so that** I can stop users who misbehave.
 
 **Acceptance Criteria:**
-1. **Given:** I am logged as administrator and see a report about a user<br>
+
+1. **Given:** I am logged in as an administrator and see a report about a user<br>
 	**When:** I review it and click "Ban"<br>
-	**Then:** user can't access app and their account is disabled
+	**Then:** the user can no longer access the app and their account is disabled
 
 **INVEST check:**
 
@@ -127,15 +129,17 @@
 
 ---
 
-### US-006: Administrator bans listing
+### US-006: Administrator Removes a Listing
+
 **As an** administrator
-**I want to** ban listings if necessary
-**so that** I can protect users from scam
+**I want to** remove listings when necessary
+**so that** I can protect users from scams.
 
 **Acceptance Criteria:**
-1. **Given:** I am logged in as administrator and see a report about listing<br>
+
+1. **Given:** I am logged in as an administrator and see a report about a listing<br>
 	**When:** I review it and click "Delete"<br>
-	**Then:** listing is deleted from catalog
+	**Then:** the listing is deleted from the catalog
 
 **INVEST check:**
 
@@ -148,7 +152,7 @@
 
 ---
 
-### US-007: User finds nearby events on a map
+### US-007: User Finds Nearby Events on a Map
 
 **As a** user,
 **I want to** open a map of my city and see the venues/places hosting events,
@@ -179,7 +183,7 @@
 
 ---
 
-### US-008: User reports another user's misbehavior
+### US-008: User Reports Another User's Misbehavior
 
 **As a** user,
 **I want to** report the misbehavior of another user,
@@ -206,7 +210,7 @@
 
 ---
 
-### US-009: User gets matched for an event
+### US-009: User Gets Matched for an Event
 
 **As a** user,
 **I want to** be matched with someone who has also picked the same event and shares the most interests with me,
@@ -249,7 +253,7 @@
 
 ---
 
-### US-010: User creates a listing looking for company
+### US-010: User Creates a Listing Looking for Company
 
 **As a** user,
 **I want to** create a listing describing an event or activity I want company for,
@@ -275,9 +279,7 @@
 - **Testable** - can be verified manually or with automated tests, same as US-001.
 
 ---
+
 ## AI Usage Note
-This document was written with the participation of Claude.
 
-US-001–US-008 were already in place before this round of edits; their acceptance criteria and INVEST checks were reviewed but not substantially changed.
-
-The scenario behind US-009 and US-010 — the propose/approve/decline sequence and the fallback options in US-009's AC4 — was specified by Oleh Moshenskyi. Claude drafted the story text, acceptance criteria and INVEST checks from that scenario, and revised US-009 twice more following review comments from Viktoriia Baran (contact details released only after mutual approval; the user is offered a choice instead of being forced to stay in the pool). The final wording was reviewed and approved by Oleh Moshenskyi.
+This document was written with Claude. Oleh Moshenskyi specified the scenario behind US-009 and US-010, including the propose, approve and decline sequence and the fallback options of US-009 AC4. Claude drafted their text, acceptance criteria and INVEST checks from it, and revised US-009 after review comments from Viktoriia Baran. Oleh Moshenskyi reviewed and approved the final wording.

@@ -47,7 +47,7 @@ A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gi
 **Event Catalog**
 - FR-006: The system shall display a catalog of upcoming events to any visitor, whether or not they are logged in. (US-004)
 - FR-007: The system shall allow a user to filter the event catalog by category, date, and location. (US-004)
-- FR-008: The system shall populate the event catalog with events retrieved from external listing services (e.g., Concert.ua, ArtWizard) in addition to direct organization posts.
+- FR-008: The system shall populate the event catalog with events retrieved from external listing services (e.g., ArtWizard, Karabas) in addition to direct organization posts.
 - FR-009: The system shall allow an organization to create and publish an event with title, category, date/time, location, and description. (US-001)
 - FR-010: The system shall validate all required event fields before publishing and display an error identifying any missing field. (US-001)
 - FR-011: The system shall allow an organization to edit or cancel an event it created and notify users who had selected that event. (US-002)
@@ -68,8 +68,8 @@ A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gi
 - FR-022: The system shall allow a user to browse existing listings. (US-010)
 
 **Notifications**
-- FR-023: The system shall notify a user when they receive a new match. (US-009) *Deferred: not built this semester ([#560](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/560)).*
-- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected. *Deferred: not built this semester ([#506](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/506)).*
+- FR-023: The system shall notify a user when they receive a new match. (US-009)
+- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected. *Deferred: not built this semester.*
 
 **Reporting & Moderation**
 - FR-025: The system shall allow a user to report another user's profile, selecting a reason and optionally a comment. (US-008)
@@ -206,7 +206,7 @@ Every message the user sees shall name what happened and what they can do next, 
 **MAIN-001**
 The API shall carry enough automated tests that a change breaking something else is caught before review rather than after merge.
 - *Fit criterion:* statement coverage ≥ 70% on the NestJS API, and ≥ 85% on the matching service, the authorization guards and the report/ban flow.
-- *Verification:* coverage report produced by the test job on every pull request; the threshold is configured in the test runner as a failing gate, not checked by eye.
+- *Verification:* coverage report produced by the `E2E tests` job of CI, which runs every test after a merge to `main` and before a staging publish; the threshold is configured in the test runner as a failing gate, not checked by eye.
 
 ### 4.6 Flexibility
 
@@ -221,7 +221,7 @@ The API shall hold no session or request state in memory, so that further instan
 - *Verification:* when scaling, run two API containers behind a round-robin proxy and execute the integration suite against the proxy.
 
 **FLEX-003**
-Adding or replacing an external event provider shall be confined to a single adapter, since it is not yet known whether Concert.ua or ArtWizard will give us an API.
+Adding or replacing an external event provider shall be confined to a single adapter.
 - *Fit criterion:* every provider sits behind one adapter interface; adding or replacing one changes only that adapter and its configuration, with zero changes in catalog, matching or UI code; imported records are normalized into our own event model.
 - *Verification:* write a second stub adapter and confirm the catalog serves it with no changes outside the adapter directory.
 
@@ -287,8 +287,5 @@ Reporting shall be reachable from every screen that shows another user, and a su
 - **OQ-004: How long does a match proposal stay open before it expires?** Affects UC-001 (A4). *Resolved:* 24 hours or until the next round starts, whichever comes first; after the last round, until the matching cutoff — see [matching](../architecture/mechanisms/matching.md) rule 4.
 
 ## AI Usage Note
-This document was written with the participation of Claude.
 
-**§2, §4, §5 and §6** are AI-generated wording, reviewed, edited and cut back by Viktoriia Baran. The non-functional requirements were rewritten from team notes into a uniform statement / fit criterion / verification form; the glossary, assumptions, constraints, risks and open questions were drafted from the rest of the document and then cut back manually to the project's actual scope.
-
-**§3** — FR-004, FR-005, FR-014, FR-015, FR-020, FR-032, FR-033 and the final sentence of FR-029 are AI-generated: they were extracted from §4 during the NFR review, where they had been recorded as qualities although they describe behaviour. FR-030 (admin statistics) and FR-031 (withdrawing from an event before a match) were suggested by Claude after a review of Project-Description.md surfaced them as missing from the initial functional requirements list, and were confirmed by Oleh. The rest of §3 reflects the feature scope and matching/listing behaviour defined by Oleh Moshenskyi from Project-Description.md and team discussion. Claude assisted with formalizing each feature into a numbered "shall" statement, grouping the list into subsections, and cross-checking it against user-stories.md for consistency. The final list was reviewed and edited by Oleh.
+This document was written with Claude. In §2 and §4 to §6, Claude rewrote the non-functional requirements from team notes into a statement, fit criterion and verification each, and drafted the glossary, assumptions, constraints, risks and open questions from the rest of the document; Viktoriia Baran reviewed, edited and cut them back to the project's scope. In §3, Oleh Moshenskyi defined the features from the project description and team discussion; Claude turned them into numbered "shall" statements, moved behaviour recorded in §4 into FRs, suggested FR-030 and FR-031 and cross-checked the list against the user stories. Oleh Moshenskyi reviewed and edited the final list.
