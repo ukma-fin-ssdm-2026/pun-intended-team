@@ -74,6 +74,7 @@ function makeService() {
     ),
     create: mock.fn((record: ListingRecord): Promise<Listing> => Promise.resolve({ id: LISTING_ID, ...record })),
     markRemoved: mock.fn(() => Promise.resolve()),
+    markAllRemoved: mock.fn(() => Promise.resolve()),
     findByIds: mock.fn((): Promise<Listing[]> => Promise.resolve([aListing({ status: 'removed' })])),
     setPhoto: mock.fn((_id: string, photoId: string | null) => Promise.resolve(aListing({ photoId }))),
   };
@@ -426,6 +427,16 @@ describe('ListingsService.removeReported', () => {
     await service.removeReported(LISTING_ID);
 
     assert.deepEqual(listingsRepository.markRemoved.mock.calls[0]?.arguments, [LISTING_ID]);
+  });
+});
+
+describe('ListingsService.removeAllOf', () => {
+  test("marks a banned author's listings as removed", async () => {
+    const { service, listingsRepository } = makeService();
+
+    await service.removeAllOf(ACCOUNT_ID);
+
+    assert.deepEqual(listingsRepository.markAllRemoved.mock.calls[0]?.arguments, [ACCOUNT_ID]);
   });
 });
 

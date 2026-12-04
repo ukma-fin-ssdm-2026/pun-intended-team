@@ -49,6 +49,10 @@ export class PrismaListingsRepository implements ListingsRepository {
     await this.prisma.listing.updateMany({ where: { id }, data: { status: 'removed' } });
   }
 
+  async markAllRemoved(authorId: string): Promise<void> {
+    await this.prisma.listing.updateMany({ where: { authorId, status: 'active' }, data: { status: 'removed' } });
+  }
+
   async setPhoto(id: string, imageId: string | null, tx?: Transaction): Promise<Listing> {
     return toListing(await clientOf(this.prisma, tx).listing.update({ where: { id }, data: { photoId: imageId } }));
   }
