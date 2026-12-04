@@ -103,7 +103,7 @@ Rebuild after adding a native package or changing `app.json`, `app.config.ts` or
 Both are for a browser on a computer, and the web app opens them in place of the app:
 
 - An administrator lands on `/admin` (reports, users, categories). In the phone app an administrator uses the app as anyone else, with no way into the panel.
-- An organization is an account of its own that has sent an organization request; it has no personal profile. It lands on `/organization` (its events, venues and settings); the phone app only asks it to open Nearby on a computer. An organization signs up through "Для організацій" next to "Продовжити як гість" on the web onboarding; after the date of birth it opens the request instead of the profile setup.
+- An organization is an account of its own that has sent an organization request; it has no personal profile. It lands on `/organization` (its events, venues and settings); the phone app only asks it to open Nearby on a computer. An organization signs up through "Для організацій" on the web onboarding: next to "Продовжити як гість" in a narrow window, in the header of the desktop landing page; after the date of birth it opens the request instead of the profile setup.
 - An administrator that also has an organization, e.g. a local test account, gets a link between the two panels.
 
 To make an account an administrator, see [Local database](../README.md#local-database) in the root README, then sign in again. Reports from the gallery's mock matches go to the usernames `maksym` and `olena`, so they reach the API only when an account has that username.
@@ -113,6 +113,7 @@ To make an account an administrator, see [Local database](../README.md#local-dat
 In a browser window at least 1024 px wide (`DESKTOP_MIN_WIDTH` in `src/hooks/use-is-desktop.ts`), the app follows the Figma "desktop" page; narrower windows and the phone apps keep the mobile layout. Resizing the window switches between them without a reload.
 
 - `src/components/desktop/desktop-shell.tsx` wraps the root stack. Its route table decides, per screen, whether the "Desktop / Шапка" header is shown above it, over its gradient, or by the screen itself, and how wide a narrow screen's column is. A new screen with a header gets a row there.
+- The onboarding is the one screen that is different on a desktop: a landing page with the В1–В3 content as sections, in place of the carousel.
 - Screens change their layout with `useIsDesktop()` and keep their state, API calls and hooks. Sheets and dialogs go through `Overlay`, which centers them on a desktop, so a new sheet built on `Sheet` needs nothing more.
 - A screen or modal without a desktop frame starts with a comment naming the frame its layout was derived from.
 - A layer that lets clicks through sets `pointerEvents` as a prop, not in `style`: react-native-web drops it from an inline style, and the layer then catches every click under it. ESLint enforces this.

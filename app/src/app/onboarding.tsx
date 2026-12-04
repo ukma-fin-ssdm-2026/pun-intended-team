@@ -18,10 +18,12 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { EventsCollage } from '@/components/onboarding/events-collage';
+import { LandingPage } from '@/components/onboarding/landing-page';
+import { rules, steps, type OnboardingLinks } from '@/components/onboarding/onboarding-content';
 import { Button } from '@/components/ui/button';
 import { CoralGradient } from '@/components/ui/coral-gradient';
 import { Glass } from '@/components/ui/glass';
-import { Icon, type IconName } from '@/components/ui/icon';
+import { Icon } from '@/components/ui/icon';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { setGuest } from '@/state/session';
@@ -32,37 +34,11 @@ const PAGES = 3;
 const ACTIONS_BOTTOM = 34;
 // В1's text sits 20 px above the step indicator.
 const INTRO_GAP = 20;
-// DВ1–DВ3: the collage fills the left half; the slides and their actions are a 440 px column on the right, with В1's
-// text and the actions centered in its height and the other slides' content standing on the actions.
-const DESKTOP_COLUMN = 440;
-// "00 Колаж подій" of DВ1 is В1's 600 px collage at 1.9 times the size, 60 px above the top of the window.
-const DESKTOP_COLLAGE_SCALE = 1.9;
-const DESKTOP_COLLAGE_TOP = -60;
-const COLLAGE_HEIGHT = 600;
-// "01 Перехід у фон" of DВ1.
-const DESKTOP_FADE = { top: 380, height: 520 };
-
-const steps: { icon: IconName; title: string; note: string; accent?: boolean }[] = [
-  { icon: 'home', title: '1. Обери подію', note: 'Концерти, виставки, лекції у твоєму місті' },
-  { icon: 'matches', title: '2. Що ти шукаєш?', note: 'Компанію на вечір, дружбу чи побачення' },
-  {
-    icon: 'check',
-    title: '3. Прийми метч',
-    note: 'Ми підберемо тобі найцікавішу компанію. Далі все в твоїх руках.',
-    accent: true,
-  },
-];
-
-const rules: { icon: IconName; text: string }[] = [
-  { icon: 'user', text: 'Лише для людей від 18 років' },
-  { icon: 'send', text: 'Твої контакти побачить лише взаємний метч' },
-  { icon: 'danger', text: 'Модератори стежать за порядком і реагують на кожну скаргу' },
-];
 
 // "01 Перехід у фон" of В1: the collage fades into the ink background by 60% of its 420 px.
-function CollageFade({ top = 300, height = 420 }: { top?: number; height?: number }) {
+function CollageFade() {
   return (
-    <Svg width="100%" height={height} pointerEvents="none" style={{ position: 'absolute', top, left: 0 }}>
+    <Svg width="100%" height={420} pointerEvents="none" style={{ position: 'absolute', top: 300, left: 0 }}>
       <Defs>
         <LinearGradient id="onboarding-fade" x1="0" y1="0" x2="0" y2="1">
           <Stop offset={0} stopColor={colors.brand.ink} stopOpacity={0} />
@@ -74,14 +50,10 @@ function CollageFade({ top = 300, height = 420 }: { top?: number; height?: numbe
   );
 }
 
-type ActionsProps = {
+type ActionsProps = OnboardingLinks & {
   page: number;
   onDot: (page: number) => void;
   onNext: () => void;
-  onSignUp: () => void;
-  onSignIn: () => void;
-  onGuest: () => void;
-  onOrganizations: () => void;
   // The space under the actions.
   bottom: number;
   // The height of the actions without the space under them.
@@ -147,25 +119,14 @@ function Actions({
   );
 }
 
-export default function OnboardingScreen() {
-  const router = useRouter();
-  const window = useWindowDimensions();
-  const isDesktop = useIsDesktop();
-  // The width of one slide: the screen's on a phone, the column's on a desktop.
-  const width = isDesktop ? DESKTOP_COLUMN : window.width;
+function Carousel(links: OnboardingLinks) {
+  const { width } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useSharedValue(0);
   const [page, setPage] = useState(0);
   const [actionsHeight, setActionsHeight] = useState(0);
-  const [introHeight, setIntroHeight] = useState(0);
   const insets = useSafeAreaInsets();
-  // "02 Дії" 34 px above the bottom of a phone; on a desktop, В1's text and the actions centered in the column.
-  const actionsBottom = isDesktop
-    ? Math.max(ACTIONS_BOTTOM, (window.height - introHeight - INTRO_GAP - actionsHeight) / 2)
-    : Math.max(ACTIONS_BOTTOM, insets.bottom);
-  // Where the slides' content ends: right above the actions.
-  const aboveActions = actionsBottom + actionsHeight + INTRO_GAP;
-  useStatusBarStyle('light');
+  const actionsBottom = Math.max(ACTIONS_BOTTOM, insets.bottom);
 
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.value = event.contentOffset.x;
@@ -192,8 +153,8 @@ export default function OnboardingScreen() {
 
   const goTo = (target: number) => scroll.current?.scrollTo({ x: target * width, animated: true });
 
-  const backgrounds = (
-    <>
+  return (
+    <View className="flex-1">
       <View className="absolute inset-0">
         <CoralGradient preset="screen" />
       </View>
@@ -203,11 +164,6 @@ export default function OnboardingScreen() {
           inkStyle,
         ]}
       />
-    </>
-  );
-
-  const pager = (
-    <>
       <Animated.ScrollView
         ref={scroll}
         horizontal
@@ -217,17 +173,11 @@ export default function OnboardingScreen() {
         scrollEventThrottle={16}
       >
         <View className="h-full overflow-hidden" style={{ width }}>
-          {/* On a desktop the collage is the left half instead. */}
-          {!isDesktop && (
-            <>
-              <EventsCollage />
-              <CollageFade />
-            </>
-          )}
+          <EventsCollage />
+          <CollageFade />
           <View
             className="absolute left-0 right-0 items-center gap-3 px-5"
-            style={{ bottom: aboveActions }}
-            onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)}
+            style={{ bottom: actionsBottom + actionsHeight + INTRO_GAP }}
           >
             <Text accessibilityRole="header" className="text-center font-inter-bold text-display text-text-on-dark">
               {'Обери подію,\nа ми знайдемо компанію'}
@@ -238,10 +188,7 @@ export default function OnboardingScreen() {
           </View>
         </View>
         <View className="h-full" style={{ width }}>
-          <View
-            className={`absolute left-0 right-0 gap-7 px-5 ${isDesktop ? '' : 'top-[130px]'}`}
-            style={isDesktop ? { bottom: aboveActions } : undefined}
-          >
+          <View className="absolute left-0 right-0 top-[130px] gap-7 px-5">
             <View className="gap-2">
               <Text accessibilityRole="header" className="font-inter-bold text-display text-text-on-dark">
                 Як це працює
@@ -251,7 +198,7 @@ export default function OnboardingScreen() {
               </Text>
             </View>
             <View className="gap-3">
-              {steps.map((step) => (
+              {steps.map((step, index) => (
                 <Glass
                   key={step.title}
                   className="py-4 pl-3.5 pr-4"
@@ -272,7 +219,7 @@ export default function OnboardingScreen() {
                       />
                     </View>
                     <View className="flex-1 gap-[3px]">
-                      <Text className="font-inter-semibold text-title text-text-on-dark">{step.title}</Text>
+                      <Text className="font-inter-semibold text-title text-text-on-dark">{`${index + 1}. ${step.title}`}</Text>
                       <Text className="font-inter text-caption text-text-on-dark-muted">{step.note}</Text>
                     </View>
                   </View>
@@ -283,10 +230,7 @@ export default function OnboardingScreen() {
         </View>
 
         <View className="h-full" style={{ width }}>
-          <View
-            className={`absolute left-0 right-0 items-center gap-7 px-5 ${isDesktop ? '' : 'top-[150px]'}`}
-            style={isDesktop ? { bottom: aboveActions } : undefined}
-          >
+          <View className="absolute left-0 right-0 top-[150px] items-center gap-7 px-5">
             <View className="size-[120px] items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08]">
               <View
                 className="size-[76px] items-center justify-center rounded-full bg-brand-coral"
@@ -311,70 +255,40 @@ export default function OnboardingScreen() {
           </View>
         </View>
       </Animated.ScrollView>
-    </>
-  );
-
-  const actions = (
-    <>
       <Actions
+        {...links}
         page={page}
         onDot={goTo}
         onNext={() => goTo(page + 1)}
-        onSignUp={() => router.push('/sign-up')}
-        onSignIn={() => router.push('/sign-in')}
-        // A guest starts a new history on the catalog (01.2).
-        onGuest={() => {
-          setGuest(true);
-          if (router.canDismiss()) router.dismissAll();
-          router.replace('/');
-        }}
-        onOrganizations={() => router.push('/for-organizations')}
         bottom={actionsBottom}
         onHeight={setActionsHeight}
       />
-    </>
+    </View>
   );
+}
 
-  if (isDesktop) {
-    return (
-      <View className="flex-1 flex-row bg-brand-ink">
-        <Stack.Screen options={{ headerShown: false }} />
-        <View className="flex-1 overflow-hidden">
-          <View
-            className="absolute left-0 right-0"
-            style={{
-              top: DESKTOP_COLLAGE_TOP + (COLLAGE_HEIGHT * (DESKTOP_COLLAGE_SCALE - 1)) / 2,
-              height: COLLAGE_HEIGHT,
-              transform: [{ scale: DESKTOP_COLLAGE_SCALE }],
-            }}
-          >
-            <EventsCollage width={window.width / 2} />
-          </View>
-          <CollageFade {...DESKTOP_FADE} />
-          <View className="absolute bottom-[106px] left-16 right-16 gap-4">
-            <Text className="font-logo text-desktop-logo text-text-on-dark">Nearby</Text>
-            <Text className="max-w-[560px] font-inter-bold text-desktop-h1 tracking-[-0.16px] text-text-on-dark">
-              Знаходь компанію на концерти, виставки й лекції у своєму місті
-            </Text>
-          </View>
-        </View>
-        <View className="flex-1 items-center justify-center overflow-hidden">
-          {backgrounds}
-          <View style={{ width: DESKTOP_COLUMN, height: window.height }}>
-            {pager}
-            {actions}
-          </View>
-        </View>
-      </View>
-    );
-  }
+// A phone gets the В1–В3 carousel, a computer's browser the same content as a landing page.
+export default function OnboardingScreen() {
+  const router = useRouter();
+  const isDesktop = useIsDesktop();
+  useStatusBarStyle('light');
+
+  const links: OnboardingLinks = {
+    onSignUp: () => router.push('/sign-up'),
+    onSignIn: () => router.push('/sign-in'),
+    // A guest starts a new history on the catalog (01.2).
+    onGuest: () => {
+      setGuest(true);
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/');
+    },
+    onOrganizations: () => router.push('/for-organizations'),
+  };
 
   return (
-    <View className="flex-1">
+    <>
       <Stack.Screen options={{ headerShown: false }} />
-      {backgrounds}
-      {pager}
-      {actions}
-    </View>
+      {isDesktop ? <LandingPage {...links} /> : <Carousel {...links} />}
+    </>
   );
 }
