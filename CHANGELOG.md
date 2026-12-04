@@ -6,6 +6,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 
 ### Added
 
+- Rate limits on every endpoint but `/health`: 100 requests a minute per guest or account and 1000 per IP address, answered with `429 RATE_LIMITED` and `Retry-After`; the app says «Забагато запитів» and to try again in a minute.
 - Matching after the last round: a user who asks for a match close to the event, or comes back after a decline, gets a proposal at once if someone suitable is still waiting. A user still without a match at the cutoff is told so and can pick another event or post a listing.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
 

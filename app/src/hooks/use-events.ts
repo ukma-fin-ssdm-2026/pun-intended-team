@@ -98,15 +98,3 @@ export function useVenueEvents(venueId: string | undefined, query: EventQuery) {
   const venueQuery = { ...query, venueId };
   return useApiQuery(venueId ? JSON.stringify(venueQuery) : null, () => fetchPage(venueQuery, 0));
 }
-
-// The saved events: one request per id, since the catalog is not listed whole. An id the API does not return is left
-// out; the caller falls back to what it has.
-export function useEventsByIds(ids: string[]) {
-  const key = ids.length > 0 ? ids.join(',') : null;
-  return useApiQuery(key, async () => {
-    const results = await Promise.all(
-      ids.map((id) => call(() => apiClient.GET('/api/v1/events/{id}', { params: { path: { id } } }))),
-    );
-    return { ok: true as const, data: results.flatMap((result) => (result.ok ? [result.data] : [])) };
-  });
-}

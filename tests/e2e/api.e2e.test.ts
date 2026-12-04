@@ -733,12 +733,12 @@ interface AuditRecord {
   ip_address: string | null;
 }
 
-/** The audit log's records that match `where`, oldest first. */
+/** The audit log's records that match `where`, in the order of their actions. */
 function auditRecords(where: string, values: unknown[]): Promise<AuditRecord[]> {
   return withDatabase(async (client) => {
     const { rows } = await client.query<AuditRecord>(
       `SELECT actor_id, action, target_type, target_id, result, host(ip_address) AS ip_address
-       FROM audit_logs WHERE ${where} ORDER BY id`,
+       FROM audit_logs WHERE ${where} ORDER BY created_at, id`,
       values,
     );
     return rows;
@@ -865,6 +865,9 @@ before(async () => {
     JWT_KEYS_FILE: jwtKeysFile,
     GOOGLE_CLIENT_IDS: googleClientId,
     GOOGLE_JWKS_URL: `http://localhost:${jwksPort}/certs`,
+    // The suite sends thousands of requests from one address with a few tokens; the limits have tests of their own.
+    TOKEN_RATE_LIMIT_PER_MINUTE: '1000000',
+    IP_RATE_LIMIT_PER_MINUTE: '1000000',
     ALLOW_TEST_ADAPTERS: 'true',
     NOMINATIM_BASE_URL: `http://localhost:${nominatimPort}`,
     NOMINATIM_REQUEST_INTERVAL_MS: '0',
@@ -1339,6 +1342,88 @@ describe('Per-IP limit on the auth endpoints', () => {
     }
 
     assert.deepEqual(statuses, [200, 200, 200]);
+  });
+});
+
+// SEC-007, catalog-access.md rule 4: every endpoint but /health counts towards a limit per guest or account, and a
+// backstop per IP. APIs of their own with low limits, so the rest of the suite keeps its budget.
+function getFrom(api: { url: string }, path: string, token?: string): Promise<globalThis.Response> {
+  return fetch(api.url + path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+}
+
+// From the suite's own API, so getting a token does not count against the limited one.
+async function newGuestToken(): Promise<string> {
+  return (await call('POST', '/api/v1/auth/guest')).body.accessToken;
+}
+
+describe('Per-token limit on all endpoints', () => {
+  let limited: { child: ChildProcess; url: string };
+
+  before(async () => {
+    limited = await startApi({ TOKEN_RATE_LIMIT_PER_MINUTE: '3' });
+  });
+
+  after(() => {
+    limited?.child.kill();
+  });
+
+  test('refuses the fourth request of one guest within a minute, over different endpoints, with 429 and Retry-After', async () => {
+    const token = await newGuestToken();
+    await getFrom(limited, '/api/v1/events', token);
+    await getFrom(limited, '/api/v1/categories', token);
+    await getFrom(limited, '/api/v1/events?limit=1', token);
+
+    const res = await getFrom(limited, '/api/v1/categories', token);
+
+    assert.equal(res.status, 429);
+    assert.equal((await res.json()).error.code, 'RATE_LIMITED');
+    assert.ok(Number(res.headers.get('retry-after')) > 0, String(res.headers.get('retry-after')));
+  });
+
+  test('counts the account, not the access token, and gives another guest on the same address a limit of its own', async () => {
+    const account = await newProfile();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await getFrom(limited, '/api/v1/me/profile', account.token);
+    }
+    const renewed = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: account.refreshToken } });
+
+    const [accountRes, guestRes] = await Promise.all([
+      getFrom(limited, '/api/v1/categories', renewed.body.accessToken),
+      getFrom(limited, '/api/v1/categories', await newGuestToken()),
+    ]);
+
+    assert.equal(accountRes.status, 429);
+    assert.equal(guestRes.status, 200);
+  });
+});
+
+describe('Per-IP backstop on all endpoints', () => {
+  let limited: { child: ChildProcess; url: string };
+
+  before(async () => {
+    limited = await startApi({ IP_RATE_LIMIT_PER_MINUTE: '3' });
+  });
+
+  after(() => {
+    limited?.child.kill();
+  });
+
+  test('refuses the fourth request from one address within a minute, whatever the token', async () => {
+    const statuses = [];
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      statuses.push((await getFrom(limited, '/api/v1/categories', await newGuestToken())).status);
+    }
+
+    assert.deepEqual(statuses, [200, 200, 200, 429]);
+  });
+
+  test('never limits /health, which the deploy and the uptime checks poll, even past the backstop', async () => {
+    const statuses = [];
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      statuses.push((await getFrom(limited, '/health')).status);
+    }
+
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200]);
   });
 });
 
@@ -2199,6 +2284,142 @@ describe('GET /api/v1/me/events', () => {
 
   test('rejects a guest token with 401', async () => {
     assertRejected(await call('GET', '/api/v1/me/events', { token: tokens.guest }), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('PUT /api/v1/events/{id}/save', () => {
+  const saveEvent = (token: string, id = filmNight) => call('PUT', `/api/v1/events/${id}/save`, { token });
+
+  async function savedIds(token: string): Promise<string[]> {
+    const { rows } = await withDatabase((client) =>
+      client.query(`SELECT event_id FROM saved_events WHERE account_id = $1`, [accountIdOf(token)]),
+    );
+    return rows.map((row: { event_id: string }) => row.event_id);
+  }
+
+  test('saves the event for the caller only', async () => {
+    const { token } = await newAccount();
+    const { token: otherToken } = await newAccount();
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+    assert.deepEqual(await savedIds(otherToken), []);
+  });
+
+  test('saving again changes nothing', async () => {
+    const { token } = await newAccount();
+    await saveEvent(token);
+
+    const res = await saveEvent(token);
+
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('saving twice at once keeps one', async () => {
+    const { token } = await newAccount();
+
+    const results = await Promise.all([saveEvent(token), saveEvent(token)]);
+
+    assert.deepEqual(
+      results.map(({ status }) => status),
+      [204, 204],
+    );
+    assert.deepEqual(await savedIds(token), [filmNight]);
+  });
+
+  test('rejects an event that does not exist with 404', async () => {
+    assertRejected(await saveEvent(tokens.user, '00000000-0000-4000-8000-000000000000'), 404, 'NOT_FOUND');
+  });
+
+  test('rejects an id that is not a UUID with 400', async () => {
+    assertInvalid(await saveEvent(tokens.user, 'not-a-uuid'), 'params', 'id');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await saveEvent(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('DELETE /api/v1/events/{id}/save', () => {
+  const unsaveEvent = (token: string, id = filmNight) => call('DELETE', `/api/v1/events/${id}/save`, { token });
+
+  test('removes only the caller’s saved event, and removing again changes nothing', async () => {
+    const { token } = await newAccount();
+    const { token: otherToken } = await newAccount();
+    for (const owner of [token, otherToken]) {
+      await call('PUT', `/api/v1/events/${filmNight}/save`, { token: owner });
+    }
+
+    assert.equal((await unsaveEvent(token)).status, 204);
+    assert.equal((await unsaveEvent(token)).status, 204);
+
+    assert.deepEqual((await call('GET', '/api/v1/me/saved-events', { token })).body.items, []);
+    const other = await call('GET', '/api/v1/me/saved-events', { token: otherToken });
+    assert.equal(other.body.items.length, 1);
+  });
+
+  test('rejects an id that is not a UUID with 400', async () => {
+    assertInvalid(await unsaveEvent(tokens.user, 'not-a-uuid'), 'params', 'id');
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await unsaveEvent(tokens.guest), 401, 'UNAUTHENTICATED');
+  });
+});
+
+describe('GET /api/v1/me/saved-events', () => {
+  const listSaved = (token: string, query = '') => call('GET', `/api/v1/me/saved-events${query}`, { token });
+
+  test('is empty for a new account', async () => {
+    const { token } = await newAccount();
+
+    const res = await listSaved(token);
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body.items, []);
+  });
+
+  test('lists the last saved first, page by page', async () => {
+    const { token } = await newAccount();
+    for (const id of [filmNight, arsenalExhibition]) {
+      await call('PUT', `/api/v1/events/${id}/save`, { token });
+    }
+
+    const first = await listSaved(token, '?limit=1');
+    const second = await listSaved(token, '?limit=1&offset=1');
+
+    assert.equal(first.body.items[0].id, arsenalExhibition);
+    assert.equal(first.body.page.hasMore, true);
+    assert.equal(second.body.items[0].id, filmNight);
+    assert.equal(second.body.page.hasMore, false);
+  });
+
+  test('keeps cancelled and past events', async () => {
+    const { token } = await newAccount();
+    const past = await call('POST', '/api/v1/events', {
+      token: tokens.org,
+      body: { ...newEvent, startsAt: `${inDays(-1)}T19:00:00+03:00`, endsAt: `${inDays(-1)}T21:00:00+03:00` },
+    });
+    for (const id of [cancelledFilmEvent, past.body.id]) {
+      assert.equal((await call('PUT', `/api/v1/events/${id}/save`, { token })).status, 204);
+    }
+
+    const { body } = await listSaved(token);
+
+    assert.deepEqual(
+      body.items.map((event: { id: string; status: string }) => [event.id, event.status]),
+      [
+        [past.body.id, 'published'],
+        [cancelledFilmEvent, 'cancelled'],
+      ],
+    );
+  });
+
+  test('rejects a guest token with 401', async () => {
+    assertRejected(await listSaved(tokens.guest), 401, 'UNAUTHENTICATED');
   });
 });
 

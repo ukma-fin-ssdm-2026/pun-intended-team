@@ -10,7 +10,7 @@ Diagram: [ER diagram](uml/rendered/data-model.svg) (source: [`uml/data-model.pum
 |---|---|
 | Registration and sign-in | Account, AuthMethod, VerificationCode, RefreshToken |
 | User profile | Profile, Image, LinkedAccount, Interest, ProfileInterest |
-| Event catalog (organization posts + import) | Organization, Category, Venue, Event, EventSession, ImportRun, SkippedRecord |
+| Event catalog (organization posts + import) | Organization, Category, Venue, Event, EventSession, SavedEvent, ImportRun, SkippedRecord |
 | Event-based matching | Application, ApplicationSession, ApplicationAfterEventPlan, Match, Exclusion |
 | Contact exchange after a match | Account.contact_identifier, LinkedAccount, Match.status, ListingRequest.status, Profile.safety_notice |
 | Listings | Listing, ListingRequest, ListingLike, Image |
@@ -48,6 +48,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 | **Venue** | PK `id` | `name`, `address`, `latitude`, `longitude` (FR-012) — placed on the map by the organization, taken from the provider, or found by the geocoder for a provider that gives none, `source` (organization / import), `organization_id` FK (organization venues only) |
 | **Event** | PK `id` | `category_id` FK, `venue_id` FK, `organization_id` FK (null for imported), `source` (organization / import), `provider` and `external_id` (imported only, UK together — re-import updates the same row), `title`, `description`, `image_url` and `source_url` (imported only, nullable: the provider's image and event page, linked, never copied), `photo_id` FK → Image (UK, nullable: the cover an organization uploaded), `starts_at`, `start_time_known` (false for an imported event whose provider gives no time of day, an exhibition run without opening hours, so `starts_at` is a default 12:00 in Europe/Kyiv; true by default and for every organization event; ADR-006, decision 5), `ends_at` (FR-007 date filter; when a provider gives no end, the end of the start day in Europe/Kyiv, or of the last day of a run of shows), `end_time_known` (false for an imported event whose provider gives no end, so `ends_at` is that placeholder; true by default and for every organization event; ADR-006, decision 5), `price_min` and `price_max` (nullable integers, whole hryvnias: both null when the price is unknown, `price_min` alone for one price, `price_min` 0 without a higher `price_max` for a free event, both for a range; set by the organization or read from the provider, ADR-006, decision 12), `status` (published / cancelled) |
 | **EventSession** | PK `id` | `event_id` FK, `starts_at`, `status` (scheduled / cancelled); UK (`event_id`, `starts_at`). Matching rounds are anchored here ([matching](mechanisms/matching.md)). Created when the first user applies: one session for a single-day event, one per day for a multi-day event, at the time of day of `Event.starts_at` in Europe/Kyiv. A session is never moved: when its day starts at another time, its applications go to the session at the new time and it is `cancelled` ([matching](mechanisms/matching.md), rule 10). |
+| **SavedEvent** | PK (`account_id`, `event_id`) | both FK; an event a user saved, removed with the account or the event |
 
 ### import (CMP-03)
 
@@ -120,6 +121,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 | Category — Event, Category — Listing | 1 : 0..* | |
 | Venue — Event | 1 : 0..* | |
 | Event — EventSession | 1 : 0..* | none until someone applies |
+| Account — Event through SavedEvent | 0..* : 0..* | the events a user saved |
 | ImportRun — SkippedRecord | 1 : 0..* | |
 | Account — Application | 1 : 0..* | at most one active application per user and event |
 | Event — Application | 1 : 0..* | the event's applications |
@@ -190,7 +192,7 @@ Notation: **PK** primary key, **FK** foreign key, **UK** unique. Sensitivity mar
 | Push token | DeviceToken.push_token | P | never returned by the API |
 | IP address | AuditLog.ip_address | P | audit log retention (SEC-004, OQ-002) |
 
-**Not stored:** the user's location (the map centres on the device, FR-012), profile drafts (kept on the client, FR-004) and guest tokens (signed, verified without a lookup). Rate-limit counters are short-lived and kept in the memory of the API process (`@nestjs/throttler`, per IP on the auth endpoints); the planned catalog limits key them on the token as well as the IP ([catalog access](mechanisms/catalog-access.md), ADR-002). Account lockout is the only limit stored here.
+**Not stored:** the user's location (the map centres on the device, FR-012), profile drafts (kept on the client, FR-004) and guest tokens (signed, verified without a lookup). Rate-limit counters are short-lived and kept in the memory of the API process (`@nestjs/throttler`): per guest or account and per IP over all endpoints, and per IP on each auth endpoint ([catalog access](mechanisms/catalog-access.md), rule 4, ADR-002). Account lockout is the only limit stored here.
 
 ## AI Usage Note
 

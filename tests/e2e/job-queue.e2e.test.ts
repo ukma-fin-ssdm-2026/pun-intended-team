@@ -41,12 +41,12 @@ let admin: pg.Pool;
 
 /** What the handlers of one queue received, with the time each job arrived. */
 class Received {
-  readonly jobs: { payload: Payload; at: number }[] = [];
+  readonly jobs: { payload: Payload; at: number; enqueuedAt?: Date }[] = [];
   #waiting: { label: string; resolve: (at: number) => void }[] = [];
 
-  record(payload: Payload): void {
+  record(payload: Payload, enqueuedAt?: Date): void {
     const at = Date.now();
-    this.jobs.push({ payload, at });
+    this.jobs.push({ payload, at, enqueuedAt });
     for (const waiting of this.#waiting.filter(({ label }) => label === payload.label)) {
       waiting.resolve(at);
     }
@@ -118,7 +118,7 @@ before(async () => {
   queue = new PgBossJobQueue(process.env.MAIN_DATABASE_URL, { pollingIntervalSeconds: POLLING_INTERVAL_SECONDS });
   queue.register<Payload>(queueNames.committed, (job) => Promise.resolve(committed.record(job.payload)));
   queue.register<Payload>(queueNames.rolledBack, (job) => Promise.resolve(rolledBack.record(job.payload)));
-  queue.register<Payload>(queueNames.delayed, (job) => Promise.resolve(delayed.record(job.payload)));
+  queue.register<Payload>(queueNames.delayed, (job) => Promise.resolve(delayed.record(job.payload, job.enqueuedAt)));
   queue.register<Payload>(queueNames.batched, (job) => Promise.resolve(batched.record(job.payload)), {
     batchSize: BATCH_SIZE,
   });
@@ -211,6 +211,20 @@ describe('JobQueue.enqueue', () => {
     const arrivedAt = await delayed.arrival('delayed');
 
     assert.ok(arrivedAt - enqueuedAt >= delayMs, `ran after ${arrivedAt - enqueuedAt} ms`);
+  });
+
+  test('gives the handler the time the job was enqueued, not the time it ran', async () => {
+    const sentAt = Date.now();
+    await enqueueInTransaction(queueNames.delayed, { label: 'stamped' }, true, { delayMs: 2_000 });
+
+    await delayed.arrival('stamped');
+
+    const enqueuedAt = delayed.jobs.find(({ payload }) => payload.label === 'stamped')?.enqueuedAt;
+    assert.ok(enqueuedAt instanceof Date, String(enqueuedAt));
+    assert.ok(
+      Math.abs(enqueuedAt.getTime() - sentAt) < 1_000,
+      `enqueued ${enqueuedAt.getTime() - sentAt} ms after the call`,
+    );
   });
 
   test('does not run a job before its time', async () => {

@@ -147,6 +147,31 @@ export class PrismaEventsRepository implements EventsRepository {
       await clientOf(this.prisma, tx).event.update({ where: { id }, data: { photoId }, include: eventInclude }),
     );
   }
+
+  async save(accountId: string, eventId: string): Promise<void> {
+    await this.prisma.savedEvent.createMany({
+      data: [{ accountId, eventId }],
+      skipDuplicates: true,
+    });
+  }
+
+  async unsave(accountId: string, eventId: string): Promise<void> {
+    await this.prisma.savedEvent.deleteMany({ where: { accountId, eventId } });
+  }
+
+  async findSaved(accountId: string, { limit, offset }: PageRequest): Promise<Page<Event>> {
+    const rows = await this.prisma.savedEvent.findMany({
+      where: { accountId },
+      include: { event: { include: eventInclude } },
+      orderBy: [{ createdAt: 'desc' }, { eventId: 'asc' }],
+      skip: offset,
+      take: limit + 1,
+    });
+    return {
+      items: rows.slice(0, limit).map(({ event }) => toEvent(event)),
+      page: { limit, offset, hasMore: rows.length > limit },
+    };
+  }
 }
 
 const EARTH_RADIUS_KM = 6371;

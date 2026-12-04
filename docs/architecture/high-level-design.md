@@ -19,11 +19,11 @@ This section and the next describe the target design. The **Status** column says
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
 | CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 s (#562) |
-| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, to be verified with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance, and the check with 2 instances has not been run (#564) |
+| CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, checked with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance; checked with 2 instances on 2026-12-04 (#564) |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
 | EXT-01 | External event providers | ArtWizard, Karabas (Nominatim for geocoding) — source for CMP-03 ([ADR-006](decisions/ADR-006.md)). | built |
-| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS has no push yet (#563) |
+| EXT-02 | Expo Push | Push delivery for the notifications module. | partial — Android only; iOS push is deferred, it needs a paid Apple Developer account (#563) |
 | EXT-03 | TurboSMS | Verification codes by SMS (FR-005, SEC-008); see [authentication](mechanisms/authentication.md), rule 6. | built |
 | EXT-04 | Google | Sign-in with Google — ID token verification only (FR-001). | built |
 
@@ -118,7 +118,7 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders) | partial — immediate only; reminders (#506) |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
 | `user.banned` | moderation | matching | `userId` | immediate — withdraws applications, voids pending matches | not built — a ban ends the user's sessions and rounds skip banned users (FR-020), but their applications and pending matches stay (#558) |
-| `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
+| `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
 | `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | built |
 | `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built (#561) |
@@ -157,7 +157,7 @@ Each process connects with its own database role; the import role can write only
 
 ## 5. Architectural Invariants
 
-- CMP-02 holds no in-memory session or request state (FLEX-002)
+- CMP-02 holds no in-memory session or request state (FLEX-002); the rate-limit counts and the place cache are per instance
 - The instant-match path and the round job take the same per-event advisory lock before reading the pool, so a candidate is never claimed twice (FUNC-002); an application can wait on several days of one event
 - The round algorithm runs in a worker thread and never blocks request handling (PERF-001)
 - Authorization, age checks and contact reveals are enforced in CMP-02 only (SEC-001, SAFE-001, SAFE-002)
