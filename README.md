@@ -201,6 +201,7 @@ Documentation related to testing is located [here](docs/testing/), the test plan
 - [`debugging-log.md`](docs/testing/debugging-log.md) — the Lab 6 debugging challenge: a planted bug found by the tests, fixed and guarded by a regression test
 - [`test-plan.md`](docs/validation/test-plan.md) — scope, test levels, risks, test cases and exit criteria, with the k6 load test run (TC-10)
 - [`review-log.md`](docs/validation/review-log.md) — the Lab 7 peer review of the test plan by Whadio, what we changed after it, and the review of an AI-generated pull request
+- [`usability-session.md`](docs/validation/usability-session.md) — the moderated session with five first-time users for INTC-001 and INTC-002: results per participant and what to change
 
 <a id="reliability"></a>
 
