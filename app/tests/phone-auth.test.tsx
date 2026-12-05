@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { apiClient } from '@/api/client';
 import { publicClient } from '@/api/public-client';
 import { startSession } from '@/api/session';
 import NewPasswordScreen from '@/app/new-password';
@@ -31,7 +30,6 @@ jest.mock('@/api/public-client', () => ({
   ...jest.requireActual<typeof import('@/api/public-client')>('@/api/public-client'),
   publicClient: { POST: jest.fn() },
 }));
-jest.mock('@/api/client', () => ({ apiClient: { PUT: jest.fn() } }));
 jest.mock('@/api/session', () => ({ startSession: jest.fn() }));
 // Google's own sheet is native: the button hands back a token at once.
 jest.mock('@/components/auth/google-button', () => {
@@ -125,21 +123,17 @@ describe('VerifyCodeScreen (В6)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Підтвердити' }));
   }
 
-  test('verifies the code, finishes the registration with the date of birth and opens В4.2', async () => {
+  test('verifies the code, keeps the registration token and opens В4.2 without finishing the registration', async () => {
     startAuthFlow({ purpose: 'register', phone: PHONE, dateOfBirth: '2000-05-17' });
-    post()
-      .mockResolvedValueOnce(answer(200, { accessToken: 'registration', expiresIn: 900, tokenType: 'Bearer' }))
-      .mockResolvedValueOnce(answer(200, tokens));
+    post().mockResolvedValueOnce(answer(200, { accessToken: 'registration', expiresIn: 900, tokenType: 'Bearer' }));
 
     await enter('123456');
 
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/new-password'));
-    expect(post()).toHaveBeenNthCalledWith(1, '/api/v1/auth/verify', { body: { phone: PHONE, code: '123456' } });
-    expect(post()).toHaveBeenNthCalledWith(2, '/api/v1/auth/complete-registration', {
-      body: { dateOfBirth: '2000-05-17' },
-      headers: { Authorization: 'Bearer registration' },
-    });
-    expect(startSession).toHaveBeenCalledWith(tokens);
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/new-password'));
+    expect(post()).toHaveBeenCalledTimes(1);
+    expect(post()).toHaveBeenCalledWith('/api/v1/auth/verify', { body: { phone: PHONE, code: '123456' } });
+    expect(getAuthFlow().registrationToken).toBe('registration');
+    expect(startSession).not.toHaveBeenCalled();
   });
 
   test('shows a wrong code under the cells', async () => {
@@ -171,19 +165,40 @@ describe('NewPasswordScreen (В4.2)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Далі' }));
   }
 
-  test('sets the first password, then opens the profile steps', async () => {
-    startAuthFlow({ purpose: 'register', phone: PHONE });
-    jest.mocked(apiClient.PUT).mockResolvedValue(answer(204));
+  const registering = {
+    purpose: 'register',
+    phone: PHONE,
+    dateOfBirth: '2000-05-17',
+    registrationToken: 'registration',
+  };
+
+  test('finishes the registration with the date of birth and the password, then opens the profile steps', async () => {
+    startAuthFlow({ ...registering, purpose: 'register' });
+    post().mockResolvedValue(answer(200, tokens));
 
     await setPassword();
 
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/profile-setup'));
-    expect(apiClient.PUT).toHaveBeenCalledWith('/api/v1/me/password', { body: { password: 'long password 1' } });
+    expect(post()).toHaveBeenCalledWith('/api/v1/auth/complete-registration', {
+      body: { dateOfBirth: '2000-05-17', password: 'long password 1' },
+      headers: { Authorization: 'Bearer registration' },
+    });
+    expect(startSession).toHaveBeenCalledWith(tokens);
+  });
+
+  test('shows an underage refusal and does not sign in', async () => {
+    startAuthFlow({ ...registering, purpose: 'register' });
+    post().mockResolvedValue(answer(422, undefined, 'UNDERAGE'));
+
+    await setPassword();
+
+    expect(await screen.findByText(messages.underage)).toBeTruthy();
+    expect(startSession).not.toHaveBeenCalled();
   });
 
   test("opens an organization's request instead of the profile steps", async () => {
-    startAuthFlow({ purpose: 'register', phone: PHONE, forOrganization: true });
-    jest.mocked(apiClient.PUT).mockResolvedValue(answer(204));
+    startAuthFlow({ ...registering, purpose: 'register', forOrganization: true });
+    post().mockResolvedValue(answer(200, tokens));
 
     await setPassword();
 

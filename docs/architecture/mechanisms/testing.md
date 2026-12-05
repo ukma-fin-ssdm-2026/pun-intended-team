@@ -2,22 +2,22 @@
 
 ## Decision
 
-Two test layers, each aimed at what the other cannot reach cheaply. Coverage measures only code that makes decisions when it runs: declarations run once on import and show 100% whether or not a test checks them.
+Two test layers, each aimed at what the other cannot reach cheaply, and reliability tests for failures of what the API depends on. Coverage measures only code that makes decisions when it runs: declarations run once on import and show 100% whether or not a test checks them.
 
 ## Rules
 
 1. **Unit tests** (`tests/unit/`) check business rules in `src/core/` and adapters with logic, with mocked ports. They take what an HTTP request cannot set up reliably: time limits, races, data errors and pure functions.
-2. **Integration tests** (`tests/e2e/`, despite the name) start the API and call it over HTTP, through every layer and the real database. Each run drops and creates a database of its own, `<database>_e2e`, migrates it and adds the accounts the stubs belong to and the profiles of the listings' authors, so no run sees rows of another. They check the HTTP contract: status codes, validation, access and response bodies.
+2. **Integration tests** (`tests/e2e/`, despite the name) start the API and call it over HTTP, through every layer and the real database. Each run drops and creates a database of its own, `<database>_e2e`, migrates it and adds its test data (accounts, profiles, organizations, venues, events and listings with fixed ids), so no run sees rows of another. They check the HTTP contract: status codes, validation, access and response bodies.
 
-   **Reliability tests** (`tests/reliability/`, `npm run test:reliability`) start the built API, or run the app's request code, against a fake dependency that misbehaves on purpose, such as a database that accepts the connection and never answers, and check that the code fails fast instead of hanging; others start the API with edge values of its settings. They need no database.
+   **Reliability tests** (`tests/reliability/`, `npm run test:reliability`) start the built API, or run the app's request code, against a fake dependency that misbehaves on purpose, such as a database that accepts the connection and never answers, and check that the code fails fast instead of hanging; others start the API with edge values of its settings. They need no database; CI runs them in a job of their own, also on pull requests.
 3. **Coverage scope** — measured:
 
    | Category | Files |
    |---|---|
-   | Business rules | `core/*/services/`, `core/common/kyiv-time.ts` |
-   | HTTP behaviour | `api/common/`: `endpoint.ts`, `auth.ts`, `api-exception.filter.ts`, `api-express-adapter.ts`, `security-headers.ts` |
+   | Business rules | `core/*/services/`, `core/common/` |
+   | HTTP behaviour | `api/common/`: `endpoint.ts`, `auth.ts`, `api-exception.filter.ts`, `api-express-adapter.ts`, `security-headers.ts`, the rate limits and their guards |
    | Controllers | `api/*/controllers/` |
-   | Adapters | `infra/auth/`, `infra/prisma/`, `infra/jobs/` |
+   | Adapters | `infra/`: database, job queue, tokens, push, SMS, images, geocoding and event providers |
 
    Left out:
 
@@ -33,13 +33,13 @@ Two test layers, each aimed at what the other cannot reach cheaply. Coverage mea
 
 4. **Left out is not untested.** Validation rules in schemas still get tests; coverage cannot show whether they have them.
 5. **Categories, not file names.** A new file falls under its category; a file that fits none is measured. The patterns are in [`mcr.config.mjs`](../../../mcr.config.mjs).
-6. **Thresholds** — a run of all tests (`npm run test:coverage`, in CI) fails below 90% of lines or 80% of branches. The unit report alone has no threshold. Coverage is raised with tests, not by leaving files out.
-7. **Reports are not committed** — `npm run test:coverage:unit` and `npm run test:coverage` write a single HTML file to `coverage/index.html`. The coverage gate fails the `E2E tests` job in CI, whose log prints the summary.
+6. **Thresholds** — a run of all tests (`npm run test:coverage`: unit, integration and reliability) fails below 90% of lines or 80% of branches. The unit report alone has no threshold. Coverage is raised with tests, not by leaving files out.
+7. **Reports are not committed** — `npm run test:coverage:unit` and `npm run test:coverage` write a single HTML file to `coverage/index.html`. The coverage gate fails the `E2E tests` job in CI, which runs on pushes to `main` and `staging`; its log prints the summary.
 
-### Writing a unit test
+### Writing a Unit Test
 
 8. **Layout** — one file per unit, named after it: `tests/unit/auth.service.test.ts`. The code under test and its types come from `dist/`, since Node cannot run the decorators in `src/`; the build writes declaration files next to the code. [`tests/tsconfig.json`](../../../tests/tsconfig.json) type-checks the tests. Values and builders shared by several files live in `tests/unit/fixtures/`; a fixture used by one file stays in it. A test file never imports another test file.
-9. **Inside a test file**, in this order: imports (`node:` modules, code from `dist/`, types from `src/`, fixtures), constants, builders, the mock factory `makeService()`, then one `describe` per method. Builders are named `aX()` or `anX()`, return the ordinary case and take overrides; a test overrides only what it is about, so the case it checks is visible in the test.
+9. **Inside a test file**, in this order: imports (`node:` modules, code and types from `dist/`, fixtures), constants, builders, the mock factory `makeService()`, then one `describe` per method. Builders are named `aX()` or `anX()`, return the ordinary case and take overrides; a test overrides only what it is about, so the case it checks is visible in the test.
 10. **Test data by layer:**
 
    | Code | Test data |

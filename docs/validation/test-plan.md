@@ -5,11 +5,12 @@
 - **Event catalog:** browsing and filtering events, and posting, validating, editing and cancelling them (FR-006, FR-007, FR-009 to FR-011).
 - **Listings:** creating and browsing listings (FR-021, FR-022).
 - **Organization verification:** requesting organization status, sending it again after a rejection, and the administrator's decision (FR-003).
-- **Moderation and statistics:** reporting a user or a listing, grouping the reports into cases, banning, removing the listing or dismissing, and the administrator's statistics (FR-025 to FR-028, FR-030).
+- **Moderation and statistics:** reporting a user or a listing, grouping the reports into cases, banning and what a ban ends, removing the listing or dismissing, and the administrator's statistics (FR-025 to FR-028, FR-030).
 - **Categories:** the public list and the admin endpoints (FR-029).
 - **Profile:** creating and editing the user's own profile (FR-002).
 - **Interest overlap:** the score of shared interests between two users (FR-017).
-- **Matching:** pairing by interest score in a round, the pairing rules and the contact reveal (FR-017, FR-019, FUNC-002, SEC-001); planned until matching is built.
+- **Matching:** applications, pairing by score in a round, the pairing rules, proposals and their expiry, and the contact reveal (FR-016 to FR-020, FUNC-001, FUNC-002, SEC-001).
+- **Match notifications:** a new proposal, a mutual match, a declined proposal and the reminder to respond (FR-023).
 - **Registration and sign-in** (critical path): the verification code, the age check, password sign-in and its lockout, and sign-out (FR-001, FR-005, SAFE-001, SEC-005, SEC-007, SEC-008).
 - **Event import:** taking a provider's events into the catalog, skipping records that cannot be mapped, keeping the last events when a run fails, and adding a provider behind one adapter (FR-008, FR-014, FR-015, FLEX-003).
 
@@ -18,21 +19,19 @@
 - **Code delivery from the messaging provider to the phone:** SEC-008 puts it outside our control, since it depends on the carrier; tests stop at the hand-over to the provider.
 - **The live external services** (TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
 - **The Expo client UI, beyond `app/tests/`:** the client's Jest tests cover single components and hooks; screens and navigation are not tested.
-- **Notifications of new matches** (FR-023): designed but not built yet; rows are added once they are implemented.
-- **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 2026-11-03 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
-- **The "last updated" notice of FR-014:** the client part is not built; TC-28 checks only that a failed run leaves the imported events as they were.
+- **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 3 November 2026 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
 - **Editing another user's profile:** there is no such request. The profile endpoints are `/me/profile` only, and the account comes from the access token; TC-34 covers a request without one.
 - **Keeping unsaved form values on the device** (INTC-003): client behaviour, part of the Expo client UI above.
 - **A limit on reports per user:** not built yet, so there is nothing to test; one user can raise a case's report count by reporting again.
 
 ## Test Levels
 
-On 3 December 2026 the unit level has 1723 API tests and 319 app tests, and the integration level 442 tests in `tests/e2e/` and 35 in `tests/reliability/` (the counts of `node --test` and Jest); the API has 85 operations.
+On 5 December 2026 the unit level had 1998 API tests and 466 app tests, and the integration level 537 tests in `tests/e2e/` and 45 in `tests/reliability/` (the counts of `node --test` and Jest). The API has 102 operations.
 
 | Level | Where |
 |---|---|
 | Unit | `tests/unit/`; the client's components and hooks in `app/tests/` (Jest) |
-| Integration | `tests/e2e/` |
+| Integration | `tests/e2e/`; `tests/reliability/` |
 | System | staging, planned |
 | Acceptance | deployed system, planned |
 
@@ -42,7 +41,7 @@ On 3 December 2026 the unit level has 1723 API tests and 319 app tests, and the 
 |---|---|---|
 | Dates are counted in UTC, not Kyiv time | Listings vanish or stay a day too long around midnight; ages are off by a day | TC-01, TC-02, TC-08 |
 | An inactive category is offered to users | New listings land in a category the admins have retired | TC-05, TC-06 |
-| The interest score is wrong | Poor matches once matching runs | TC-09 |
+| The interest score is wrong | Poor matches | TC-09 |
 | Listings are slow under load | Browsing is what most sessions do | TC-10 |
 | A dependency with a known vulnerability ships | An attack we could have prevented | TC-11 |
 | A round ignores the interest score | Users are paired with someone they share little with, although a better candidate was in the pool | TC-09, TC-13 |
@@ -62,8 +61,8 @@ On 3 December 2026 the unit level has 1723 API tests and 319 app tests, and the 
 
 Testing under this plan is complete when all of the following hold:
 
-- Every row for a feature that is built is **done** and passes in CI: the `CI passed` job is green on `main`.
-- Rows for features not built yet become due once the feature is implemented: TC-37 with the expiry of proposals. TC-10 is due now that staging exists; so far it has been run only locally.
+- Every row for a feature that is built is **done** and passes in CI: the `CI passed`, `E2E tests` and `Reliability tests` jobs are green on `main`.
+- TC-10 is due now that staging exists; so far it has been run only locally.
 - The coverage gate passes: at least 90% of lines and 80% of branches over all tests (`npm run test:coverage`, set in `mcr.config.mjs`).
 - No critical defect is open.
 
@@ -73,18 +72,18 @@ Testing under this plan is complete when all of the following hold:
 |---|---|---|---|---|---|---|---|
 | TC-01 | `ListingsService.create` | Unit | Negative | A listing dated yesterday is rejected and nothing is stored | Viktoriia Baran | FR-021 | done |
 | TC-02 | `POST /listings` | Integration | Negative | A listing with a past date is refused with `422` | Viktoriia Baran | FR-021 | done |
-| TC-03 | `POST /listings`, then `GET /listings` | Integration | Positive | US-010 AC1: a listing posted by one user is on a page of `GET /listings` for another user, with its title and author | Vlad Redchuk | FR-021, FR-022 | done |
-| TC-04 | `DELETE /listings/{id}`, then `GET /listings/{id}` | Integration | Negative | A listing its author removed is no longer returned: `GET /listings/{id}` answers `404` | Vlad Redchuk | FR-022 | done |
+| TC-03 | `POST /listings`, then `GET /listings` | Integration | Positive | US-010 AC1: a listing posted by one user is on a page of `GET /listings` for another user, with its title and author | Vladyslav Redchuk | FR-021, FR-022 | done |
+| TC-04 | `DELETE /listings/{id}`, then `GET /listings/{id}` | Integration | Negative | A listing its author removed is no longer returned: `GET /listings/{id}` answers `404` | Vladyslav Redchuk | FR-022 | done |
 | TC-05 | `CategoriesService.listActive` | Unit | Negative | Inactive categories are left out of the list | Daryna Halytska | FR-029 | done |
 | TC-06 | `GET /categories` | Integration | Negative | Inactive categories are left out of the public list | Viktoriia Baran | FR-029 | done |
 | TC-07 | `POST /admin/categories` | Integration | Positive | An admin adds a category; it is saved as active and answered with `201` | Viktoriia Baran | FR-029 | done |
 | TC-08 | `ageOn` | Unit | Positive | The birthday counts as a full year, and a 29 February birthday counts from 1 March | Viktoriia Baran | FR-002, SAFE-001 | done |
 | TC-09 | `interestOverlap` | Unit | Positive | The score is shared interests over all distinct interests; identical lists score 1, disjoint lists 0 | Daryna Halytska | FR-017 | done |
 | TC-10 | Listings under load (k6) | System | Positive | 500 concurrent sessions for 10 minutes on `GET /listings`: p95 ≤ 1000 ms, p99 ≤ 2000 ms, max ≤ 5000 ms | Daryna Halytska | FR-022, PERF-001 | planned |
-| TC-11 | Dependency audit in CI | System | Negative | `npm audit --audit-level=high` finds zero High and zero Critical advisories | Daryna Halytska | SEC-006 | done |
+| TC-11 | Dependency audit in CI | System | Negative | `npm audit --audit-level=high` finds zero High and zero Critical advisories in the API, `src/mcp/` and `tools/mcp-generator/` | Daryna Halytska | SEC-006 | done |
 | TC-12 | `POST /me/profile` | Integration | Positive | A new profile is answered with `201` and `Location: /api/v1/me/profile`, with no interests and `isComplete: false` | Oleh Moshenskyi | FR-002 | done |
 | TC-13 | Matching round over one event session | Integration | Positive | A new session gets its rounds at T-7d, T-3d, T-24h and T-6h; two applicants who score 0.7, too little for an instant match, wait in the pool, and the first round, run early, proposes them to each other | Viktoriia Baran | FR-017 | done |
-| TC-14 | `match(pool, exclusions, seed)` | Unit | Negative | Property test over generated pools: zero pairings where A → B without B → A, and zero users in two pairings of one round | Vlad Redchuk | FR-017, FUNC-002 | done |
+| TC-14 | `match(pool, exclusions, seed)` | Unit | Negative | Property test over generated pools: zero pairings where A → B without B → A, and zero users in two pairings of one round | Vladyslav Redchuk | FR-017, FUNC-002 | done |
 | TC-15 | Contact reveal | Integration | Negative | A contact request for a match with only one acceptance is answered with `404`, as if the match did not exist | Viktoriia Baran | FR-019, SEC-001 | done |
 | TC-16 | `AuthService.verify` | Unit | Negative | After 3 failed attempts even the right code is refused with `INVALID_CODE` and is not marked used | Viktoriia Baran | FR-005, SEC-008 | done |
 | TC-17 | `POST /auth/verify` | Integration | Negative | After 3 wrong codes the right code is refused with `422 INVALID_CODE` | Viktoriia Baran | FR-005, SEC-008 | done |
@@ -94,11 +93,11 @@ Testing under this plan is complete when all of the following hold:
 | TC-21 | `SessionsService.end` | Unit | Positive | Sign-out revokes the session with the current time as its revocation time | Viktoriia Baran | FR-001, SEC-005 | done |
 | TC-22 | `POST /auth/sign-out` | Integration | Negative | Sign-out answers `204`; then its access token gets `401` and its refresh token `401 INVALID_REFRESH_TOKEN`, while another session of the account still gets `200` | Viktoriia Baran | FR-001, SEC-005 | done |
 | TC-23 | `POST /auth/complete-registration` | Integration | Positive | Someone who turns 18 today is activated with `200`, and the returned access token reads listings with `200` | Viktoriia Baran | FR-001, FR-005, SAFE-001 | done |
-| TC-24 | `EventImportService.run` | Unit | Negative | Of two records, one the adapter cannot map is reported in `skipped` with its id and reason, and the other is still created | Oleh Moshenskyi | FR-015 | done |
-| TC-25 | `EventImportService.run` | Unit | Positive | A record whose event was saved before with the same fields is counted as `unchanged`; nothing is created or updated | Oleh Moshenskyi | FR-008 | done |
+| TC-24 | `EventImportService.importFrom` | Unit | Negative | Of two records, one the adapter cannot map is reported in `skipped` with its id and reason, and the other is still created | Oleh Moshenskyi | FR-015 | done |
+| TC-25 | `EventImportService.importFrom` | Unit | Positive | A record whose event was saved before with the same fields is counted as `unchanged`; nothing is created or updated | Oleh Moshenskyi | FR-008 | done |
 | TC-26 | Import into the catalog (in-memory repositories) | Unit | Positive | After one run of the Karabas adapter on the saved concerts page, `EventsService.list` returns its events with `source: import`, no organization and the Karabas page as `sourceUrl`; a second run reports 0 created, 0 updated, 20 unchanged | Oleh Moshenskyi | FR-008, FR-015 | done |
 | TC-27 | Second provider (FLEX-003) | Unit | Positive | A second adapter with its own id and record shape is imported and served by `EventsService.list`, with no change outside the adapter | Oleh Moshenskyi | FR-008, FLEX-003 | done |
-| TC-28 | `EventImportService.run` | Unit | Negative | When the provider's fetch fails, the run rejects and saves nothing, so the events of the last run stay in the catalog | Oleh Moshenskyi | FR-014, REL-003 | done |
+| TC-28 | `EventImportService.importFrom` | Unit | Negative | When the provider's fetch fails, the run rejects and saves nothing, so the events of the last run stay in the catalog | Oleh Moshenskyi | FR-014, REL-003 | done |
 | TC-29 | `npm run import:events`, then `GET /events` | Integration | Positive | Events imported by the import's own process are returned by `GET /events` next to organization events of the same day, with `source` `import` and `organization` | Oleh Moshenskyi | FR-008 | done |
 | TC-30 | `AuthService.completeRegistration` | Unit | Negative | Someone who turns 18 tomorrow, someone an hour before Kyiv midnight on their 18th birthday, and someone born on 29 February on 28 February are refused with `UNDERAGE`; the pending account is deleted and no session is started | Viktoriia Baran | FR-001, SAFE-001 | done |
 | TC-31 | `POST /auth/complete-registration` | Integration | Negative | Someone who turns 18 tomorrow is refused with `422 UNDERAGE` and gets no tokens; the registration is removed, so the same registration token then gets `404` | Viktoriia Baran | FR-001, SAFE-001 | done |
@@ -106,13 +105,13 @@ Testing under this plan is complete when all of the following hold:
 | TC-33 | `PATCH /me/profile` | Integration | Positive | Only the fields sent change, and a later `GET /me/profile` returns the new values while the fields not sent keep theirs | Oleh Moshenskyi | FR-002 | done |
 | TC-34 | `PATCH /me/profile` | Integration | Negative | No token gets `401`; an unknown `communicationFormat` or an empty body gets `400`; another user's username gets `409 USERNAME_TAKEN`; an account without a profile gets `404` | Oleh Moshenskyi | FR-002 | done |
 | TC-35 | `PUT /me/profile/interests` | Integration | Negative | A list with an unknown interest id is refused with `422 REFERENCE_NOT_FOUND`, and `GET /me/profile` still returns the interests from before | Oleh Moshenskyi | FR-002 | done |
-| TC-36 | `match(pool, exclusions, seed)` | Unit | Positive | 10 runs with the same pool and seed return the same pairings; two seeds order tied candidates differently | Vlad Redchuk | FR-017, FUNC-001 | done |
-| TC-37 | `match(pool, exclusions, seed)` | Unit | Negative | The user themselves, banned accounts, users they reported, and candidates declined or expired for this event are never proposed; a user with no candidate left stays in the pool unmatched | TBD | FR-018, FR-020 | planned |
+| TC-36 | `match(pool, exclusions, seed)` | Unit | Positive | 10 runs with the same pool and seed return the same pairings; two seeds order tied candidates differently | Vladyslav Redchuk | FR-017, FUNC-001 | done |
+| TC-37 | `match(pool, exclusions, seed)`, `MatchingService.matchOnApply` | Unit | Negative | `match` never pairs a user with themselves or an excluded pair, and a user with no candidate left stays in the pool unmatched; `matchOnApply` never proposes a banned account, a user the applicant reported or one they declined at this event. An expired pair is covered by TC-110 | Vladyslav Redchuk, Viktoriia Baran | FR-018, FR-020 | done |
 | TC-38 | Contact reveal | Integration | Positive | After both users accept the match, each gets the other's contact details with `200` | Viktoriia Baran | FR-019 | done |
 | TC-39 | Contact reveal | Integration | Negative | On a user's first match, a contact request before the safety notice is acknowledged returns no contact details, also when the API is called directly; after the acknowledgment the same request gets them | Viktoriia Baran | FR-032, SAFE-002 | done |
 | TC-40 | Matching under concurrent requests | Integration | Negative | Overlapping match requests that all rank the same candidate first: exactly one of them gets that candidate | Viktoriia Baran | FR-017, FUNC-002 | done |
 | TC-41 | `EventsService.list` | Unit | Positive | Without dates the catalog covers the Kyiv date of today to the end of the window; a start in the past and an end beyond the window are moved inside it; the category and venue filters are passed on unchanged | Viktoriia Baran | FR-006, FR-007 | done |
-| TC-42 | `GET /events` | Integration | Positive | A guest token, issued without signing in, gets `200` with a page of events | Vlad Redchuk | FR-006 | done |
+| TC-42 | `GET /events` | Integration | Positive | A guest token, issued without signing in, gets `200` with a page of events | Vladyslav Redchuk | FR-006 | done |
 | TC-43 | `EventsService.create` | Unit | Negative | An organization that is not verified, an account that is not an organization, an inactive category, and an unknown venue or one of another organization are refused, and nothing is saved | Viktoriia Baran | FR-009 | done |
 | TC-44 | `POST /events` | Integration | Positive | A verified organization publishes an event with `201` and `Location: /api/v1/events/{id}`; an organization that is not verified and a regular user get `422 ORGANIZATION_NOT_VERIFIED`, a guest `401` | Oleh Moshenskyi | FR-009 | done |
 | TC-45 | `CreateEventBody` | Unit | Negative | A body without any one of title, description, category, venue, start or end is rejected with one issue pointing at that field | Viktoriia Baran | FR-010 | done |
@@ -159,13 +158,13 @@ Testing under this plan is complete when all of the following hold:
 | TC-86 | `PUT /me/organization`, `POST /admin/organizations/{accountId}/approve`, `…/reject` | Integration | Negative | Deciding a request that is not pending, and a new request of a verified organization, get `409 CONFLICT`; the administrator's own request gets `409 CANNOT_DECIDE_OWN_REQUEST`; an unknown account `404`; an official link that is not `http` or `https` `400`; a user who is not an administrator `404`, a guest `401` | Oleh Moshenskyi | FR-003, SEC-001 | done |
 | TC-87 | Organization settings, admin Організації page (client) | Unit | Positive | The settings screen shows the status and sends the request, again after a rejection, adding `https://` to a bare site; a verified organization gets no button. The admin page approves a pending request after the confirmation and offers no decision on a verified one | Oleh Moshenskyi | FR-003 | done |
 | TC-88 | `sessionStart`, `sessionCutoff`, `EventSessionsService.open` | Unit | Negative | A single-day event has one session at its start, a multi-day event one per Kyiv day at its time of day, also across the clock change on 25 October; picked days open their sessions, soonest first and once each, and one day the event does not run on, or no day for a multi-day event, is `INVALID_SESSION_DAY` and opens none. The cutoff is an hour before a session starts, or 2 hours before a session of 3 hours or more ends; a cancelled event or session and a passed cutoff are refused and open no session | Viktoriia Baran | FR-016 | done |
-| TC-89 | `ApplicationsService` | Unit | Negative | An incomplete profile is refused before a session is opened; a second application to the event while one is `in_pool`, `paused` or `paired` is `ALREADY_APPLIED`, a withdrawn one allows a new one; the application lists its days, its `cutoffAt` is the last day's and its `nextRoundAt` the soonest of T-7d, T-3d, T-24h and T-6h on any of them. Withdraw takes `in_pool` and `paused`, changes nothing for `withdrawn`, and refuses other statuses and someone else's application | Viktoriia Baran | FR-016, FR-031 | done |
+| TC-89 | `ApplicationsService` | Unit | Negative | An incomplete profile is refused before a session is opened; a second application to the event while one is `in_pool`, `paused` or `paired` is `ALREADY_APPLIED`, a withdrawn one allows a new one; the application lists its days, its `cutoffAt` is the last day's and its `nextRoundAt` the soonest of T-7d, T-3d, T-24h and T-6h on any of them. Withdraw takes `in_pool`, `paused` and `paired`, changes nothing for `withdrawn`, and refuses other statuses and someone else's application | Viktoriia Baran | FR-016, FR-031 | done |
 | TC-90 | `POST /events/{id}/applications`, `GET /me/applications`, `GET /applications/{id}`, `POST /applications/{id}/withdraw` | Integration | Positive | Applying to a single-day event answers `201` with `Location`, the answers, `nextRoundAt` and `cutoffAt`, and to picked days of a multi-day event at their time, soonest first; a long event that has started takes an application. The list shows the active applications, soonest session first; a withdrawn application leaves it, withdrawing again changes nothing, and the user can apply again | Viktoriia Baran | FR-016, FR-031 | done |
 | TC-91 | `POST /events/{id}/applications`, `GET /applications/{id}`, `POST /applications/{id}/withdraw` | Integration | Negative | An incomplete profile or none gets `422 PROFILE_INCOMPLETE`; a cancelled event `422 EVENT_CANCELLED`; a short event within an hour of its start or started, and a long one ending within 2 hours, `422 APPLICATIONS_CLOSED`; a missing or wrong day, also next to a right one, `422 INVALID_SESSION_DAY` with nothing stored; an unknown event `404`; a second application to the event, also for another day, `409 ALREADY_APPLIED`, and of two sent at once only one is accepted; a day or plan given twice, or an unknown plan, `400`; someone else's application `404`; a guest `401` | Viktoriia Baran | FR-016, FR-031, SEC-001 | done |
 | TC-92 | Applications store, `changeAnswers`, session days (client) | Unit | Positive | The store keeps the active applications soonest first and drops a withdrawn one; new answers withdraw the application and apply again for the same day, and send the old answers again when the new ones are refused; the client's session days and cutoff match the API's; `matchingPhase` tells a coming round, open mode and a passed cutoff; an event without an end shows only its start | Viktoriia Baran | FR-016, FR-031 | done |
 | TC-93 | Map tab (client) | Unit | Positive | One pin per venue with its number of events; a pin opens the venue card and an event in it the event page; the search narrows the pins by event title or venue name; the next page is loaded while there is one; a failed load offers a retry; the map stays within Kyiv | Oleh Moshenskyi | FR-012, FR-013 | done |
 | TC-94 | Map tab on Android, iOS and the web, by hand | System | Positive | US-007 AC1–AC3: with location allowed the map is centred on the user, without it the whole city with all pins; a pin opens the venue's events and an event opens its page; the filters narrow the pins; the map cannot be moved out of Kyiv | Oleh Moshenskyi | FR-012, FR-013 | planned |
-| TC-95 | `pairScore`, `instantCandidate`, `roundTimes`, `proposalValidUntil`, `MatchingService` | Unit | Positive | The pair score weighs interests 0.7, with half credit for a shared heading, the kind of company 0.2 and the plans 0.1; dating pairs only with dating, and only users with a day in common. An instant match needs at least 0.8 and no better option for the candidate, and the best score is logged either way. A new session plans the rounds still to come; a proposal is valid for 24 h or until the next round on a shared day or the last shared day's cutoff, and its expiry is queued with it. Reading the pool, proposing and withdrawing take the event lock first | Viktoriia Baran | FR-017, FR-020, FUNC-002 | done |
+| TC-95 | `pairScore`, `instantCandidate`, `roundTimes`, `proposalValidUntil`, `MatchingService` | Unit | Positive | The pair score weighs interests 0.7, with half credit for a shared heading, the kind of company 0.2 and the plans 0.1; dating pairs only with dating, and only users with a day in common. An instant match needs at least 0.8 and no better option for the candidate. A new session plans the rounds still to come; a proposal is valid for 24 h or until the next round on a shared day or the last shared day's cutoff, and its expiry is queued with it. Reading the pool, proposing and withdrawing take the event lock first | Viktoriia Baran | FR-017, FR-020, FUNC-002 | done |
 | TC-96 | `GET /me/matches`, `GET /matches/{id}`, `POST /matches/{id}/accept`, `…/decline`, `POST /applications/{id}/withdraw` | Integration | Positive | A proposal shows the other user's public profile and answers without contacts; the first acceptance stays hidden from the other, and the second makes the match mutual. A decline returns both applications to the pool and keeps the pair apart at the event; withdrawing an application with a pending proposal cancels it and returns the other user to the pool | Viktoriia Baran | FR-019, FR-020, FR-031 | done |
 | TC-97 | `POST /matches/{id}/accept`, `…/decline`, `GET /matches/{id}`, `POST /applications/{id}/withdraw`, `POST /events/{id}/applications` | Integration | Negative | Accepting a declined match and declining a mutual one get `409 CONFLICT`, as does withdrawing an application with a mutual match; a match the caller is not part of is `404`; two users one of whom reported the other, and a banned user, are never proposed | Viktoriia Baran | FR-019, FR-020, SEC-001 | done |
 | TC-98 | Matches store, accept and decline (client) | Unit | Positive | The store keeps the matches soonest shared day first and drops a declined one; an answer puts in the match the API returned and has the applications loaded again, and a withdrawal has the matches loaded again | Viktoriia Baran | FR-019 | done |
@@ -177,14 +176,21 @@ Testing under this plan is complete when all of the following hold:
 | TC-104 | Per-token limit on all endpoints | Integration | Negative | With the limit at 3, the fourth request of one guest within a minute, to any endpoint, gets `429 RATE_LIMITED` with `Retry-After`; an account keeps its count with a renewed access token, and another guest on the same address is served | Oleh Moshenskyi | SEC-007 | done |
 | TC-105 | Per-IP backstop on all endpoints | Integration | Negative | With the backstop at 3, the fourth request from one address within a minute gets `429` whatever its token, and `/health` is still served past it | Oleh Moshenskyi | SEC-007, REL-001 | done |
 | TC-106 | `failureMessage`, `failureSnackbar` (client) | Unit | Negative | A `429` says «Забагато запитів» and to try again in a minute; no connection and other failures keep their lines | Oleh Moshenskyi | SEC-007, INTC-004 | done |
-| TC-107 | `MatchingService.remindSession`, `scheduleRounds` | Unit | Positive | A new day gets a `matching.remind` job 3 hours before its start, or none when that time has passed; the job reminds every active application on the day in one transaction under the event lock, and nobody for a cancelled day, one under way or one more than 3 hours away | Vlad Redchuk | FR-024 | done |
-| TC-108 | `matching.remind` job | Integration | Negative | Of two applicants, the one still active gets `event_reminder` in the inbox when the job runs, and the one who withdrew gets nothing | Vlad Redchuk | FR-024 | done |
-
-Owners marked TBD are assigned when the team schedules the test.
+| TC-107 | `MatchingService`, `MatchesService`, `respondSoonAt`, `NotificationsService` | Unit | Positive | A proposal tells both users in its transaction, and so does the second acceptance; a decline tells only the other user. The reminder to respond is planned 4 hours before `validUntil`, halfway for a proposal under 8 hours, and reaches only whoever has not answered; a mutual, declined, cancelled or expired proposal gets none | Viktoriia Baran | FR-023 | done |
+| TC-108 | `POST /matches/{id}/accept`, `…/decline`, `matching.respond_soon`, `GET /me/notifications` | Integration | Positive | Both users of a proposal find `match_proposed` in their inbox and `match_mutual` once both accept; after a decline only the other finds `not_a_match`; the reminder job reaches only the user who has not accepted | Viktoriia Baran | FR-023 | done |
+| TC-109 | `MatchingService.expire`, `expireOverdue`, `ApplicationsService.resume` | Unit | Negative | An unanswered proposal expires under the event lock: a user who accepted returns to the pool and gets `not_a_match`, each user who did not answer is paused with `continue_matching`, or removed with `removed_from_matching` at the second strike, or ends with no match when no day is open; an answered proposal is left alone; the hourly sweep plans the expiry of proposals an hour overdue; resuming an application in the pool or paired changes nothing, and a removed, withdrawn, ended or cancelled one is refused | Viktoriia Baran | FR-020, FR-023 | done |
+| TC-110 | `matching.expire`, `POST /applications/{id}/resume`, `matching.cutoff` | Integration | Negative | After expiry the user who accepted is `in_pool` and the other `paused`, with the inbox items of each; the two are never proposed again; a resumed user's second unanswered proposal removes them and they may apply again with no strikes; a paused application ends `no_match` at the cutoff | Viktoriia Baran | FR-020, FR-023 | done |
+| TC-111 | `POST /admin/report-cases/{id}/ban`, then the `user.banned` job | Integration | Positive | UC-001 E3: the banned user's application is cancelled; a pending proposal and a mutual match are cancelled with `participant_banned`; the other user gets a `not_a_match` or `match_cancelled` notification, their contacts call gets `404` and their application is back in the pool | Viktoriia Baran | FR-027, FR-019, SEC-001 | done |
+| TC-112 | `BansService.handle` | Unit | Positive | Every active status of the banned user's application is cancelled, and every pending status of a proposal, whose other user is told `not_a_match`; a mutual match with a day ahead tells the other user `match_cancelled` and returns them to the pool, one whose days are past leaves their application as it is and tells no one; a mutual match of several days counts as ahead while one shared day is; the user is found on either side; each event is locked in a transaction of its own and its other users return to the pool as it finishes, so a later event that fails leaves no one behind; a repeated job changes nothing | Viktoriia Baran | FR-027 | done |
+| TC-113 | `POST /admin/report-cases/{id}/ban` | Integration | Positive | The banned user's listing leaves the feed and `GET /listings/{id}` answers `404`; their organization is `revoked`, its page answers `404`, and its event is `cancelled` and leaves the catalog | Viktoriia Baran | FR-027, FR-011 | done |
+| TC-114 | `POST /auth/complete-registration` | Integration | Positive | The password sent with the date of birth signs the new account in; a password shorter than 8 characters gets `400` and leaves the registration pending, so it can be finished | Vladyslav Redchuk | FR-001, FR-005 | done |
+| TC-115 | `NewPasswordScreen`, `VerifyCodeScreen` (client) | Unit | Positive | В6 only verifies the code and keeps the registration token; В4.2 finishes the registration with the date of birth and the password, then opens the profile steps; an underage refusal shows under the fields and does not sign in | Vladyslav Redchuk | FR-005, SAFE-001 | done |
+| TC-116 | `MatchingService.remindSession`, `scheduleRounds` | Unit | Positive | A new day gets a `matching.remind` job 3 hours before its start, or none when that time has passed; the job reminds every active application on the day in one transaction under the event lock, and nobody for a cancelled day, one under way or one more than 3 hours away | Vladyslav Redchuk | FR-024 | done |
+| TC-117 | `matching.remind` job | Integration | Negative | Of two applicants, the one still active gets `event_reminder` in the inbox when the job runs, and the one who withdrew gets nothing | Vladyslav Redchuk | FR-024 | done |
 
 ## Bonuses
 
-### Executable non-functional test: TC-10, local run
+### Executable Non-Functional Test: TC-10, Local Run
 
 TC-10 is an executable k6 script, [`tests/perf/listings.k6.js`](../../tests/perf/listings.k6.js). 500 virtual users (`constant-vus`) run for 10 minutes; each iteration calls `GET /api/v1/listings`, checks for `200` and waits 1 s. `setup()` checks the access token from `PERF_TOKEN`, the token of a Google sign-in, and shares it, since k6 cannot sign in with Google. The PERF-001 thresholds apply to the listings requests only, and k6 exits non-zero when one fails. It is not part of CI.
 
@@ -194,7 +200,7 @@ npm run build && npm start                # production build of the API on port 
 PERF_TOKEN=<access token> npm run test:perf   # k6 2.3.0 in Docker (grafana/k6) against http://host.docker.internal:4100
 ```
 
-Result of the run on 2026-10-24: **failed**, k6 exited with code 99.
+Result of the run on 24 October 2026: **failed**, k6 exited with code 99.
 
 | Metric | PERF-001 threshold | Measured | Result |
 |---|---|---|---|
@@ -212,7 +218,7 @@ The run made 215,260 requests, 357 a second. The slowest request, 30.01 s, was o
 - It is a local run, not the staging run PERF-001 asks for. k6 shared the CPU with the API, which adds to the measured times. TC-10 on staging stays planned.
 - At the time of the run, listings were served from the in-memory stub repository; only the session check of each request reached PostgreSQL. The result covers the HTTP layer, token validation and the session lookup, not database queries for listings.
 
-### State transition table: sign-in lockout
+### State Transition Table: Sign-In Lockout
 
 SEC-007: 5 failed sign-ins for one account within 15 minutes lock it for 15 minutes. `afterSignIn` in [`sign-in-lockout.ts`](../../src/core/identity/services/sign-in-lockout.ts) returns the lockout state to save after each password sign-in.
 
@@ -233,9 +239,9 @@ States: **Clean**, no failures counted and no active lock; **Counting(n)**, n fa
 
 [`sign-in-lockout.test.ts`](../../tests/unit/sign-in-lockout.test.ts), "afterSignIn, state transitions", has one case per row, named by its ID, e.g. `T4: Counting(4) --wrong password inside the window--> Locked`. Guards are tested at their boundaries: T4 at the last millisecond of the window, T5 the moment it passes, T7 and T8 at the last millisecond of the lock, T9 and T10 the moment it ends. A password reset also sets Clean; it is outside this table, since it does not go through `afterSignIn`.
 
-### Tests as a specification for an agent: `match`
+### Tests as a Specification for an Agent: `match`
 
-The tests for `match(pool, exclusions, seed)`, the pairing of one matching round, were written in [`match.test.ts`](../../tests/unit/match.test.ts) and committed failing before the function existed. Claude Code then wrote [`match.ts`](../../src/core/matching/services/match.ts) until they passed. The code was reviewed with the Lab 7 AI code review checklist; the review is in the [review log](review-log.md).
+The tests for `match(pool, exclusions, seed)`, the pairing of one matching round, were written in [`match.test.ts`](../../tests/unit/match.test.ts) and committed failing before the function existed. Claude Code then wrote [`match.ts`](../../src/core/matching/services/match.ts) until they passed. The code was reviewed with the AI code review checklist; the review is in the [review log](review-log.md).
 
 | Commit | What it contains |
 |---|---|

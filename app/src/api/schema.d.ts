@@ -595,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Finish registration
-         * @description Last registration step: the date of birth. Activates the account and signs in; add a sign-in method next with `setPassword`. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
+         * @description Last registration step: the date of birth and the password. Activates the account with the password and signs in. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
          */
         post: operations["completeRegistration"];
         delete?: never;
@@ -1140,6 +1140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue matching after an unanswered proposal
+         * @description Put one of the caller’s paused applications back in the matching pool: the answer to "continue matching?" after a proposal the caller left unanswered. It may be matched at once, or end with no match when none of its days takes applications any more. Resuming an application already in the pool or paired changes nothing. Needs a signed-in account; a guest token gets 401.
+         */
+        post: operations["resumeApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{id}/dismiss": {
         parameters: {
             query?: never;
@@ -1391,7 +1411,7 @@ export interface paths {
         put?: never;
         /**
          * Ban the reported user
-         * @description Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
+         * @description Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. Their listings leave the feed, their organization is revoked and its events are cancelled, and their applications and matches are cancelled. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
          */
         post: operations["adminBanReportedUser"];
         delete?: never;
@@ -3065,7 +3085,8 @@ export interface components {
         };
         /**
          * @example {
-         *       "dateOfBirth": "2000-05-17"
+         *       "dateOfBirth": "2000-05-17",
+         *       "password": "a long passphrase"
          *     }
          */
         CompleteRegistrationBody: {
@@ -3074,6 +3095,8 @@ export interface components {
              * @description Checked on the server: at least 18 years old
              */
             dateOfBirth: string;
+            /** @description The password to sign in with the phone number, 8 to 128 characters */
+            password: string;
         };
         /**
          * @example {
@@ -4374,6 +4397,8 @@ export interface components {
          *           "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *           "type": "report_received",
          *           "payload": {},
+         *           "title": "Скаргу отримано",
+         *           "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *           "readAt": null,
          *           "createdAt": "2026-11-15T10:00:00.000Z"
          *         }
@@ -4395,6 +4420,8 @@ export interface components {
          *       "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *       "type": "report_received",
          *       "payload": {},
+         *       "title": "Скаргу отримано",
+         *       "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *       "readAt": null,
          *       "createdAt": "2026-11-15T10:00:00.000Z"
          *     }
@@ -4403,10 +4430,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             type: components["schemas"]["NotificationType"];
-            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s. `event_reminder`: `eventId`, `applicationId` and `startsAt`, the start of the day the reminder is for */
+            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s. `event_reminder`: `eventId`, `applicationId` and `startsAt`, the start of the day the reminder is for */
             payload: {
                 [key: string]: unknown;
             };
+            /** @description The title of the row, the same as its push, in Ukrainian */
+            title: string;
+            /** @description The line under the title, the same as the body of its push */
+            text: string;
             /**
              * Format: date-time
              * @description When the caller first marked it read; null while unread
@@ -4416,10 +4447,10 @@ export interface components {
             createdAt: string;
         };
         /**
-         * @description What the notification is about; the app picks the text by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
+         * @description What the notification is about; the app picks its icon and where a tap leads by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
          * @enum {string}
          */
-        NotificationType: "match_proposed" | "match_mutual" | "respond_soon" | "not_a_match" | "continue_matching" | "removed_from_matching" | "no_match_found" | "event_reminder" | "event_changed" | "report_received" | "listing_request" | "listing_request_accepted";
+        NotificationType: "match_proposed" | "match_mutual" | "respond_soon" | "not_a_match" | "match_cancelled" | "continue_matching" | "removed_from_matching" | "no_match_found" | "event_reminder" | "event_changed" | "report_received" | "listing_request" | "listing_request_accepted";
         /**
          * @description The push token of the device this session runs on
          * @example {
@@ -8197,6 +8228,65 @@ export interface operations {
                 };
             };
             /** @description `CONFLICT`: the application has a mutual match, or is no longer waiting in the pool or for an answer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resumeApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Application id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The application, as it is after matching */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description The request is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No access token, or an invalid or expired one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No application with this id, or it is not the caller’s own */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `CONFLICT`: the application is not paused, in the pool or paired. */
             409: {
                 headers: {
                     [name: string]: unknown;

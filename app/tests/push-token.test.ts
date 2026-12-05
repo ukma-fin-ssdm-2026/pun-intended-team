@@ -8,6 +8,7 @@ const PUSH_TOKEN = 'ExponentPushToken[device-1]';
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: 'granted' })),
   getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ type: 'expo', data: 'ExponentPushToken[device-1]' })),
@@ -20,7 +21,7 @@ jest.mock('expo-constants', () => ({
 jest.mock('@/api/client', () => ({ apiClient: { PUT: jest.fn(() => Promise.resolve({ response: { ok: true } })) } }));
 
 // Each test loads the modules afresh, with the platform it sets.
-function load(os: 'android' | 'ios' | 'web' = 'android') {
+function load(os: 'android' | 'ios' = 'android') {
   const { Platform } = require('react-native') as typeof import('react-native');
   jest.replaceProperty(Platform, 'OS', os);
   const notifications = require('expo-notifications') as Record<string, jest.Mock>;
@@ -36,6 +37,22 @@ beforeEach(() => {
 });
 
 describe('registerPushToken', () => {
+  test('shows a push that arrives while the app is open, as in the background', async () => {
+    const { registerPushToken, notifications } = load('android');
+
+    await registerPushToken();
+
+    const [[{ handleNotification }]] = notifications.setNotificationHandler.mock.calls as [
+      [{ handleNotification: () => Promise<unknown> }],
+    ];
+    await expect(handleNotification()).resolves.toEqual({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    });
+  });
+
   test('registers the Expo push token of this device with the API', async () => {
     const { registerPushToken, notifications, put } = load('android');
 
@@ -78,12 +95,15 @@ describe('registerPushToken', () => {
 
   // The web build shows the inbox without push.
   test('asks nothing and sends nothing on the web', async () => {
-    const { registerPushToken, notifications, put } = load('web');
+    const notifications = require('expo-notifications') as Record<string, jest.Mock>;
+    const { apiClient } = require('@/api/client') as { apiClient: { PUT: Call } };
+    const { registerPushToken } = require('@/api/push-token.web') as typeof import('@/api/push-token.web');
 
     await registerPushToken();
 
+    expect(notifications.setNotificationHandler).not.toHaveBeenCalled();
     expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
-    expect(put).not.toHaveBeenCalled();
+    expect(apiClient.PUT).not.toHaveBeenCalled();
   });
 
   test('settles without an error when the device gets no token, so sign-in goes on', async () => {
@@ -108,9 +128,10 @@ describe('registering after sign-in', () => {
 
   function loadSession() {
     jest.doMock('@/api/public-client', () => ({ publicClient: { POST: jest.fn() } }));
-    jest.doMock('@/api/push-token', () => ({ registerPushToken: jest.fn(() => Promise.resolve()) }));
     const session = require('@/api/session') as typeof import('@/api/session');
-    const { registerPushToken } = require('@/api/push-token') as { registerPushToken: jest.Mock };
+    // What the root layout does.
+    const registerPushToken = jest.fn();
+    session.whenSessionStarts(registerPushToken);
     const { publicClient } = require('@/api/public-client') as { publicClient: { POST: Post } };
     return { ...session, registerPushToken, post: publicClient.POST };
   }

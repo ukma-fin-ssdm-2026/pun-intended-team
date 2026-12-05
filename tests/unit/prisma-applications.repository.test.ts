@@ -210,6 +210,18 @@ describe('PrismaApplicationsRepository after an event change', () => {
   }
 });
 
+describe('PrismaApplicationsRepository.findByUser', () => {
+  test("reads the user's applications with one of the statuses, at any event", async () => {
+    const findMany = mock.fn<(args: unknown) => Promise<unknown>>(() => Promise.resolve([]));
+    const repository = new PrismaApplicationsRepository({ application: { findMany } } as unknown as PrismaService);
+
+    assert.deepEqual(await repository.findByUser(ACCOUNT_ID, ['in_pool', 'paired', 'paused']), []);
+
+    const { where } = findMany.mock.calls[0]?.arguments[0] as { where: unknown };
+    assert.deepEqual(where, { userId: ACCOUNT_ID, status: { in: ['in_pool', 'paired', 'paused'] } });
+  });
+});
+
 // FR-018
 describe('PrismaApplicationsRepository.findListed', () => {
   test('reads the applications with one of the statuses and those with no match not yet dismissed', async () => {
@@ -227,15 +239,64 @@ describe('PrismaApplicationsRepository.findListed', () => {
 });
 
 describe('PrismaApplicationsRepository.markNoMatch', () => {
-  test('moves only the applications still in the pool, in the transaction', async () => {
+  test('moves only the applications still in the pool or paused, in the transaction', async () => {
     const updateMany = mock.fn<(args: unknown) => Promise<unknown>>(() => Promise.resolve({ count: 1 }));
     const repository = new PrismaApplicationsRepository({} as unknown as PrismaService);
 
     await repository.markNoMatch(['a', 'b'], { application: { updateMany } } as unknown as Transaction);
 
     assert.deepEqual(updateMany.mock.calls[0]?.arguments[0], {
-      where: { id: { in: ['a', 'b'] }, status: 'in_pool' },
+      where: { id: { in: ['a', 'b'] }, status: { in: ['in_pool', 'paused'] } },
       data: { status: 'no_match' },
+    });
+  });
+});
+
+// matching.md, rule 6
+describe('PrismaApplicationsRepository.strike', () => {
+  test('strikes only the applications still paired, and removes those that reach the limit', async () => {
+    const application = {
+      findMany: mock.fn<(args: { where: unknown }) => Promise<unknown[]>>(({ where }) =>
+        Promise.resolve(
+          (where as { status?: string }).status === 'paired'
+            ? [{ id: 'a' }]
+            : [{ ...anApplicationRow([]), id: 'a', status: 'paused' }],
+        ),
+      ),
+      updateMany: mock.fn<(args: unknown) => Promise<unknown>>(() => Promise.resolve({ count: 1 })),
+    };
+    const repository = new PrismaApplicationsRepository({} as unknown as PrismaService);
+
+    const struck = await repository.strike(['a', 'b'], 2, { application } as unknown as Transaction);
+
+    assert.deepEqual(application.findMany.mock.calls[0]?.arguments[0].where, {
+      id: { in: ['a', 'b'] },
+      status: 'paired',
+    });
+    assert.deepEqual(
+      application.updateMany.mock.calls.map(({ arguments: [args] }) => args),
+      [
+        { where: { id: { in: ['a'] } }, data: { status: 'paused', noResponseCount: { increment: 1 } } },
+        { where: { id: { in: ['a'] }, noResponseCount: { gte: 2 } }, data: { status: 'removed' } },
+      ],
+    );
+    assert.deepEqual(application.findMany.mock.calls[1]?.arguments[0].where, { id: { in: ['a'] } });
+    assert.deepEqual(
+      struck.map(({ id, status }) => [id, status]),
+      [['a', 'paused']],
+    );
+  });
+});
+
+describe('PrismaApplicationsRepository.resume', () => {
+  test('puts only a paused application back in the pool', async () => {
+    const updateMany = mock.fn<(args: unknown) => Promise<{ count: number }>>(() => Promise.resolve({ count: 1 }));
+    const repository = new PrismaApplicationsRepository({ application: { updateMany } } as unknown as PrismaService);
+
+    assert.equal(await repository.resume('a'), true);
+    assert.deepEqual(updateMany.mock.calls[0]?.arguments[0], {
+      where: { id: 'a', status: 'paused' },
+      data: { status: 'in_pool' },
     });
   });
 });

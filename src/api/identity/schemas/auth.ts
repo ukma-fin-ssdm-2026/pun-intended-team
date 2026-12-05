@@ -31,11 +31,12 @@ export const VerifyBody = VerifyFields.meta({
 
 const CompleteRegistrationFields = z.strictObject({
   dateOfBirth: CalendarDate.describe('Checked on the server: at least 18 years old'),
+  password: NewPassword.describe('The password to sign in with the phone number, 8 to 128 characters'),
 });
 
 export const CompleteRegistrationBody = CompleteRegistrationFields.meta({
   id: 'CompleteRegistrationBody',
-  example: { dateOfBirth: '2000-05-17' },
+  example: { dateOfBirth: '2000-05-17', password: 'a long passphrase' },
 });
 
 // Not the rules for a new password, so a later rule change does not lock anyone out.

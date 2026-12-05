@@ -119,6 +119,35 @@ export class PrismaMatchesRepository implements MatchesRepository {
     });
   }
 
+  async expire(match: MatchRecord, userId: string, answeredId: string | undefined, tx: Transaction): Promise<void> {
+    const client = clientOf(this.prisma, tx);
+    await this.moveFrom(client, match.id, PENDING_STATUSES, { status: 'expired' });
+    const other = match.applicationA.userId === userId ? match.applicationB : match.applicationA;
+    await client.exclusion.create({
+      data: {
+        userId,
+        excludedUserId: other.userId,
+        eventId: match.eventId,
+        matchId: match.id,
+        reason: 'expired',
+      },
+    });
+    if (answeredId) {
+      await client.application.updateMany({
+        where: { id: answeredId, status: 'paired' },
+        data: { status: 'in_pool' },
+      });
+    }
+  }
+
+  async findOverdue(before: Date): Promise<string[]> {
+    const rows = await this.prisma.match.findMany({
+      where: { status: { in: PENDING_STATUSES }, validUntil: { lt: before } },
+      select: { id: true },
+    });
+    return rows.map(({ id }) => id);
+  }
+
   async cancelForWithdrawal(match: MatchRecord, applicationId: string, tx: Transaction): Promise<void> {
     const client = clientOf(this.prisma, tx);
     await this.moveFrom(client, match.id, PENDING_STATUSES, {
@@ -175,7 +204,12 @@ export class PrismaMatchesRepository implements MatchesRepository {
     });
   }
 
-  async cancelMutual(matches: MatchRecord[], reason: MatchCancelReason, tx: Transaction): Promise<void> {
+  async cancelMutual(
+    matches: MatchRecord[],
+    reason: MatchCancelReason,
+    tx: Transaction,
+    { returnToPool } = { returnToPool: true },
+  ): Promise<void> {
     if (matches.length === 0) {
       return;
     }
@@ -184,6 +218,9 @@ export class PrismaMatchesRepository implements MatchesRepository {
       where: { id: { in: matches.map(({ id }) => id) }, status: 'mutual' },
       data: { status: 'cancelled', cancelReason: reason },
     });
+    if (!returnToPool) {
+      return;
+    }
     await client.application.updateMany({
       where: {
         id: { in: matches.flatMap(({ applicationAId, applicationBId }) => [applicationAId, applicationBId]) },

@@ -7,8 +7,8 @@ Notes for AI agents working in this repository. Team rules are in [`TeamCharter.
 Nearby is a NestJS REST API (Node.js 26, see [`.nvmrc`](.nvmrc)) for a mobile app about going to events with new people. The product is described in [`Project-Description.md`](Project-Description.md), the API in [`docs/api/api-design.md`](docs/api/api-design.md).
 
 - `src/api/` — HTTP layer; `src/core/` — business logic, one folder per module; `src/infra/` — database and external services. See [Code Structure](docs/architecture/mechanisms/code-structure.md).
-- Accounts, sessions, categories, profiles, interests, events, venues, organizations, listings and report cases are stored in PostgreSQL through Prisma (`src/infra/prisma/`); `src/infra/stubs/` keeps only the import's in-memory stand-in for a unit test. Of matching, only the `match` algorithm is built; notifications are designed but not implemented.
-- `tests/e2e/` — end-to-end tests.
+- All data is stored in PostgreSQL through Prisma (`src/infra/prisma/`); `src/infra/stubs/` keeps only the import's in-memory stand-in for a unit test. Background jobs run on pg-boss. Matching and notifications (the inbox and Expo pushes) are built; every notification text is in [`notification-texts.ts`](src/core/notifications/services/notification-texts.ts).
+- `tests/unit/`, `tests/e2e/`, `tests/reliability/` — unit, end-to-end and fault-injection tests; `tests/perf/` — the k6 load test.
 - `src/mcp/` and `docs/api/openapi-generated.yaml` are generated; never edit them by hand.
 
 Code, comments, commits and docs are in English.
@@ -23,7 +23,7 @@ Code, comments, commits and docs are in English.
 
 ## Checks
 
-Run these before committing. CI runs the e2e tests, the spec check and the dependency audit; its `CI passed` job must be green to merge.
+Run these before committing. On a pull request, CI's `CI passed` job runs lint, formatting, types, the unit tests, the client checks, the spec check and the dependency audit, and must be green to merge; the reliability tests run there as a job of their own. The e2e tests run in CI only on a push to `main` or `staging`, so run them locally.
 
 ```bash
 npm run typecheck
@@ -31,6 +31,7 @@ npm run lint
 npm run format:check
 npm run test:unit
 npm run test:e2e
+npm run test:reliability
 npm run docs:generate   # after any API change; commit the updated spec, CI fails on a stale one
 (cd app && npm test)    # after any app change
 ```
@@ -71,7 +72,7 @@ Before changing code in one of these areas, read its mechanism in [`docs/archite
 
 ## MCP Server
 
-[`src/mcp/`](src/mcp/) is an [MCP](https://modelcontextprotocol.io/) server that exposes the API endpoints as tools. Endpoints declared with `mcp: false` in `@Endpoint` are left out: the auth endpoints, since an agent cannot use a token it gets back and `register` sends a code. It is generated from [`openapi-generated.yaml`](docs/api/openapi-generated.yaml) by [openapi-mcp-generator](https://github.com/harsha-iiiv/openapi-mcp-generator), pinned in [`tools/mcp-generator/`](tools/mcp-generator/). Tool names are the `operationId`s; descriptions and parameter docs come from the spec.
+[`src/mcp/`](src/mcp/) is an [MCP](https://modelcontextprotocol.io/) server that exposes the API endpoints as tools. Endpoints declared with `mcp: false` in `@Endpoint` are left out: the auth endpoints, since an agent cannot use a token it gets back and `register` sends a code; the push token endpoints, since an agent has no device; and the endpoints that upload a picture or return its bytes. It is generated from [`openapi-generated.yaml`](docs/api/openapi-generated.yaml) by [openapi-mcp-generator](https://github.com/harsha-iiiv/openapi-mcp-generator), pinned in [`tools/mcp-generator/`](tools/mcp-generator/). Tool names are the `operationId`s; descriptions and parameter docs come from the spec.
 
 Do not edit `src/mcp/` by hand. If an agent misreads a tool, fix the `summary`, `description` or `.describe()` in [`src/api/`](src/api/), then regenerate the spec and the server:
 
@@ -83,7 +84,7 @@ npm run mcp:build       # installs src/mcp/ dependencies and compiles to src/mcp
 
 `src/mcp/` is a separate Node project with its own `package.json` and lock file, and is excluded from the API's `tsconfig.json`. Each regeneration also changes the `Generated on` timestamp in `src/mcp/src/index.ts`.
 
-### Running it
+### Running It
 
 Start the API first with `npm run dev`. The MCP server talks over stdio and forwards each tool call to the API. Start it through [`tools/mcp-start.mjs`](tools/mcp-start.mjs), which gets a guest token from the API and renews it before it expires:
 
@@ -108,7 +109,7 @@ npx @modelcontextprotocol/inspector --cli node tools/mcp-start.mjs \
   --method tools/call --tool-name listEvents --tool-arg from=2026-10-15 to=2026-10-25
 ```
 
-### Connecting it to Claude Code
+### Connecting It to Claude Code
 
 [`.mcp.json`](.mcp.json) registers the server as `nearby-api` for everyone who opens the project in Claude Code, in the VS Code extension or the CLI. It starts `tools/mcp-start.mjs` from the project root (Claude Code sets `CLAUDE_PROJECT_DIR` for the server), which gets a guest token from the running API, so the file holds no secrets. Do not put real tokens in it.
 

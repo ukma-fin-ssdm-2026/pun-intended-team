@@ -11,6 +11,9 @@ const REMINDER_OFFSET_MS = 3 * HOUR_MS;
 /** The longest a proposal waits for both answers (matching.md, rule 4). */
 const PROPOSAL_LIFETIME_MS = DAY_MS;
 
+/** How long before a proposal ends its users are asked to respond (notifications.md, catalogue). */
+const RESPOND_SOON_BEFORE_MS = 4 * HOUR_MS;
+
 /** The rounds of a session still to come after `now`, soonest first; past offsets are skipped (rule 2). */
 export function roundTimes(sessionStartsAt: Date | string, now: Date = new Date()): Date[] {
   const start = new Date(sessionStartsAt).getTime();
@@ -39,4 +42,13 @@ export function proposalValidUntil(createdAt: Date, sharedDays: Pick<EventSessio
     ...(cutoffs.length > 0 ? [Math.max(...cutoffs)] : []),
   ];
   return new Date(Math.min(...limits));
+}
+
+/**
+ * When the users who have not answered a proposal made at `createdAt` are asked to respond: 4 hours before
+ * `validUntil`, or halfway when the proposal lasts less than 8 hours (notifications.md, catalogue).
+ */
+export function respondSoonAt(createdAt: Date, validUntil: Date): Date {
+  const lifetime = validUntil.getTime() - createdAt.getTime();
+  return new Date(validUntil.getTime() - Math.min(RESPOND_SOON_BEFORE_MS, lifetime / 2));
 }

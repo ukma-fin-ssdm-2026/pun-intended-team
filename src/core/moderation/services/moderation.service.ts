@@ -5,8 +5,12 @@ import { DomainError } from '../../common/domain-error.ts';
 import type { Page, PageRequest } from '../../common/page.ts';
 import type { Transaction } from '../../common/transaction.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
+import { EventsService } from '../../catalog/services/events.service.ts';
+import { OrganizationsService } from '../../catalog/services/organizations.service.ts';
 import { AccountsService } from '../../identity/services/accounts.service.ts';
+import { JobQueue } from '../../jobs/adapters/job-queue.ts';
 import { AuditAction, type AuditResult, type AuditTarget } from '../../jobs/types/audit-record.ts';
+import { USER_BANNED_JOB, type UserBannedPayload } from '../../jobs/types/user-banned.ts';
 import { ListingsService } from '../../listings/services/listings.service.ts';
 import type { Listing } from '../../listings/types/listing.ts';
 import { NotificationsService } from '../../notifications/services/notifications.service.ts';
@@ -35,8 +39,11 @@ export class ModerationService {
     private readonly profilesService: ProfilesService,
     private readonly accountsService: AccountsService,
     private readonly listingsService: ListingsService,
+    private readonly organizationsService: OrganizationsService,
+    private readonly eventsService: EventsService,
     private readonly notificationsService: NotificationsService,
     private readonly transactions: TransactionRunner,
+    private readonly jobs: JobQueue,
   ) {}
 
   /** Reports a user by username (FR-025); repeated reports on one user join its open case (FR-026). */
@@ -110,8 +117,9 @@ export class ModerationService {
   }
 
   /**
-   * Bans the reported user and resolves the case (FR-027). A case already resolved as banned bans again, so a ban that
-   * failed halfway can be retried.
+   * Bans the reported user and resolves the case (FR-027): their sessions end, their listings leave the feed, their
+   * organization is revoked with its events cancelled, and matching ends their applications and matches (UC-001 E3).
+   * A case already resolved as banned bans again, so a ban that failed halfway can be retried.
    */
   async ban(caseId: string, adminId: string): Promise<ReportCaseDetails> {
     const { found, accountId } = await this.requireOthersCase(caseId, adminId, AuditAction.Ban);
@@ -127,7 +135,7 @@ export class ModerationService {
     if (!resolved && (await this.requireCase(caseId)).resolution !== 'banned') {
       await this.refuseResolved(adminId, AuditAction.Ban, caseId);
     }
-    await this.accountsService.ban(accountId);
+    await this.applyBan(accountId);
     await this.audit(adminId, AuditAction.Ban, 'account', accountId, 'banned');
     return this.getCase(caseId);
   }
@@ -199,6 +207,19 @@ export class ModerationService {
       throw new DomainError('CANNOT_RESOLVE_OWN_CASE', 'A case about yourself is resolved by another administrator');
     }
     return { found, accountId };
+  }
+
+  /** Every step changes nothing when it is done already, so a retried ban finishes what a failed one left. */
+  private async applyBan(accountId: string): Promise<void> {
+    // The ban and its job commit together, so matching always learns of it (job-queue.md, rule 1).
+    await this.transactions.run(async (tx) => {
+      await this.accountsService.ban(accountId, tx);
+      await this.jobs.enqueue<UserBannedPayload>(USER_BANNED_JOB, { userId: accountId }, undefined, tx);
+    });
+    await this.accountsService.endSessions(accountId);
+    await this.listingsService.removeAllOf(accountId);
+    await this.organizationsService.revoke(accountId);
+    await this.eventsService.cancelAllOf(accountId);
   }
 
   private async refuseResolved(adminId: string, action: CaseAction, caseId: string): Promise<never> {

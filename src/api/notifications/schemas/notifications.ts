@@ -7,9 +7,9 @@ import { DateTime, Id, PageQuery, pageOf } from '../../common/schemas/common.ts'
 export const NotificationType = z.enum(notificationTypes).meta({
   id: 'NotificationType',
   description:
-    'What the notification is about; the app picks the text by it. `report_received`: a report was filed. ' +
-    '`listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author ' +
-    'accepted the caller’s request; a decline sends nothing',
+    'What the notification is about; the app picks its icon and where a tap leads by it. `report_received`: a ' +
+    'report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: ' +
+    'the author accepted the caller’s request; a decline sends nothing',
 });
 
 const NotificationFields = z.object({
@@ -18,7 +18,9 @@ const NotificationFields = z.object({
   payload: z
     .record(z.string(), z.unknown())
     .describe(
-      'Details by type, never contact details; `report_received` has none, so `{}`. `event_changed`: `eventId`, ' +
+      'Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, ' +
+        '`match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled`: `matchId` and `eventId`. ' +
+        '`event_changed`: `eventId`, ' +
         '`applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that ' +
         'changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, ' +
         '`applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` ' +
@@ -26,6 +28,8 @@ const NotificationFields = z.object({
         '`listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s. `event_reminder`: ' +
         '`eventId`, `applicationId` and `startsAt`, the start of the day the reminder is for',
     ),
+  title: z.string().describe('The title of the row, the same as its push, in Ukrainian'),
+  text: z.string().describe('The line under the title, the same as the body of its push'),
   readAt: DateTime.nullable().describe('When the caller first marked it read; null while unread'),
   createdAt: DateTime,
 });
@@ -34,6 +38,8 @@ export const notificationExample: Notification = {
   id: '2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70',
   type: 'report_received',
   payload: {},
+  title: 'Скаргу отримано',
+  text: 'Дякуємо. Модератор розгляне її найближчим часом.',
   readAt: null,
   createdAt: '2026-11-15T10:00:00.000Z',
 };

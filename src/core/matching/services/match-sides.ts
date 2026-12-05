@@ -31,3 +31,11 @@ export function viewStatus(status: MatchStatus, validUntil: string, side: 'a' | 
 export function acceptedStatus(status: MatchStatus, side: 'a' | 'b'): MatchStatus {
   return status === 'proposed' ? `accepted_${side}` : 'mutual';
 }
+
+/** The application whose user has accepted the pending proposal; undefined when neither has answered yet. */
+export function acceptedApplication(match: MatchRecord): Application | undefined {
+  if (match.status === 'accepted_a') {
+    return match.applicationA;
+  }
+  return match.status === 'accepted_b' ? match.applicationB : undefined;
+}

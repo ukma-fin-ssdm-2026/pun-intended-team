@@ -1,6 +1,6 @@
 # CI Metrics: Raw Data
 
-Runs of the `CI` workflow on `main` from 12.09 to 11.11.2026 (UTC dates), collected from the GitHub Actions API on 2026-11-11.
+Runs of the `CI` workflow on `main` from 12 September to 11 November 2026, collected from the GitHub Actions API on 11 November 2026. Dates and times in the table are UTC.
 
 | № | Commit | PR | First PR commit | Run completed | Queue, min | Execution, min | Status | Note |
 |---|---|---|---|---|---|---|---|---|
@@ -118,7 +118,7 @@ Runs of the `CI` workflow on `main` from 12.09 to 11.11.2026 (UTC dates), collec
 | 112 | [`0076b4a`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39163897868) | [#240](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/240) | 18.10 20:17 | 18.10 20:34 | — | — | ❌ | `CI passed` not started: spending limit, as №89 |
 | 113 | [`6fda521`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39164431222) | [#227](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/227) | 17.10 15:52 | 18.10 20:41 | — | — | ❌ | `CI passed` not started: spending limit, as №89 |
 | 114 | [`ceaa3b3`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39220085276) | [#242](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/242) | 19.10 05:08 | 19.10 08:03 | — | — | ❌ | `CI passed` not started: spending limit, as №89 |
-| 115 | [`9192dff`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39299955345) | [#243](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/243) | 19.10 17:16 | 19.10 18:10 | 0.1 | 3.0 | ✅ | Recovery after №89–114: PR #243 moved the jobs to the course's self-hosted runners |
+| 115 | [`9192dff`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39299955345) | [#243](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/243) | 19.10 17:16 | 19.10 18:10 | 0.1 | 3.0 | ✅ | Recovery after №89–114: this PR moved the jobs to the course's self-hosted runners |
 | 116 | [`733e0b7`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39324853746) | [#241](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/241) | 18.10 20:45 | 19.10 21:08 | 0.0 | 1.9 | ✅ |  |
 | 117 | [`4e5c547`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39383304469) | [#245](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/245) | 20.10 06:16 | 20.10 06:58 | 0.0 | 2.0 | ✅ |  |
 | 118 | [`63319ab`](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39924791190) | [#247](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/pull/247) | 19.10 11:15 | 23.10 08:30 | 0.1 | 2.3 | ✅ |  |

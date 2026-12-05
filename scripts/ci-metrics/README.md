@@ -114,8 +114,8 @@ All times are UTC, `DD.MM HH:MM`; minutes are rounded to one decimal, half up.
 
 Means and medians are in minutes with a readable `_text` next to them. `dora-metrics.json` also holds the applied filters, the row numbers behind every count (`classification`), the per-change lead times (`change_lead_time.items`) and the incidents (`failed_deployment_recovery_time.items`), so each number can be checked against the table by hand. It holds no DORA categories or benchmarks; those are in `dora-summary.md`.
 
-For 20.10–09.11 without filters the script gives the numbers of `dora-summary.md` to the minute: 27 deployments a week, lead time mean 30 h 10 min and median 5 h 23 min over 89 changes, 6 failures of 87, recovery mean 4 h 10 min and median 1 h 11 min over 4 incidents.
+For 20 October to 9 November without filters the script gives the numbers of `dora-summary.md` to the minute: 27 deployments a week, lead time mean 30 h 10 min and median 5 h 23 min over 89 changes, 6 failures of 87, recovery mean 4 h 10 min and median 1 h 11 min over 4 incidents.
 
 ## AI Usage Note
 
-The script and this README were written with Claude Code. The output for 20.10–09.11 was checked row by row against the table collected by hand for that period, and the metrics against the summary computed by hand. Reviewed by the team.
+The script and this README were written with Claude Code. The output for 20 October to 9 November was checked row by row against the table collected by hand for that period, and the metrics against the summary computed by hand. Reviewed by the team.

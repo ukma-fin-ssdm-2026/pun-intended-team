@@ -4,6 +4,7 @@ import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { EventSessionsService } from '../../catalog/services/event-sessions.service.ts';
 import type { EventSession, OpenedSession } from '../../catalog/types/event-session.ts';
 import { DomainError } from '../../common/domain-error.ts';
+import { HOUR_MS } from '../../common/durations.ts';
 import { kyivDate } from '../../common/kyiv-time.ts';
 import type { Transaction } from '../../common/transaction.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
@@ -18,13 +19,24 @@ import { type Match, type MatchSource, PENDING_STATUSES } from '../types/match.t
 import type { Exclusion, Pairing, PoolMember } from '../types/matching.ts';
 import { instantCandidate } from './instant-match.ts';
 import { match } from './match.ts';
+import { applicationNotifications, matchNotifications } from './match-notifications.ts';
+import { acceptedApplication, viewStatus } from './match-sides.ts';
 import { openCandidate } from './open-match.ts';
-import { nextRoundAt, proposalValidUntil, reminderTime, roundTimes } from './rounds.ts';
+import { nextRoundAt, proposalValidUntil, reminderTime, respondSoonAt, roundTimes } from './rounds.ts';
 
 const ROUND_JOB = 'matching.round';
 const CUTOFF_JOB = 'matching.cutoff';
 const EXPIRE_JOB = 'matching.expire';
 const REMIND_JOB = 'matching.remind';
+const RESPOND_SOON_JOB = 'matching.respond_soon';
+const EXPIRE_OVERDUE_JOB = 'matching.expire_overdue';
+const EXPIRE_OVERDUE_CRON = '0 * * * *';
+
+/** How long past `validUntil` a pending proposal waits for its own job before the sweep plans another. */
+const OVERDUE_AFTER_MS = HOUR_MS;
+
+/** Unanswered proposals before an application is removed from the pool (matching.md, policy). */
+const STRIKES_BEFORE_REMOVAL = 2;
 
 /** The pool of an event as one matching step reads it under the lock. */
 interface Pool {
@@ -56,6 +68,10 @@ export class MatchingService implements OnModuleInit {
   onModuleInit(): void {
     this.jobs.register<{ sessionId: string }>(ROUND_JOB, ({ payload }) => this.runRound(payload.sessionId));
     this.jobs.register<{ sessionId: string }>(CUTOFF_JOB, ({ payload }) => this.closeSession(payload.sessionId));
+    this.jobs.register<{ matchId: string }>(RESPOND_SOON_JOB, ({ payload }) => this.remindToRespond(payload.matchId));
+    this.jobs.register<{ matchId: string }>(EXPIRE_JOB, ({ payload }) => this.expire(payload.matchId));
+    this.jobs.register(EXPIRE_OVERDUE_JOB, () => this.expireOverdue());
+    this.jobs.schedule(EXPIRE_OVERDUE_JOB, EXPIRE_OVERDUE_CRON);
     this.jobs.register<{ sessionId: string }>(REMIND_JOB, ({ payload }) => this.remindSession(payload.sessionId));
   }
 
@@ -115,9 +131,10 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
-   * After a decline or a withdrawal returned the applications to the pool: each is matched in open mode if one of its
-   * days is past its last round (rule 3), or ends with no match if none of its days is open any more (FR-018). Each
-   * takes the event lock on its own. A failure is logged and leaves the application in the pool, as for an apply.
+   * After a decline, a withdrawal, an expiry, a resume or a ban returned the applications to the pool: each is matched
+   * in open mode if one of its days is past its last round (rule 3), or ends with no match if none of its days is open
+   * any more (FR-018). Each takes the event lock on its own. A failure is logged and leaves the application in the
+   * pool, as for an apply.
    */
   async matchReturned(applicationIds: string[]): Promise<void> {
     for (const id of applicationIds) {
@@ -197,10 +214,10 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
-   * The `matching.cutoff` job: the applications still in the pool of the session that have no other open day end
-   * with no match, and their users are told (FR-018). A pending proposal is left to expire (rule 6). A cancelled
-   * session is left alone; a session whose cutoff has moved later since the job was planned gets a job at the new
-   * cutoff. A repeated job finds nobody left in the pool.
+   * The `matching.cutoff` job: the applications of the session still in the pool or paused that have no other open
+   * day end with no match, and their users are told (FR-018). A pending proposal is left to expire (rule 6). A
+   * cancelled session is left alone; a session whose cutoff has moved later since the job was planned gets a job at
+   * the new cutoff. A repeated job finds nobody left in the pool.
    */
   async closeSession(sessionId: string): Promise<void> {
     const session = (await this.eventSessionsService.getByIds([sessionId])).get(sessionId);
@@ -213,7 +230,7 @@ export class MatchingService implements OnModuleInit {
     }
     await this.transactions.run(async (tx) => {
       await this.matchesRepository.lockEvent(session.eventId, tx);
-      const waiting = await this.applicationsRepository.findPool([sessionId], tx);
+      const waiting = await this.applicationsRepository.findBySessions([sessionId], ['in_pool', 'paused'], tx);
       const days = await this.eventSessionsService.getByIds(
         waiting.flatMap(({ sessionIds }) => sessionIds),
         tx,
@@ -254,6 +271,103 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
+   * The `matching.respond_soon` job: asks the users who have not answered the proposal yet to respond before it ends
+   * (notifications.md, catalogue). Under the event lock, so no answer crosses it (rule 7); a proposal that is no
+   * longer pending or is past `validUntil` gets no reminder, and a repeated job reminds no one twice.
+   */
+  async remindToRespond(matchId: string): Promise<void> {
+    const eventId = (await this.matchesRepository.findById(matchId))?.eventId;
+    if (!eventId) {
+      return;
+    }
+    await this.transactions.run(async (tx) => {
+      await this.matchesRepository.lockEvent(eventId, tx);
+      const proposal = await this.matchesRepository.findById(matchId, tx);
+      if (!proposal) {
+        return;
+      }
+      const now = new Date();
+      const waiting = (['a', 'b'] as const)
+        .filter((side) => viewStatus(proposal.status, proposal.validUntil, side, now) === 'proposed')
+        .map((side) => (side === 'a' ? proposal.applicationA : proposal.applicationB).userId);
+      await this.notificationsService.notifyMany(matchNotifications('respond_soon', proposal, waiting), tx);
+    });
+  }
+
+  /**
+   * The `matching.expire` job: ends a proposal not answered by `validUntil` (rule 6). The two are kept apart at the
+   * event. A user who accepted returns to the pool, is told it is not a match and is matched again; each user who did
+   * not answer gets a strike: paused and asked to continue, or removed at the second. A paused application with no
+   * open day left ends with no match instead, as nothing is left to continue. Under the event lock (rule 7); a
+   * proposal that is no longer pending is left alone.
+   */
+  async expire(matchId: string): Promise<void> {
+    const eventId = (await this.matchesRepository.findById(matchId))?.eventId;
+    if (!eventId) {
+      return;
+    }
+    const returned = await this.transactions.run(async (tx) => {
+      await this.matchesRepository.lockEvent(eventId, tx);
+      const proposal = await this.matchesRepository.findById(matchId, tx);
+      if (!proposal || !PENDING_STATUSES.includes(proposal.status)) {
+        return undefined;
+      }
+      const answered = acceptedApplication(proposal);
+      const silent = [proposal.applicationA, proposal.applicationB].filter(({ id }) => id !== answered?.id);
+      await this.matchesRepository.expire(proposal, silent[0]!.userId, answered?.id, tx);
+      const struck = await this.applicationsRepository.strike(
+        silent.map(({ id }) => id),
+        STRIKES_BEFORE_REMOVAL,
+        tx,
+      );
+      const days = await this.eventSessionsService.getByIds(
+        struck.flatMap(({ sessionIds }) => sessionIds),
+        tx,
+      );
+      const now = new Date();
+      const paused = struck.filter(({ status }) => status === 'paused');
+      const canContinue = paused.filter(({ sessionIds }) => sessionIds.some((id) => isOpenAt(days.get(id), now)));
+      await this.notificationsService.notifyMany(
+        [
+          ...matchNotifications('not_a_match', proposal, answered ? [answered.userId] : []),
+          ...applicationNotifications('continue_matching', canContinue),
+          ...applicationNotifications(
+            'removed_from_matching',
+            struck.filter(({ status }) => status === 'removed'),
+          ),
+        ],
+        tx,
+      );
+      await this.endWithNoMatch(
+        paused.filter((application) => !canContinue.includes(application)),
+        tx,
+      );
+      this.#logger.log(`Proposal ${matchId} expired`);
+      return answered;
+    });
+    if (returned) {
+      await this.matchReturned([returned.id]);
+    }
+  }
+
+  /**
+   * The `matching.expire_overdue` job, hourly: plans `matching.expire` again for every pending proposal an hour past
+   * `validUntil`. Its own job should have run by then, and a repeated one does nothing; this covers a job the queue
+   * dropped: a waiting one after 14 days, or one that failed every retry.
+   */
+  async expireOverdue(): Promise<void> {
+    const overdue = await this.matchesRepository.findOverdue(new Date(Date.now() - OVERDUE_AFTER_MS));
+    if (overdue.length === 0) {
+      return;
+    }
+    this.#logger.warn(`Expiring overdue proposals ${overdue.join(', ')}`);
+    await this.jobs.enqueueMany(
+      EXPIRE_JOB,
+      overdue.map((matchId) => ({ matchId })),
+    );
+  }
+
+  /**
    * Proposes the open-mode partner of `member` (rule 3) when any of their days is past its last round and before its
    * cutoff. Only users waiting on one of those days are considered; undefined when nobody fits.
    */
@@ -277,15 +391,7 @@ export class MatchingService implements OnModuleInit {
       applications.map(({ id }) => id),
       tx,
     );
-    for (const { id, userId, eventId } of applications) {
-      await this.notificationsService.notify(
-        userId,
-        'no_match_found',
-        { applicationId: id, eventId },
-        `no_match_found:${id}`,
-        tx,
-      );
-    }
+    await this.notificationsService.notifyMany(applicationNotifications('no_match_found', applications), tx);
     this.#logger.log(`No match found for applications ${applications.map(({ id }) => id).join(', ')}`);
   }
 
@@ -334,6 +440,7 @@ export class MatchingService implements OnModuleInit {
     };
   }
 
+  /** Proposes the pair and tells both users, in `tx` (FR-023). */
   private async propose(
     { a, b, score }: Pairing,
     pool: Pool,
@@ -345,10 +452,12 @@ export class MatchingService implements OnModuleInit {
     const sharedDays = required(pool.members.get(a))
       .sessionIds.filter((id) => daysOfB.has(id))
       .map((id) => required(pool.sessions.get(id)));
-    const validUntil = proposalValidUntil(new Date(), sharedDays);
+    const now = new Date();
+    const validUntil = proposalValidUntil(now, sharedDays);
+    const applicationA = required(pool.applications.get(a));
     const match = await this.matchesRepository.propose(
       {
-        applicationAId: required(pool.applications.get(a)).id,
+        applicationAId: applicationA.id,
         applicationBId: required(pool.applications.get(b)).id,
         source,
         score,
@@ -357,7 +466,11 @@ export class MatchingService implements OnModuleInit {
       },
       tx,
     );
-    // Its handler comes with expiry and strikes; the job waits in the queue until then (HLD I3).
+    await this.notificationsService.notifyMany(
+      matchNotifications('match_proposed', { id: match.id, eventId: applicationA.eventId }, [a, b]),
+      tx,
+    );
+    await this.jobs.enqueue(RESPOND_SOON_JOB, { matchId: match.id }, { runAt: respondSoonAt(now, validUntil) }, tx);
     await this.jobs.enqueue(EXPIRE_JOB, { matchId: match.id }, { runAt: validUntil }, tx);
     return match;
   }

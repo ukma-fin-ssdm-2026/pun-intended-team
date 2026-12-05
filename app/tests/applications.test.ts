@@ -201,6 +201,31 @@ describe('dismissApplication', () => {
   });
 });
 
+describe('resumeApplication', () => {
+  test('puts in the application as the API returns it, also once it ends with no match', async () => {
+    const { resumeApplication, setApplicationsState, applicationsState, post } = load();
+    setApplicationsState({ status: 'loaded', applications: [anApplication({ status: 'paused', nextRoundAt: null })] });
+    post.mockResolvedValue(ok(anApplication({ status: 'no_match', nextRoundAt: null })));
+
+    const result = await resumeApplication('a1');
+
+    expect(result.ok).toBe(true);
+    expect(post).toHaveBeenCalledWith('/api/v1/applications/{id}/resume', { params: { path: { id: 'a1' } } });
+    expect(applicationsState().applications?.map(({ status }) => status)).toEqual(['no_match']);
+  });
+
+  test('keeps the application paused when the API refuses', async () => {
+    const { resumeApplication, setApplicationsState, applicationsState, post } = load();
+    setApplicationsState({ status: 'loaded', applications: [anApplication({ status: 'paused' })] });
+    post.mockResolvedValue(refused(409, 'CONFLICT'));
+
+    const result = await resumeApplication('a1');
+
+    expect(result.ok).toBe(false);
+    expect(applicationsState().applications?.map(({ status }) => status)).toEqual(['paused']);
+  });
+});
+
 describe('openSessions', () => {
   const two = anApplication({
     sessions: [

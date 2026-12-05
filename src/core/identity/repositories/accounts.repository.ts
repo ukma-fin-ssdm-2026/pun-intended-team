@@ -25,11 +25,11 @@ export abstract class AccountsRepository {
   /** Undefined when no account has this phone or the account has no password. */
   abstract findPasswordCredential(phone: string): Promise<PasswordCredential | undefined>;
 
-  /** Creates the account without sign-in methods; the user adds them after registration. */
+  /** Creates a pending account without sign-in methods; `activate` adds the password. */
   abstract create(account: AccountRecord): Promise<Account>;
 
-  /** Saves the date of birth of a pending account and makes it active. */
-  abstract activate(accountId: string, dateOfBirth: string): Promise<void>;
+  /** Saves the date of birth and the password of a pending account and makes it active, all at once. */
+  abstract activate(accountId: string, dateOfBirth: string, passwordHash: string): Promise<void>;
 
   abstract delete(accountId: string): Promise<void>;
 
@@ -59,7 +59,7 @@ export abstract class AccountsRepository {
   /** By account, as YYYY-MM-DD; accounts that are unknown or have none are left out. */
   abstract findDatesOfBirth(accountIds: string[], tx?: Transaction): Promise<Map<string, string>>;
 
-  abstract setStatus(accountId: string, status: AccountStatus): Promise<void>;
+  abstract setStatus(accountId: string, status: AccountStatus, tx?: Transaction): Promise<void>;
 
   abstract countByStatus(status: AccountStatus): Promise<number>;
 

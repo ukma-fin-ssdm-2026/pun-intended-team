@@ -87,10 +87,20 @@ export class PrismaAccountsRepository implements AccountsRepository {
     return { id: account.id, phone, role, status, dateOfBirth };
   }
 
-  async activate(accountId: string, dateOfBirth: string): Promise<void> {
+  async activate(accountId: string, dateOfBirth: string, passwordHash: string): Promise<void> {
     await this.prisma.account.update({
       where: { id: accountId },
-      data: { dateOfBirth: this.cipher.encrypt(dateOfBirth), status: 'active' },
+      data: {
+        dateOfBirth: this.cipher.encrypt(dateOfBirth),
+        status: 'active',
+        authMethods: {
+          upsert: {
+            where: { accountId_type: { accountId, type: 'password' } },
+            create: { type: 'password', secret: passwordHash },
+            update: { secret: passwordHash },
+          },
+        },
+      },
     });
   }
 
@@ -165,8 +175,8 @@ export class PrismaAccountsRepository implements AccountsRepository {
     return new Map(rows.map(({ id, dateOfBirth }) => [id, this.cipher.decrypt(dateOfBirth!)]));
   }
 
-  async setStatus(accountId: string, status: AccountStatus): Promise<void> {
-    await this.prisma.account.update({ where: { id: accountId }, data: { status } });
+  async setStatus(accountId: string, status: AccountStatus, tx?: Transaction): Promise<void> {
+    await clientOf(this.prisma, tx).account.update({ where: { id: accountId }, data: { status } });
   }
 
   async countByStatus(status: AccountStatus): Promise<number> {
