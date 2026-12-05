@@ -3,8 +3,12 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
+import { freshMatchOf } from '@/api/matches';
 import EventScreen from '@/app/events/[id]';
+import { useEventApplication } from '@/hooks/use-applications';
 import { useEvent } from '@/hooks/use-event';
+import type { Application } from '@/state/applications';
+import type { Match } from '@/state/matches';
 
 import { anEvent } from './fixtures/events';
 
@@ -25,14 +29,24 @@ jest.mock('expo-blur', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return { BlurTargetView: View, BlurView: View };
 });
-// The bar's pulse needs reanimated's reduced-motion hook, which its Jest mock lacks.
-jest.mock('@/components/matching/match-action-bar', () => ({ MatchActionBar: () => null, actionBarReach: () => 0 }));
+// The bar's pulse needs reanimated's reduced-motion hook, which its Jest mock lacks; a plain button stands in for the
+// bar.
+jest.mock('@/components/matching/match-action-bar', () => {
+  const { Pressable, Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    MatchActionBar: ({ label, onPress }: { label: string; onPress: () => void }) => (
+      <Pressable accessibilityRole="button" onPress={onPress}>
+        <Text>{label}</Text>
+      </Pressable>
+    ),
+    actionBarReach: () => 0,
+  };
+});
 jest.mock('@/hooks/use-event', () => ({ useEvent: jest.fn() }));
-jest.mock('@/hooks/use-applications', () => ({
-  useEventApplication: () => ({ application: undefined, reload: () => {} }),
-}));
+jest.mock('@/hooks/use-applications', () => ({ useEventApplication: jest.fn() }));
 jest.mock('@/hooks/use-matches', () => ({ useApplicationMatch: () => ({ match: undefined }) }));
 jest.mock('@/hooks/use-matching-refresh', () => ({ useMatchingRefresh: () => {} }));
+jest.mock('@/api/matches', () => ({ freshMatchOf: jest.fn() }));
 jest.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ data: undefined, missing: false, reload: () => {} }),
 }));
@@ -58,6 +72,48 @@ async function showEvent(overrides: Partial<ReturnType<typeof anEvent>> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(useEventApplication).mockReturnValue({ application: undefined, reload: () => {} } as never);
+});
+
+// Right after an instant match the application is paired, but the list of matches does not have its match yet.
+describe('EventScreen with a paired application', () => {
+  const paired: Application = {
+    id: 'a1',
+    eventId: 'e1',
+    sessions: [{ startsAt: '2026-10-25T17:00:00.000Z', cutoffAt: '2026-10-25T16:00:00.000Z' }],
+    cutoffAt: '2026-10-25T16:00:00.000Z',
+    desiredCompany: 'company',
+    afterEventPlans: ['walk'],
+    preferredGender: 'any',
+    ageMin: 18,
+    ageMax: null,
+    status: 'paired',
+    nextRoundAt: null,
+    createdAt: '2026-10-15T09:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    jest.mocked(useEventApplication).mockReturnValue({ application: paired, reload: () => {} } as never);
+  });
+
+  test('opens the match once it is read, not the search screen', async () => {
+    jest.mocked(freshMatchOf).mockResolvedValue({ id: 'm1', status: 'proposed' } as Match);
+    await showEvent();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Відкрити метч' }));
+
+    expect(freshMatchOf).toHaveBeenCalledWith('a1');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/proposal', params: { id: 'm1' } });
+  });
+
+  test('opens the search screen when the API has no match for it', async () => {
+    jest.mocked(freshMatchOf).mockResolvedValue(undefined);
+    await showEvent();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Відкрити метч' }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/events/[id]/search', params: { id: 'e1' } });
+  });
 });
 
 describe('EventScreen description', () => {

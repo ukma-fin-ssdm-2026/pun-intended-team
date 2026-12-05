@@ -29,6 +29,12 @@ export function loadMyMatches() {
   return done;
 }
 
+// Read again first: an apply or a round may have proposed the match after the list was loaded.
+export async function freshMatchOf(applicationId: string): Promise<Match | undefined> {
+  await loadMyMatches();
+  return matchesState().matches?.find((match) => match.applicationId === applicationId);
+}
+
 // An answer also moves the applications: a decline returns both to the pool.
 async function answered(result: Promise<ApiResult<Match>>) {
   const from = matchesSession();

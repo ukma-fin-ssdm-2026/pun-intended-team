@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { applyToEvent, changeAnswers, type ApplicationAnswers } from '@/api/applications';
+import { freshMatchOf } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
 import { GuestDialog } from '@/components/guest-dialog';
 import { CompanyRequestSheet } from '@/components/matching/company-request-sheet';
@@ -266,9 +267,17 @@ export default function EventScreen() {
 
   const openSearch = () => router.push({ pathname: '/events/[id]/search', params: { id: event.id } });
 
+  // A paired application whose match is not loaded yet, e.g. right after an instant match, opens it once it is read.
+  const openMatchOf = async (applicationId: string) => {
+    const found = await freshMatchOf(applicationId);
+    if (found) router.push(matchHref(found));
+    else openSearch();
+  };
+
   const onAction = () => {
     if (isGuest) setDialogOpen(true);
     else if (match) router.push(matchHref(match));
+    else if (application?.status === 'paired') void openMatchOf(application.id);
     else if (inPool) openSearch();
     else if (profileIncomplete) setProfileDialogOpen(true);
     else if (multiDay) setStep('day');
@@ -292,7 +301,8 @@ export default function EventScreen() {
     setSubmitting(false);
     closeSteps();
     if (result.ok) {
-      openSearch();
+      if (result.data.status === 'paired') void openMatchOf(result.data.id);
+      else openSearch();
     } else if (result.code === 'ALREADY_APPLIED') {
       reloadApplications();
       openSearch();
@@ -304,13 +314,14 @@ export default function EventScreen() {
     }
   };
 
-  const actionLabel = match
-    ? 'Відкрити метч'
-    : application?.status === 'no_match'
-      ? 'Результат підбору'
-      : inPool
-        ? 'Стежити за метчингом'
-        : 'Знайти метч';
+  const actionLabel =
+    match || application?.status === 'paired'
+      ? 'Відкрити метч'
+      : application?.status === 'no_match'
+        ? 'Результат підбору'
+        : inPool
+          ? 'Стежити за метчингом'
+          : 'Знайти метч';
 
   const titleBlock = (
     <>

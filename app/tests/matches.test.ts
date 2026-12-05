@@ -146,4 +146,13 @@ describe('reading the matches again', () => {
 
     expect(matchesState().matches?.[0]?.status).toBe('accepted');
   });
+
+  test('finds the match an instant match proposed after the list was loaded', async () => {
+    const { freshMatchOf, setMatchesState, get } = load();
+    setMatchesState({ status: 'loaded', matches: [] });
+    get.mockResolvedValueOnce(ok([aMatch()]));
+
+    expect((await freshMatchOf('a1'))?.id).toBe('m1');
+    expect(get.mock.calls[0]?.[0]).toBe('/api/v1/me/matches');
+  });
 });

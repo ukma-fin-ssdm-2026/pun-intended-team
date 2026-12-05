@@ -7,6 +7,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dismissApplication, resumeApplication, withdrawApplication } from '@/api/applications';
+import { freshMatchOf } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { RoundPanel } from '@/components/matching/round-panel';
@@ -26,6 +27,7 @@ import { useMyMatches } from '@/hooks/use-matches';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
 import { openSessions, type Application } from '@/state/applications';
+import { matchHref } from '@/state/matches';
 import { colors, desktop } from '@/styles/tokens';
 
 // The 1200 px column of the desktop frames inside the 120 px margins.
@@ -112,6 +114,19 @@ export default function CompanySearchScreen() {
   useEffect(() => {
     if (loaded && !application && !leaving && !dismissing) router.replace({ pathname: '/events/[id]', params: { id } });
   }, [loaded, application, leaving, dismissing, router, id]);
+
+  // A paired application has a proposal or a mutual match to show instead, e.g. after an instant match or a round.
+  const pairedId = application?.status === 'paired' ? application.id : undefined;
+  useEffect(() => {
+    if (!pairedId) return;
+    let left = false;
+    void freshMatchOf(pairedId).then((match) => {
+      if (match && !left) router.replace(matchHref(match));
+    });
+    return () => {
+      left = true;
+    };
+  }, [pairedId, router]);
 
   const leave = async () => {
     if (!application) return;
