@@ -2,8 +2,8 @@
 // AI Usage: event page from the Figma "02 Сторінка події", "02.1 · Ти вже в пошуку" and "02.2 · гість" screens;
 // reviewed by Daryna Halytska.
 import { BlurTargetView } from 'expo-blur';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState, type RefObject } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -14,6 +14,7 @@ import { failureSnackbar } from '@/auth/messages';
 import { GuestDialog } from '@/components/guest-dialog';
 import { CompanyRequestSheet } from '@/components/matching/company-request-sheet';
 import { DayPickerSheet } from '@/components/matching/day-picker-sheet';
+import { MatchCheckOverlay, type MatchCheck } from '@/components/matching/match-check-overlay';
 import { actionBarReach, MatchActionBar } from '@/components/matching/match-action-bar';
 import { ProfileIncompleteDialog } from '@/components/matching/profile-incomplete-dialog';
 import { Button } from '@/components/ui/button';
@@ -54,6 +55,9 @@ const GAP_ABOVE_ACTION = 28;
 // Longer descriptions are cut at the last word within 105 characters and end with "… Читати далі", which gives the
 // Figma text for the jazz evening.
 const DESCRIPTION_PREVIEW = 105;
+
+// How long the instant-match check searches at least, before its ending plays.
+const CHECK_MIN_MS = 1800;
 
 // Figma's first choice on 03: company for the evening, then a walk and coffee, with anyone of any age. The profile's
 // format replaces the first.
@@ -189,7 +193,9 @@ export default function EventScreen() {
   const [sessionStarts, setSessionStarts] = useState<string[]>([]);
   // Each opening of 03 starts from fresh answers.
   const [requestKey, setRequestKey] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
+  // Over the page from "Готово" until the proposal or the search screen covers it; gone when the page shows again.
+  const [check, setCheck] = useState<MatchCheck | null>(null);
+  useFocusEffect(useCallback(() => setCheck(null), []));
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const { snackbar, show } = useSnackbar();
   const favorites = useFavorites(show);
@@ -293,25 +299,39 @@ export default function EventScreen() {
   };
 
   const submit = async (answers: ApplicationAnswers) => {
-    setSubmitting(true);
+    closeSteps();
+    setCheck({ stage: 'searching' });
+    const shown = new Promise((resolve) => setTimeout(resolve, CHECK_MIN_MS));
     const dates = sessionStarts.map((start) => kyivDay(new Date(start)));
     const result = application
       ? await changeAnswers(application, answers, { dates: dates.length > 0 ? dates : undefined })
       : await applyToEvent(event.id, answers, dates);
-    setSubmitting(false);
-    closeSteps();
+    const found = result.ok && result.data.status === 'paired' ? await freshMatchOf(result.data.id) : undefined;
+    await shown;
     if (result.ok) {
-      if (result.data.status === 'paired') void openMatchOf(result.data.id);
-      else openSearch();
-    } else if (result.code === 'ALREADY_APPLIED') {
+      setCheck(found ? { stage: 'found', match: found } : { stage: 'pool' });
+      return;
+    }
+    if (result.code === 'ALREADY_APPLIED') {
       reloadApplications();
-      openSearch();
-    } else if (result.code === 'PROFILE_INCOMPLETE') {
+      setCheck({ stage: 'pool' });
+      return;
+    }
+    setCheck({ stage: 'failed' });
+    if (result.code === 'PROFILE_INCOMPLETE') {
       profile.reload();
       setProfileDialogOpen(true);
     } else {
       show((result.code && refusals[result.code]) || (application ? CHANGE_FAILED : failureSnackbar(result)));
     }
+  };
+
+  // The pool ending leaves its radar where the search screen has it, and `entry` tells that screen to carry on from it.
+  const finishCheck = () => {
+    if (check?.stage === 'found') router.push(matchHref(check.match));
+    else if (check?.stage === 'pool')
+      router.push({ pathname: '/events/[id]/search', params: { id: event.id, entry: 'pool' } });
+    else setCheck(null);
   };
 
   const actionLabel =
@@ -451,9 +471,10 @@ export default function EventScreen() {
         )}`}
         initial={initialAnswers}
         submitLabel={application ? 'Оновити побажання' : undefined}
-        submitting={submitting}
         onSubmit={(answers) => void submit(answers)}
       />
+
+      <MatchCheckOverlay check={check} onFinished={finishCheck} />
 
       <ProfileIncompleteDialog
         visible={profileDialogOpen}
