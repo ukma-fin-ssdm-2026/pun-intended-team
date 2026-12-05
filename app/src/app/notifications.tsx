@@ -20,7 +20,7 @@ import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatDateTime } from '@/dates';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
-import { notificationHref, notificationText, useNotificationsState, type Notification } from '@/state/notifications';
+import { notificationHref, useNotificationsState, type Notification } from '@/state/notifications';
 import { colors, shadows } from '@/styles/tokens';
 
 // "01 Навігація": top padding 56 in the iPhone 14 frame, 9 px below its status bar.
@@ -79,7 +79,8 @@ function toRow(notification: Notification): Row {
     key: notification.id,
     icon,
     tone,
-    ...notificationText(notification),
+    title: notification.title,
+    text: notification.text,
     time: formatDateTime(notification.createdAt),
     unread: notification.readAt === null,
   };

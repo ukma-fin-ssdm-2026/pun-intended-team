@@ -3809,6 +3809,8 @@ components:
           - id: 2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70
             type: report_received
             payload: {}
+            title: Скаргу отримано
+            text: Дякуємо. Модератор розгляне її найближчим часом.
             readAt: null
             createdAt: '2026-11-15T10:00:00.000Z'
         page:
@@ -3839,6 +3841,12 @@ components:
             when the application has a mutual match. `listing_request` and
             `listing_request_accepted`: `listingRequestId`, `listingId` and
             `displayName`, the requester’s or the author’s
+        title:
+          type: string
+          description: The title of the row, the same as its push, in Ukrainian
+        text:
+          type: string
+          description: The line under the title, the same as the body of its push
         readAt:
           type: string
           nullable: true
@@ -3851,6 +3859,8 @@ components:
         - id
         - type
         - payload
+        - title
+        - text
         - readAt
         - createdAt
       description: One row of the caller’s inbox
@@ -3858,6 +3868,8 @@ components:
         id: 2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70
         type: report_received
         payload: {}
+        title: Скаргу отримано
+        text: Дякуємо. Модератор розгляне її найближчим часом.
         readAt: null
         createdAt: '2026-11-15T10:00:00.000Z'
     NotificationType:
@@ -3877,10 +3889,10 @@ components:
         - listing_request
         - listing_request_accepted
       description: >-
-        What the notification is about; the app picks the text by it.
-        `report_received`: a report was filed. `listing_request`: someone asked
-        to join the caller’s listing. `listing_request_accepted`: the author
-        accepted the caller’s request; a decline sends nothing
+        What the notification is about; the app picks its icon and where a tap
+        leads by it. `report_received`: a report was filed. `listing_request`:
+        someone asked to join the caller’s listing. `listing_request_accepted`:
+        the author accepted the caller’s request; a decline sends nothing
     RegisterPushTokenBody:
       type: object
       properties:

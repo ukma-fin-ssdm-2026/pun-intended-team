@@ -33,6 +33,8 @@ function aNotification(overrides: Partial<Notification>): Notification {
     id: 'n1',
     type: 'report_received',
     payload: {},
+    title: 'Скаргу отримано',
+    text: 'Дякуємо. Модератор розгляне її найближчим часом.',
     readAt: null,
     createdAt: '2026-12-04T10:00:00Z',
     ...overrides,

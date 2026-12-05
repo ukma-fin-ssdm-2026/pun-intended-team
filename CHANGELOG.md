@@ -15,6 +15,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 ### Fixed
 
 - A ban now also takes the user's listings out of the feed, cancels the events of their organization and ends their matches: the people matched with them no longer see their contacts, are told the match is off and are matched again.
+- A notification in the inbox now says the same as its push.
 
 ## [1.2.0] - 2026-11-16
 

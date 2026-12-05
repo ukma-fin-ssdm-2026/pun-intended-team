@@ -6544,9 +6544,19 @@ describe('Notifications', () => {
         [newer, older],
       );
       assert.ok(!res.body.items.some(({ id }: { id: string }) => id === othersId));
-      assert.deepEqual(Object.keys(res.body.items[0]).sort(), ['createdAt', 'id', 'payload', 'readAt', 'type']);
+      assert.deepEqual(Object.keys(res.body.items[0]).sort(), [
+        'createdAt',
+        'id',
+        'payload',
+        'readAt',
+        'text',
+        'title',
+        'type',
+      ]);
       assert.equal(res.body.items[0].type, 'report_received');
       assert.deepEqual(res.body.items[0].payload, {});
+      assert.equal(res.body.items[0].title, 'Скаргу отримано');
+      assert.equal(res.body.items[0].text, 'Дякуємо. Модератор розгляне її найближчим часом.');
       assert.equal(res.body.items[0].readAt, null);
       assert.deepEqual(res.body.page, { limit: 20, offset: 0, hasMore: false });
     });
@@ -6590,6 +6600,7 @@ describe('Notifications', () => {
 
       assert.equal(read.status, 200, JSON.stringify(read.body));
       assert.equal(read.body.id, id);
+      assert.equal(read.body.title, 'Скаргу отримано');
       assert.ok(read.body.readAt, 'readAt is not set');
       assert.equal(again.status, 200, JSON.stringify(again.body));
       assert.equal(again.body.readAt, read.body.readAt);
