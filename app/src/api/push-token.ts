@@ -6,12 +6,10 @@ import { Platform } from 'react-native';
 import { apiClient } from './client';
 
 /**
- * Registers this device's Expo push token for the signed-in session. The API removes it when the session ends. Never
+ * Not used on the web, which has push-token.web.ts instead. Registers this device's Expo push token for the signed-in session. The API removes it when the session ends. Never
  * fails: without permission, a token or an answer the device gets no pushes, and the inbox still shows everything.
  */
 export async function registerPushToken(): Promise<void> {
-  // The web build shows the inbox without push.
-  if (Platform.OS === 'web') return;
   // A push that arrives while the app is open is shown as in the background; without a handler Android drops it.
   // Without the sound Android shows no drop-down alert.
   Notifications.setNotificationHandler({

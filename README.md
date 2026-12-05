@@ -4,7 +4,7 @@
 
 Team project for the SSDM course at the National University of Kyiv-Mohyla Academy, 2026
 
-## ꩜ Project description
+## ꩜ Project Description
 
 Nearby is a particularly whimsical mobile app for going to events and meeting new people along the way.
 
@@ -12,11 +12,11 @@ The app collects the upcoming events of Kyiv for the next four weeks: concerts, 
 
 Instead of matching first and looking for something to do second, the event is what brings people together.
 
-Look [here](Project-Description.md) for a more detailed project description
+Look [here](Project-Description.md) for a more detailed project description.
 
 The working staging version is at [nearbystaging.app](https://nearbystaging.app), built from the `staging` branch ([Staging](#staging)).
 
-## ✦ Project artifacts
+## ✦ Project Artifacts
 
 - [Requirements](#requirements-artifacts) — [`docs/requirements/`](docs/requirements/)
 - [Architecture](#architecture-artifacts) — [`docs/architecture/`](docs/architecture/)
@@ -28,12 +28,13 @@ The working staging version is at [nearbystaging.app](https://nearbystaging.app)
 - [CI/CD](#ci-cd) — [`docs/ci-cd/`](docs/ci-cd/)
 - [Operations](#operations) — [`docs/operations/`](docs/operations/)
 - [`CHANGELOG.md`](CHANGELOG.md) — what changed in each release, 1.0.0 to the current 1.2.0
+- [`labs/final-report.md`](labs/final-report.md) — the final report of the project
 
 ## ໑ Team
 
 | Member | Role | GitHub |
 |---|---|---|
-| Viktoriya Baran | Repo Maintainer, Quality Lead, Architecture Lead, Backend Lead, API Design Lead, Documentation Lead, Testing Lead, Quality Analyst, Release Manager | [@viktoriyabaran](https://github.com/viktoriyabaran) |
+| Viktoriia Baran | Repo Maintainer, Quality Lead, Architecture Lead, Backend Lead, API Design Lead, Documentation Lead, Testing Lead, Quality Analyst, Release Manager | [@viktoriyabaran](https://github.com/viktoriyabaran) |
 | Daryna Halytska | Documentation Lead, Project Brief Lead, Data & Threat Modeler, Documentation Lead (API), Security Analyst, Testing Strategist, Test Planner, Test Engineer | [@DarynaHalytska](https://github.com/DarynaHalytska) |
 | Oleh Moshenskyi | Issue Tracker Lead, Requirements Lead, FR Lead, Requirements-Architecture Mapper, Quality Lead (API), Code Reviewer, Prototype Lead, Debugging Lead, Documentation Owner, Refactoring Lead | [@OLEGkn-coder](https://github.com/OLEGkn-coder) |
 | Vladyslav Redchuk | CI Maintainer, Traceability Lead, UML Lead, Integration Lead, Quality Lead (code), Review Manager, AI Code Reviewer, Code Analyst and Security | [@Vlad-Re](https://github.com/Vlad-Re) |
@@ -50,7 +51,8 @@ Documentation related to requirements engineering for this project is located [h
 
 - [`requirements.md`](docs/requirements/requirements.md) — functional and non-functional requirements
 - [`user-stories.md`](docs/requirements/user-stories.md) — user stories with acceptance criteria
-- [`rtm.md`](docs/requirements/rtm.md) — Requirements Traceability Matrix
+- [`rtm.md`](docs/requirements/rtm.md) — Requirements Traceability Matrix, with the status of every functional requirement
+- [`nfr-verification.md`](docs/requirements/nfr-verification.md) — how each non-functional requirement is verified and its current result
 - [`use-cases.md`](docs/requirements/use-cases.md) — use case descriptions
 
 <a id="architecture-artifacts"></a>
@@ -102,7 +104,7 @@ Documentation related to refactoring for this project is located [here](docs/ref
 
 ## ര Running the API
 
-Requires Node.js 26 or later and [Docker](https://docs.docker.com/get-docker/) for the database. Accounts, sessions, categories and profiles are stored in PostgreSQL, so start the database before the API; the [Local database](#local-database) section explains these steps.
+Requires Node.js 26 or later and [Docker](https://docs.docker.com/get-docker/) for the database. All data is stored in PostgreSQL, so start the database before the API; the [Local database](#local-database) section explains these steps.
 
 ```bash
 npm install
@@ -120,7 +122,7 @@ For a production build: `npm run build`, then `npm start`.
 |---|---|---|
 | `PORT` | `4100` | Port the server listens on |
 | `NODE_ENV` | — | `production` stops writing the spec on startup and hides Swagger UI |
-| `SWAGGER_UI` | — | `true` serves Swagger UI in production too, e.g. on staging |
+| `SWAGGER_UI` | — | `true` serves Swagger UI in production too |
 | `CORS_ORIGINS` | — | Comma-separated origins allowed to call the API from a browser, e.g. `http://localhost:8081` for the Expo web client; unset keeps CORS off |
 | `MIN_APP_VERSION` | the latest release | The oldest phone app version the API still serves (FR-033); an older build shows "Час оновитися". While the app is in development, its default in `src/api/common/config.ts` is raised with every release |
 | `DATABASE_URL` | — | PostgreSQL connection string of the schema owner, used by migrations and `npm run db:set-passwords`, set in `.env.example`, see [Local database](#local-database) |
@@ -134,11 +136,12 @@ For a production build: `npm run build`, then `npm start`.
 | `CODE_HMAC_KEY_FILE` | — | Key that hashes verification codes, created by `npm run keys:generate`; the server does not start without it |
 | `CONTACT_HMAC_KEY_FILE` | — | Key that hashes phone numbers to look accounts up by, created by `npm run keys:generate`; the server does not start without it. Losing or changing it fails without an error: existing accounts are no longer found, and their numbers can register a second account |
 | `DATA_ENCRYPTION_KEY_FILE` | — | Key that encrypts phone numbers and dates of birth in the database (SEC-003), created by `npm run keys:generate`; the server does not start without it. Losing or changing it makes the stored values unreadable |
-| `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each sign-in, registration, code and password endpoint and to `refresh` (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Requests a minute per IP to each sign-in, registration, code and password endpoint and to `refresh` (SEC-007) |
+| `PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/reverse`, the place picker's lookup |
+| `PLACE_SEARCH_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/search`, the place picker's search, counted apart from the lookup |
+| `NOMINATIM_REQUEST_INTERVAL_MS` | `2000` | Least time between two Nominatim requests, in the API and in the import each, so that together they keep to Nominatim's 1 a second ([external services](docs/operations/external-services.md)) |
 | `TOKEN_RATE_LIMIT_PER_MINUTE` | `100` | Requests a minute per guest or account to all endpoints together but `/health` (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
 | `IP_RATE_LIMIT_PER_MINUTE` | `1000` | Requests a minute per IP to all endpoints together but `/health`: a backstop for the many users behind one address (SEC-007). Counted per instance: with N API instances, set it to 1/N of the limit |
-| `PLACE_LOOKUP_RATE_LIMIT_PER_MINUTE` | `30` | Requests a minute per account to `GET /places/reverse`, the place picker's lookup. Counted per instance: with N API instances, set it to 1/N of the limit |
-| `NOMINATIM_REQUEST_INTERVAL_MS` | `2000` | Least time between two Nominatim requests, in the API and in the import each, so that together they keep to Nominatim's 1 a second ([external services](docs/operations/external-services.md)). With N API instances, set it to 2000 × N in the API |
 | `TRUST_PROXY` | — | The reverse proxy whose `X-Forwarded-For` the per-IP limits trust: a hop count, `loopback`, `uniquelocal` or CIDRs; `true` is refused. Unset without a proxy; staging sets `uniquelocal` |
 | `GOOGLE_CLIENT_IDS` | — | Comma-separated client ids of every Google OAuth client the app signs in with (web, iOS, Android); unset turns Google sign-in off, which production refuses |
 | `MESSAGING_PROVIDER` | `disabled` in production, `console` otherwise | How verification codes go out: `disabled` (registration and password reset answer `503`), `console` (logged, refused in production) or `turbosms` |
@@ -149,13 +152,13 @@ The two database keys, `CONTACT_HMAC_KEY_FILE` and `DATA_ENCRYPTION_KEY_FILE`, c
 
 Other scripts: `npm run typecheck` checks types without building, `npm run lint` and `npm run format` run ESLint and Prettier, and `npm run docs:generate` regenerates [`openapi-generated.yaml`](docs/api/openapi-generated.yaml).
 
-Before the first commit, enable the commit message hook: `git config core.hooksPath .githooks`. The coding standard and review rules are in [§5 of the charter](TeamCharter.md#5-code-quality-and-review-policy).
+Before the first commit, enable the commit hooks: `git config core.hooksPath .githooks`. The coding standard and review rules are in [§5 of the charter](TeamCharter.md#5-code-quality-and-review-policy).
 
-### Event import
+### Event Import
 
 The import service (CMP-03, FR-008) takes the events of the external providers into the catalog: ArtWizard and Karabas ([ADR-006](docs/architecture/decisions/ADR-006.md)). It runs on its own, apart from the API: [`src/import/`](src/import/) loads only the import module [`src/core/import/`](src/core/import/) and [`ImportInfraModule`](src/infra/import-infra.module.ts), which connects to the database as `nearby_import` ([database access](docs/architecture/mechanisms/database-access.md)) and binds the provider adapter. It needs only `IMPORT_DATABASE_URL` and `ARTWIZARD_API_KEY` (and optionally `IMPORT_USER_AGENT`), no key file and none of the API's settings, and its role may read `categories` and write only `events`, `venues`, `import_runs` and `skipped_records`.
 
-Each provider sits behind the `EventProvider` adapter: [`ArtWizardEventProvider`](src/infra/providers/artwizard-event-provider.ts) reads ArtWizard's events API, which ArtWizard permits the study project to use, [`KarabasEventProvider`](src/infra/providers/karabas-event-provider.ts) the schema.org JSON-LD of the Kyiv section pages of Karabas. A further provider is a new class and a line in `ImportInfraModule` (FLEX-003). Requests go one at a time, at least 1 s apart, with retries, and never to paths the sites' robots.txt disallows; the ArtWizard key is shown as `REDACTED` in every log line and error. Only Kyiv events in the 28-day catalog window are taken. A venue is the saved one at the same address, written in any of the providers' ways, with a similar name ([ADR-006](docs/architecture/decisions/ADR-006.md), decision 7); a new venue without coordinates gets them from [Nominatim](src/infra/geocoding/nominatim-geocoder.ts) (data © OpenStreetMap contributors, ODbL). The API's place picker for listings names a point with Nominatim's `/reverse` ([`nominatim-place-lookup.ts`](src/infra/geocoding/nominatim-place-lookup.ts)), with the same User-Agent and at most one request a second. Each run is recorded per provider in `import_runs` as succeeded or failed (FR-014). A page or record that cannot be used is kept in `skipped_records` with its reason and logged (FR-015), and a second run changes only what the provider changed.
+Each provider sits behind the `EventProvider` adapter: [`ArtWizardEventProvider`](src/infra/providers/artwizard-event-provider.ts) reads ArtWizard's events API, which ArtWizard permits the study project to use, [`KarabasEventProvider`](src/infra/providers/karabas-event-provider.ts) the schema.org JSON-LD of the Kyiv section pages of Karabas. A further provider is a new class and a line in `ImportInfraModule` (FLEX-003). Requests go one at a time, at least 1 s apart, with retries, and never to paths the sites' robots.txt disallows; the ArtWizard key is shown as `REDACTED` in every log line and error. Only Kyiv events in the 28-day catalog window are taken. A venue is the saved one at the same address, written in any of the providers' ways, with a similar name ([ADR-006](docs/architecture/decisions/ADR-006.md), decision 7); a new venue without coordinates gets them from [Nominatim](src/infra/geocoding/nominatim-geocoder.ts) (data © OpenStreetMap contributors, ODbL). The API's place picker, for listings and venues, searches places and names a point with Nominatim's `/search` and `/reverse` ([`nominatim-place-lookup.ts`](src/infra/geocoding/nominatim-place-lookup.ts)), with the same User-Agent and at most one request a second. Each run is recorded per provider in `import_runs` as succeeded or failed (FR-014). A page or record that cannot be used is kept in `skipped_records` with its reason and logged (FR-015), and a second run changes only what the provider changed.
 
 ```bash
 npm run import:events                # one run against the live sources: fetch, normalize, save, print a report; needs the local database, IMPORT_DATABASE_URL and ARTWIZARD_API_KEY
@@ -175,7 +178,7 @@ Staging runs the `staging` branch in Docker Compose on one server: the API at `h
 
 ## ꕤ Tests
 
-### Running tests
+### Running Tests
 
 Unit tests in [`tests/unit/`](tests/unit/) check the services in `src/core/` with mocked repositories. The tests in [`tests/e2e/`](tests/e2e/) are integration tests, despite the folder name: they start the API and call it over HTTP, through every layer and the real database. They need `.env` and the [local database](#local-database). Every command builds first, since the tests import the compiled code from `dist/`.
 
@@ -195,7 +198,7 @@ The fault-injection tests in [`tests/reliability/`](tests/reliability/) start th
 
 The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`. All its requests come from one address with one token, so start the API under test with `TOKEN_RATE_LIMIT_PER_MINUTE` and `IP_RATE_LIMIT_PER_MINUTE` raised above 30000; the test measures response times, not the limits.
 
-### Test documentation
+### Test Documentation
 
 Documentation related to testing is located [here](docs/testing/), the test plan [here](docs/validation/):
 
@@ -222,7 +225,7 @@ Documentation related to CI/CD is located [here](docs/ci-cd/):
 
 - [`ci.yml`](.github/workflows/ci.yml) — the `CI` workflow behind the badge: the `CI passed` checks on every pull request, the e2e and reliability tests, the API docs, the images and the staging deployment through [`deploy-staging.yml`](.github/workflows/deploy-staging.yml)
 - [`dora-summary.md`](docs/ci-cd/dora-summary.md) — the four DORA metrics of `CI` on `main` for three weeks, root causes of the red runs and the improvement backlog
-- [`metrics-raw.md`](docs/ci-cd/metrics-raw.md) — every `CI` run on `main` from 12.09 to 11.11.2026 with its queue and execution time and status
+- [`metrics-raw.md`](docs/ci-cd/metrics-raw.md) — every `CI` run on `main` from 12 September to 11 November 2026 with its queue and execution time and status
 - [`evidence/`](docs/ci-cd/evidence/README.md) — the raw GitHub Actions data and computed metrics behind both tables
 
 <a id="operations"></a>
@@ -236,7 +239,7 @@ Documentation related to running the system is located [here](docs/operations/):
 
 <a id="commit-hooks"></a>
 
-## 𓂀 Commit hooks
+## 𓂀 Commit Hooks
 
 Every commit runs [pre-commit](https://pre-commit.com/) with the hooks from [`.pre-commit-config.yaml`](.pre-commit-config.yaml): [gitleaks](https://github.com/gitleaks/gitleaks) looks for secrets in the staged changes, Prettier formats `.ts` and `.mjs` files and ESLint checks them. In `app/`, the client's own Prettier formats every file it supports, `.md` too, and its ESLint checks the code; for a commit that touches `app/`, run `npm ci` there first. If a hook changes a file, the commit stops: review the change, `git add` it and commit again.
 
@@ -252,13 +255,13 @@ If a commit from VS Code fails with "pre-commit is not installed", restart VS Co
 
 <a id="local-database"></a>
 
-## 𓊚 Local database
+## 𓊚 Local Database
 
-Categories, accounts, verification codes, sessions, profiles, interests, report cases, the audit log, events, venues, organizations and listings are stored in PostgreSQL ([ADR-002](docs/architecture/decisions/ADR-002.md)). A new local database has no events until the [event import](#event-import) runs, and no listings until the development seed returns ([#354](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/issues/354)). You need [Docker](https://docs.docker.com/get-docker/). The database settings are in `.env`, which `cp .env.example .env` creates.
+All data is stored in PostgreSQL ([ADR-002](docs/architecture/decisions/ADR-002.md)). A new local database has only the categories and interests: no events until the [event import](#event-import) runs, and no listings or accounts until someone creates them. You need [Docker](https://docs.docker.com/get-docker/). The database settings are in `.env`, which `cp .env.example .env` creates.
 
 ```bash
 docker compose up -d        # PostgreSQL 18 on 127.0.0.1:5432; wait until `docker compose ps` shows healthy
-npx prisma migrate deploy   # creates the tables and the starting categories
+npx prisma migrate deploy   # creates the tables and the starting categories and interests
 ```
 
 Each process connects with its own database role ([database access](docs/architecture/mechanisms/database-access.md)): migrations run as the owner in `DATABASE_URL`, the API as `nearby_main`, the import service as `nearby_import` and the staging backup as the read-only `nearby_backup`. The migrations create the roles without a password; after `prisma migrate deploy`, run `npm run db:set-passwords` once to set the passwords from `MAIN_DATABASE_URL`, `IMPORT_DATABASE_URL` and `BACKUP_DATABASE_URL` (add the last to your `.env`, see `.env.example`) (repeating it is safe, and it prints no passwords). The owner needs the `CREATEROLE` privilege, which the Docker user already has.
@@ -274,9 +277,9 @@ SELECT id, created_at FROM accounts ORDER BY created_at DESC LIMIT 5;
 UPDATE accounts SET role = 'admin' WHERE id = '<id>';
 ```
 
-## ൬ Running the client
+## ൬ Running the Client
 
-The Expo client in [`app/`](app/) runs in a browser or on a phone. Its five tabs are the catalog with filters and search, a map of the venues with upcoming events, the Метчі tab with the user's applications for a match, the listings, and the profile. Notifications also arrive as pushes on Android, and an account can request organization status in the organization settings. Administrators get a panel at `/admin` with statistics, report cases, categories, organizations and backups. To run it next to the API, see [`app/README.md`](app/README.md).
+The Expo client in [`app/`](app/) runs in a browser or on a phone. Its five tabs are the catalog with filters and search, a map of the venues with upcoming events, the Метчі tab with the user's applications for a match, the listings, and the profile. Notifications also arrive as pushes on Android. An organization is an account of its own, signed up through "Для організацій" on the web, and gets its pages at `/organization`: its events, venues and settings. Administrators get a panel at `/admin` with statistics, report cases, users, administrators, organizations, events, venues, categories and backups. To run it next to the API, see [`app/README.md`](app/README.md).
 
 ## ൠ MCP Server
 
@@ -284,8 +287,4 @@ The Expo client in [`app/`](app/) runs in a browser or on a phone. Its five tabs
 
 ## ༄ AI Usage Note
 
-This README was written with the participation of Claude, which drafted the initial structure and wording. The draft was reviewed and edited by Daryna Halytska and Viktoriya Baran before being committed.
-
-Claude later checked every link against the repository files, fixed broken section links and added links to the documents in `docs/` that were missing. Every link target was verified to exist; the changes were reviewed by Daryna Halytska.
-
-Claude later added the sections for the remaining artifacts and updated the overview to the current release; the links were checked by a script.
+This README was drafted with Claude (Claude Code), which also checked every link against the repository and kept the sections up to date with each release. It was reviewed and edited by Daryna Halytska and Viktoriia Baran.

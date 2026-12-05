@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { call, publicClient } from '@/api/public-client';
-import { startSession } from '@/api/session';
 import { codesUnavailableSnackbar, failureSnackbar, messages } from '@/auth/messages';
 import { maskPhone } from '@/auth/phone';
 import { AuthLayout } from '@/components/auth/auth-layout';
@@ -24,7 +23,7 @@ function formatSeconds(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-// Registration: `verify`, then `completeRegistration` with the date of birth from В5, then a password on В4.2.
+// Registration: `verify` here, then В4.2 finishes it with the date of birth from В5 and the password.
 // Password reset: the code is checked together with the new password on В4.2.
 export default function VerifyCodeScreen() {
   const router = useRouter();
@@ -74,8 +73,7 @@ export default function VerifyCodeScreen() {
   };
 
   const register = async () => {
-    let registrationToken = flow.registrationToken;
-    if (!registrationToken) {
+    if (!flow.registrationToken) {
       const verified = await call(() =>
         publicClient.POST('/api/v1/auth/verify', { body: { phone: flow.phone, code } }),
       );
@@ -86,29 +84,9 @@ export default function VerifyCodeScreen() {
         else show(failureSnackbar(verified));
         return;
       }
-      registrationToken = verified.data.accessToken;
-      updateAuthFlow({ registrationToken });
+      updateAuthFlow({ registrationToken: verified.data.accessToken });
     }
-    const completed = await call(() =>
-      publicClient.POST('/api/v1/auth/complete-registration', {
-        body: { dateOfBirth: flow.dateOfBirth ?? '' },
-        headers: { Authorization: `Bearer ${registrationToken}` },
-      }),
-    );
-    if (!completed.ok) {
-      if (completed.status === 422) {
-        setError(messages.underage);
-      } else if (completed.status === 401 || completed.status === 404) {
-        // The registration token expired or the registration was removed: start again on В5.
-        updateAuthFlow({ registrationToken: undefined });
-        setError('Реєстрація застаріла. Почни ще раз.');
-      } else {
-        show(failureSnackbar(completed));
-      }
-      return;
-    }
-    await startSession(completed.data);
-    router.replace('/new-password');
+    router.push('/new-password');
   };
 
   return (

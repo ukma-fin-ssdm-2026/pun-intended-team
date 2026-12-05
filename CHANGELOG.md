@@ -11,11 +11,26 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
 - Proposals that end unanswered: whoever accepted is matched again, and a user who did not answer is asked whether to keep searching, or leaves the search after a second unanswered proposal and can apply again.
 - A push also shows while the app is open, and tapping one opens what it is about: the Метчі tab, the event or the request.
+- Sign-up by phone again: the code comes by SMS. Google stays as a way to sign in.
+- Photos: a profile photo and cover, a photo on a listing, an event cover and an organization's logo.
+- Saved events are kept on the account and listed in the profile.
+- An event's price, on its page, and a price filter in the catalog. The catalog also filters by several categories at once and by distance.
+- Asking for a match also says whom the user wants to go with: gender and age range.
+- Listings: likes, a place on the map, and a request to join that the author accepts or declines; once accepted, both see each other's contacts.
+- Organizations sign up as accounts of their own through «Для організацій» on the web, add their venues on the map, see their events, and have a public page with their Instagram.
+- When an event moves or is cancelled, the people who applied or were matched are told what it means for them, and a match whose day is gone is cancelled.
+- The safety notice shows on every match, and contacts appear only after it is acknowledged.
+- An unfinished profile is restored when the user comes back to it.
+- An outdated app build or an unsupported browser shows a notice to update.
+- A layout for desktop browsers, with the onboarding as a landing page.
+- Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
 
 ### Fixed
 
 - A ban now also takes the user's listings out of the feed, cancels the events of their organization and ends their matches: the people matched with them no longer see their contacts, are told the match is off and are matched again.
 - A notification in the inbox now says the same as its push.
+- Saved imported events show their image.
+- A long event name is no longer cut on the event page.
 
 ## [1.2.0] - 2026-11-16
 

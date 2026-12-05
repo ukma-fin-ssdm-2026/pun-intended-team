@@ -3,6 +3,7 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { PlacesService } from '../../../core/listings/services/places.service.ts';
 import { Endpoint, Input, type RequestSchemas, type RouteInput } from '../../common/endpoint.ts';
 import { PlaceLookupRateLimitGuard } from '../../common/place-lookup-rate-limit.guard.ts';
+import { PlaceSearchRateLimitGuard } from '../../common/place-search-rate-limit.guard.ts';
 import { Routes } from '../../common/routes.ts';
 import { ErrorResponse } from '../../common/schemas/errors.ts';
 import { PlaceDescription, PlaceSearchResults, ReversePlaceQuery, SearchPlacesQuery } from '../schemas/listings.ts';
@@ -47,6 +48,7 @@ export class PlacesController {
     return this.placesService.describe(query);
   }
 
+  @UseGuards(PlaceSearchRateLimitGuard)
   @Endpoint({
     method: 'get',
     path: Routes.places.search,
@@ -55,7 +57,9 @@ export class PlacesController {
     description:
       'Search the place picker of a listing: catalog venues whose name or address contains the text, then places and ' +
       'addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked ' +
-      'at most once a second for the whole server, and the same text is answered from memory for an hour.',
+      'by default at most once every two seconds for the whole server, and the same text is answered from memory for ' +
+      'an hour. Each account may search 30 times a minute by default, counted apart from `reversePlace` ' +
+      '(`429 RATE_LIMITED` with `Retry-After` beyond that).',
     tags: ['Listings'],
     access: 'user',
     request: SearchPlacesRequest,

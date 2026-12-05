@@ -389,14 +389,14 @@ describe('AuthService.verify', () => {
 describe('AuthService.completeRegistration', () => {
   useFixedClock();
 
-  test('activates the account with the date of birth and starts its first session', async () => {
+  test('activates the account with the date of birth and the hashed password, and starts its first session', async () => {
     const { service, accounts, sessions } = makeService();
     const pending = aPendingAccount();
     accounts.findById.mock.mockImplementation(() => Promise.resolve(pending));
 
-    const tokens = await service.completeRegistration(pending.id, ADULT_BIRTH_DATE);
+    const tokens = await service.completeRegistration(pending.id, ADULT_BIRTH_DATE, PASSWORD);
 
-    assert.deepEqual(accounts.activate.mock.calls[0]?.arguments, [pending.id, ADULT_BIRTH_DATE]);
+    assert.deepEqual(accounts.activate.mock.calls[0]?.arguments, [pending.id, ADULT_BIRTH_DATE, `hash(${PASSWORD})`]);
     assert.deepEqual(sessions.start.mock.calls[0]?.arguments, [pending.id, pending.role]);
     assert.deepEqual(tokens, SESSION_TOKENS);
   });
@@ -406,7 +406,7 @@ describe('AuthService.completeRegistration', () => {
     const pending = aPendingAccount();
     accounts.findById.mock.mockImplementation(() => Promise.resolve(pending));
 
-    const completing = service.completeRegistration(pending.id, '2010-01-01');
+    const completing = service.completeRegistration(pending.id, '2010-01-01', PASSWORD);
 
     await assert.rejects(completing, isDomainError('UNDERAGE'));
     assert.deepEqual(accounts.delete.mock.calls[0]?.arguments, [pending.id]);
@@ -418,14 +418,20 @@ describe('AuthService.completeRegistration', () => {
     const { service, accounts } = makeService();
     accounts.findById.mock.mockImplementation(() => Promise.resolve(anAccount()));
 
-    await assert.rejects(service.completeRegistration(ACCOUNT_ID, ADULT_BIRTH_DATE), isDomainError('CONFLICT'));
+    await assert.rejects(
+      service.completeRegistration(ACCOUNT_ID, ADULT_BIRTH_DATE, PASSWORD),
+      isDomainError('CONFLICT'),
+    );
     assert.equal(accounts.activate.mock.callCount(), 0);
   });
 
   test('refuses a registration that was removed', async () => {
     const { service } = makeService();
 
-    await assert.rejects(service.completeRegistration(ACCOUNT_ID, ADULT_BIRTH_DATE), isDomainError('NOT_FOUND'));
+    await assert.rejects(
+      service.completeRegistration(ACCOUNT_ID, ADULT_BIRTH_DATE, PASSWORD),
+      isDomainError('NOT_FOUND'),
+    );
   });
 
   // SAFE-001: the age changes at midnight in Kyiv; a 29 February birthday counts from 1 March.
@@ -474,7 +480,7 @@ describe('AuthService.completeRegistration', () => {
       const { service, accounts } = makeService();
       accounts.findById.mock.mockImplementation(() => Promise.resolve(aPendingAccount()));
 
-      const completing = service.completeRegistration(ACCOUNT_ID, dateOfBirth);
+      const completing = service.completeRegistration(ACCOUNT_ID, dateOfBirth, PASSWORD);
 
       if (adult) {
         await completing;
