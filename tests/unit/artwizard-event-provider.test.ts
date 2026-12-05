@@ -420,6 +420,12 @@ describe('ArtWizardEventProvider.normalize', () => {
     assert.equal(normalized(raw).venue.location, null);
   });
 
+  test('keeps an event whose picture link is not http(s), without the picture', () => {
+    const raw = { ...savedEvent('santimetri-20261103'), picture_url: 'javascript:alert(1)' };
+
+    assert.equal(normalized(raw).imageUrl, null);
+  });
+
   test('skips a record without a slug', () => {
     const { slug: _slug, ...raw } = savedEvent('santimetri-20261103');
 
