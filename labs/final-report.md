@@ -107,7 +107,7 @@ Partial or deferred:
 |---|---|---|
 | Functional requirements | 33: 31 done, 1 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
 | NFRs met in full | See the table; the not measured ones say so | [NFR verification](../docs/requirements/nfr-verification.md) |
-| Tests | 1998 unit, 536 integration, 45 reliability, 465 app; all pass (5 December 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
+| Tests | 1998 unit, 537 integration, 45 reliability, 466 app; all pass (5 December 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
 | Coverage, all tests | 98.81% of statements, 93.73% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
 | API | 102 operations | [OpenAPI spec](../docs/api/openapi-generated.yaml) |
 | SonarCloud, Lab 8 | Security rating C → A (6 → 0 security issues); Reliability issues 9 → 3; duplicated lines 1.3% → 0.5%; technical debt 180 → 60 min | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |

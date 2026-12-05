@@ -7,9 +7,9 @@ How Nearby is tested today and how testing will grow. Requirement IDs refer to [
 | Layer | Where | Tests |
 |---|---|---|
 | Unit | [`tests/unit/`](../../tests/unit/): services, schemas, date functions, providers and adapters; repositories mocked | 1998 |
-| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL, the import process and the job queue | 536 |
+| Integration | [`tests/e2e/`](../../tests/e2e/): the API over HTTP with PostgreSQL, the import process and the job queue | 537 |
 | Reliability | [`tests/reliability/`](../../tests/reliability/): the built API against fake dependencies: database and request time limits, the health check, settings, Google keys, error handling | 45 |
-| App | [`app/tests/`](../../app/tests/): components, hooks and stores of the Expo client, Jest | 465 |
+| App | [`app/tests/`](../../app/tests/): components, hooks and stores of the Expo client, Jest | 466 |
 | End-to-end | through the Expo client | planned |
 
 Counted on 5 December 2026: the `tests` total that `node --test` prints for each folder, and Jest's total for `app/tests/` (63 suites). All of them pass. The API has 102 operations, all in [`openapi-generated.yaml`](../api/openapi-generated.yaml).
@@ -26,8 +26,8 @@ MCR, 5 December 2026, a local run. Reports are not committed: `npm run test:cove
 
 | Run | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|
-| All tests | 98.81% | 93.73% | 98.50% | 98.13% |
-| Unit tests only | 75.83% | 80.57% | 72.05% | 62.26% |
+| All tests | 98.81% | 93.73% | 98.50% | 98.14% |
+| Unit tests only | 75.83% | 80.57% | 72.05% | 62.21% |
 
 Unit tests reach `core/` and `infra/auth/`; controllers, `api/common/` and the database code are covered by the integration tests alone. MAIN-001 asks for 70% overall, which is met, and 85% of statements for the critical modules: the authorization guards (`api/common/auth.ts`) are at 94%; matching (`core/matching/services/`) at 99.3%; the report and ban flow (FR-025 to FR-027) at 98% in `moderation.service.ts` and 95% in `prisma-report-cases.repository.ts`.
 
@@ -84,7 +84,7 @@ The reliability tests keep their own job, `Reliability tests`, on every pull req
 
 **Threshold: 90% of lines and 80% of branches over all tests**, set in [`mcr.config.mjs`](../../mcr.config.mjs). The "Run all tests with coverage" step of [`ci.yml`](../../.github/workflows/ci.yml) runs `npm run test:coverage` in the `E2E tests` job (see [Unit and E2E Tests in CI](#unit-and-e2e-tests-in-ci)) and fails the job when either value is below the threshold.
 
-**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 98.13% and 93.73% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 61% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows.
+**Why this threshold.** When the gate was set, coverage of all tests was 95.07% of lines and 86.06% of branches, and the gate sat about 5 points below both; it is 98.14% and 93.73% now (see Coverage). The margin is there so one new file with a gap does not fail the build, while a real drop does: a feature merged without tests, or tests removed. It is well above the 70% overall that MAIN-001 asks for, so passing the gate also means MAIN-001 is met. Branches get a lower threshold because their coverage is lower to begin with: most of the missing branches are error and production paths listed under Coverage. Only the run of all tests is gated: unit tests alone cover 62% of lines, since controllers and database code are reached only over HTTP. The threshold rises as coverage grows.
 
 **Evidence.** The step passes on `main` after the gate was added: [run 39924791190](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/actions/runs/39924791190). When a threshold is raised above the current coverage, the run fails with `Coverage of "All tests" is too low` and exit code 1.
 
