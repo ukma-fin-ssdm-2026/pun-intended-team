@@ -19,7 +19,6 @@
 - **Code delivery from the messaging provider to the phone:** SEC-008 puts it outside our control, since it depends on the carrier; tests stop at the hand-over to the provider.
 - **The live external services** (TurboSMS, Google): tests replace them with stubs and local fake servers and never call the real services.
 - **The Expo client UI, beyond `app/tests/`:** the client's Jest tests cover single components and hooks; screens and navigation are not tested.
-- **Event reminders** (FR-024): not built yet; rows are added once they are implemented.
 - **The live ArtWizard API and Karabas site:** CI never calls them and has no ArtWizard key. The adapter tests read real responses saved on 3 November 2026 in `tests/unit/fixtures/providers/`, and the e2e run of the import serves the same responses, and a saved Nominatim answer, from a local fixture server; a live run is done by hand (`npm run import:events`).
 - **Editing another user's profile:** there is no such request. The profile endpoints are `/me/profile` only, and the account comes from the access token; TC-34 covers a request without one.
 - **Keeping unsaved form values on the device** (INTC-003): client behaviour, part of the Expo client UI above.
@@ -186,6 +185,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-113 | `POST /admin/report-cases/{id}/ban` | Integration | Positive | The banned user's listing leaves the feed and `GET /listings/{id}` answers `404`; their organization is `revoked`, its page answers `404`, and its event is `cancelled` and leaves the catalog | Viktoriia Baran | FR-027, FR-011 | done |
 | TC-114 | `POST /auth/complete-registration` | Integration | Positive | The password sent with the date of birth signs the new account in; a password shorter than 8 characters gets `400` and leaves the registration pending, so it can be finished | Vladyslav Redchuk | FR-001, FR-005 | done |
 | TC-115 | `NewPasswordScreen`, `VerifyCodeScreen` (client) | Unit | Positive | В6 only verifies the code and keeps the registration token; В4.2 finishes the registration with the date of birth and the password, then opens the profile steps; an underage refusal shows under the fields and does not sign in | Vladyslav Redchuk | FR-005, SAFE-001 | done |
+| TC-116 | `MatchingService.remindSession`, `scheduleRounds` | Unit | Positive | A new day gets a `matching.remind` job 3 hours before its start, or none when that time has passed; the job reminds every active application on the day in one transaction under the event lock, and nobody for a cancelled day, one under way or one more than 3 hours away | Vladyslav Redchuk | FR-024 | done |
+| TC-117 | `matching.remind` job | Integration | Negative | Of two applicants, the one still active gets `event_reminder` in the inbox when the job runs, and the one who withdrew gets nothing | Vladyslav Redchuk | FR-024 | done |
 
 ## Bonuses
 

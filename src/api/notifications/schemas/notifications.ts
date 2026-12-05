@@ -25,7 +25,8 @@ const NotificationFields = z.object({
         'changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, ' +
         '`applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` ' +
         'when the application has a mutual match. `listing_request` and `listing_request_accepted`: ' +
-        '`listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s',
+        '`listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s. `event_reminder`: ' +
+        '`eventId`, `applicationId` and `startsAt`, the start of the day the reminder is for',
     ),
   title: z.string().describe('The title of the row, the same as its push, in Ukrainian'),
   text: z.string().describe('The line under the title, the same as the body of its push'),

@@ -40,7 +40,6 @@ The user reads the inbox with `GET /me/notifications`, which gives each row its 
 
 ## Not Done
 
-- The event reminder: its type and text exist, but nothing sends it yet.
 - Push receipts (Expo's delivery check about 15 minutes later): a token whose receipt says `DeviceNotRegistered` stays until a later send.
 - In the app, reading the inbox again while its screen stays open; it is read when the screen opens.
 - Push on iOS, deferred because Apple gives push keys only to a paid Apple Developer account.
@@ -58,7 +57,7 @@ The user reads the inbox with `GET /me/notifications`, which gives each row its 
 | Continue matching? | First strike (no response), unless no day of the application is open any more — with a "yes" action | Inbox + push |
 | Removed from matching | Second strike — says the user can apply again | Inbox |
 | No match found | Open-mode cutoff passes, user still unpaired, or the user returns to the pool with no open day left (FR-018) | Inbox + push |
-| Event reminder | 3 hours before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h); not sent yet | Inbox + push |
+| Event reminder | 3 hours before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h); the `matching.remind` job tells every active application on each day it lists | Inbox + push |
 | Event changed / cancelled | Organization edit or import (FR-011) | Inbox + push |
 | Report received | Report filed on a user or a listing (SAFE-003); also on a user already banned, so the reporter cannot tell the ban from it | Inbox + push |
 | Someone wants to go with you (`listing_request`) | A user asks to join the recipient's listing; to the author, naming the requester | Inbox + push |

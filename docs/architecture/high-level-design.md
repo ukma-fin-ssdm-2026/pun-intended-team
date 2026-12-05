@@ -35,7 +35,7 @@ This section and the next describe the target design. The **Status** column says
 | profiles | Profiles, interests, safety notice acknowledgment | FR-002, FR-004, FR-032, SAFE-002 | built |
 | catalog | Events, sessions, venues, categories, organization verification and publishing | FR-003, FR-006–FR-013, FR-029 | built |
 | matching | Applications, instant match, rounds, open mode, accept / decline, contact reveal | FR-016–FR-020, FR-031, FUNC-001, FUNC-002, SEC-001 | built |
-| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | partial — inbox and push built; sent for a match proposed, mutual, declined, expired or cancelled by a ban, "respond soon", "continue matching?" and removal from matching, a report received, an event change, no match found, and a listing request and its acceptance. No event reminders (FR-024) |
+| notifications | Inbox, push delivery, verification-code dispatch | FR-011, FR-023, FR-024 | built — inbox and push; sent for a match proposed, mutual, declined, expired or cancelled by a ban, "respond soon", "continue matching?" and removal from matching, a report received, an event change, no match found, a listing request and its acceptance, and an event reminder 3 hours before the event |
 | images | Uploaded pictures: profile photos, covers, listing photos, event covers and organization logos; checks, crops and stores them, serves them by id | FR-002, FR-003, FR-009, FR-021 | built |
 | moderation | Reports, cases, bans, listing removal, organization review, audit log | FR-025–FR-028, SAFE-003, SEC-004 | built |
 | listings | "Looking for company" posts | FR-021, FR-022 | built |
@@ -111,10 +111,11 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 |---|---|---|---|---|---|
 | `matching.round` | matching | matching | `sessionId` | delayed, at each round offset | built |
 | `matching.cutoff` | matching | matching | `sessionId` | delayed, at the open-mode cutoff — ends the applications left in the pool or paused with no match | built |
+| `matching.remind` | matching | matching | `sessionId` | delayed, 3 hours before the session starts — every active application on the day gets an event reminder (FR-024) | built |
 | `matching.expire` | matching | matching | `matchId` | delayed, at `valid_until` — expires the proposal, applies strikes | built |
 | `matching.expire_overdue` | schedule | matching | — | hourly — enqueues `matching.expire` for pending proposals an hour past `valid_until`, whose own job is gone | built |
 | `matching.respond_soon` | matching | matching | `matchId` | delayed, 4 hours before `valid_until`, halfway for a shorter proposal — notifies whoever has not answered yet | built |
-| `notifications.deliver` | notifications | notifications | `notificationId` | immediate or delayed (reminders) | partial — immediate only, no reminders |
+| `notifications.deliver` | notifications | notifications | `notificationId` | immediate; the reminders are jobs of their own, `matching.respond_soon` and `matching.remind` | built |
 | `event.changed` | CMP-03, catalog | matching | `eventId`, `change` (cancelled / republished / rescheduled) | immediate — cancels or moves the coming sessions with their applications, voids the pending matches they affect, notifies applicants ([matching](mechanisms/matching.md), rule 10) | built |
 | `user.banned` | moderation | matching | `userId` | immediate — cancels the user's active applications, their pending proposals and their mutual matches with `participant_banned`, and tells the other users and returns them to the pool ([matching](mechanisms/matching.md), rule 11). Moderation removes the user's listings and cancels their organization's events itself | built |
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |

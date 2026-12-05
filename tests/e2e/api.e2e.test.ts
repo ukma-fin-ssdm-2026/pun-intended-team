@@ -4058,6 +4058,52 @@ describe('Applications', () => {
     );
   });
 
+  // FR-024; notifications.md, rule 3
+  test('reminds every active applicant 3 hours before the start, and not one who withdrew', async () => {
+    const eventId = await newEventAt(at19(inDays(12)), at21(inDays(12)));
+    const staying = await newCompleteProfile();
+    const leaving = await newCompleteProfile();
+    const stays = await apply(staying.token, eventId);
+    const leaves = await apply(leaving.token, eventId, { desiredCompany: 'friends', afterEventPlans: [] });
+    const withdrawn = await call('POST', `/api/v1/applications/${leaves.body.id}/withdraw`, { token: leaving.token });
+    assert.equal(withdrawn.body.status, 'withdrawn');
+    const { rows: jobs } = await withDatabase((client) =>
+      client.query(
+        `SELECT start_after FROM pgboss.job WHERE name = 'matching.remind' AND data->>'sessionId' IN
+          (SELECT session_id::text FROM application_sessions WHERE application_id = $1)`,
+        [stays.body.id],
+      ),
+    );
+    assert.equal(jobs.length, 1);
+    assert.equal(new Date(jobs[0].start_after).getTime(), new Date(at19(inDays(12))).getTime() - 3 * 60 * 60 * 1000);
+
+    await withDatabase(async (client) => {
+      // The day now starts within 3 hours, so its reminder is due.
+      await client.query(
+        `UPDATE event_sessions SET starts_at = now() + interval '2 hours'
+          WHERE id IN (SELECT session_id FROM application_sessions WHERE application_id = $1)`,
+        [stays.body.id],
+      );
+      await client.query(
+        `UPDATE pgboss.job SET start_after = now() WHERE name = 'matching.remind' AND data->>'sessionId' IN
+          (SELECT session_id::text FROM application_sessions WHERE application_id = $1)`,
+        [stays.body.id],
+      );
+    });
+
+    const deadline = Date.now() + 20_000;
+    let inbox: { type: string; payload: Record<string, unknown> }[] = [];
+    while (inbox.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      inbox = (await call('GET', '/api/v1/me/notifications', { token: staying.token })).body.items;
+    }
+    assert.deepEqual(
+      inbox.map(({ type, payload }) => [type, payload.eventId, payload.applicationId]),
+      [['event_reminder', eventId, stays.body.id]],
+    );
+    assert.equal((await call('GET', '/api/v1/me/notifications', { token: leaving.token })).body.items.length, 0);
+  });
+
   // FR-018, matching.md rules 3 and 6: a paused application ends at the cutoff like one in the pool.
   test('ends a paused application with no match at the cutoff', async () => {
     const eventId = await anEventUnderWay();

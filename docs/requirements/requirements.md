@@ -69,7 +69,7 @@ A requirement marked *Deferred* is not built this semester; the [RTM](rtm.md) gi
 
 **Notifications**
 - FR-023: The system shall notify a user when they receive a new match. (US-009)
-- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected. *Deferred: not built this semester.*
+- FR-024: The system shall send a reminder notification 3 hours before the start of an event the user selected.
 
 **Reporting & Moderation**
 - FR-025: The system shall allow a user to report another user's profile, selecting a reason and optionally a comment. (US-008)
