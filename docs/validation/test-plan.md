@@ -27,7 +27,7 @@
 
 ## Test Levels
 
-On 5 December 2026 the unit level had 1998 API tests and 465 app tests, and the integration level 536 tests in `tests/e2e/` and 45 in `tests/reliability/` (the counts of `node --test` and Jest). The API has 102 operations.
+On 5 December 2026 the unit level had 1998 API tests and 466 app tests, and the integration level 537 tests in `tests/e2e/` and 45 in `tests/reliability/` (the counts of `node --test` and Jest). The API has 102 operations.
 
 | Level | Where |
 |---|---|
@@ -184,6 +184,8 @@ Testing under this plan is complete when all of the following hold:
 | TC-111 | `POST /admin/report-cases/{id}/ban`, then the `user.banned` job | Integration | Positive | UC-001 E3: the banned user's application is cancelled; a pending proposal and a mutual match are cancelled with `participant_banned`; the other user gets a `not_a_match` or `match_cancelled` notification, their contacts call gets `404` and their application is back in the pool | Viktoriia Baran | FR-027, FR-019, SEC-001 | done |
 | TC-112 | `BansService.handle` | Unit | Positive | Every active status of the banned user's application is cancelled, and every pending status of a proposal, whose other user is told `not_a_match`; a mutual match with a day ahead tells the other user `match_cancelled` and returns them to the pool, one whose days are past leaves their application as it is and tells no one; a mutual match of several days counts as ahead while one shared day is; the user is found on either side; each event is locked in a transaction of its own and its other users return to the pool as it finishes, so a later event that fails leaves no one behind; a repeated job changes nothing | Viktoriia Baran | FR-027 | done |
 | TC-113 | `POST /admin/report-cases/{id}/ban` | Integration | Positive | The banned user's listing leaves the feed and `GET /listings/{id}` answers `404`; their organization is `revoked`, its page answers `404`, and its event is `cancelled` and leaves the catalog | Viktoriia Baran | FR-027, FR-011 | done |
+| TC-114 | `POST /auth/complete-registration` | Integration | Positive | The password sent with the date of birth signs the new account in; a password shorter than 8 characters gets `400` and leaves the registration pending, so it can be finished | Vladyslav Redchuk | FR-001, FR-005 | done |
+| TC-115 | `NewPasswordScreen`, `VerifyCodeScreen` (client) | Unit | Positive | В6 only verifies the code and keeps the registration token; В4.2 finishes the registration with the date of birth and the password, then opens the profile steps; an underage refusal shows under the fields and does not sign in | Vladyslav Redchuk | FR-005, SAFE-001 | done |
 
 ## Bonuses
 

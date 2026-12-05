@@ -595,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Finish registration
-         * @description Last registration step: the date of birth. Activates the account and signs in; add a sign-in method next with `setPassword`. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
+         * @description Last registration step: the date of birth and the password. Activates the account with the password and signs in. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
          */
         post: operations["completeRegistration"];
         delete?: never;
@@ -3085,7 +3085,8 @@ export interface components {
         };
         /**
          * @example {
-         *       "dateOfBirth": "2000-05-17"
+         *       "dateOfBirth": "2000-05-17",
+         *       "password": "a long passphrase"
          *     }
          */
         CompleteRegistrationBody: {
@@ -3094,6 +3095,8 @@ export interface components {
              * @description Checked on the server: at least 18 years old
              */
             dateOfBirth: string;
+            /** @description The password to sign in with the phone number, 8 to 128 characters */
+            password: string;
         };
         /**
          * @example {

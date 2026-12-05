@@ -8,8 +8,8 @@
 
 | Flow | Mechanism |
 |---|---|
-| Registration | Phone number + one-time code (FR-005, SEC-008), then date of birth (SAFE-001). The account stays `pending` until the age check passes; its registration token only finishes registration. Under 18, the pending account is removed. |
-| Add sign-in method | Set a password and / or link a Google account |
+| Registration | Phone number + one-time code (FR-005, SEC-008), then date of birth (SAFE-001) and password together. The account stays `pending` until the age check passes, and becomes active with its password in one write, so no active account is left without a way to sign in; its registration token only finishes registration. Under 18, the pending account is removed. |
+| Add sign-in method | Link a Google account; change the password |
 | Sign-in | Password or Google — no message sent. A locked account gets the same answer as a wrong password. |
 | Password reset | One-time code by SMS to the account's phone number |
 

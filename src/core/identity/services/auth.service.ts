@@ -74,8 +74,11 @@ export class AuthService implements OnModuleInit {
     return this.issue({ kind: 'registrant', accountId: account.id }, REGISTRATION_TOKEN_SECONDS);
   }
 
-  /** An applicant under 18 is refused and the pending account removed, so they can register again (SAFE-001). */
-  async completeRegistration(accountId: string, dateOfBirth: string): Promise<SessionTokens> {
+  /**
+   * An applicant under 18 is refused and the pending account removed, so they can register again (SAFE-001). The
+   * password is saved together with the activation, so no active account is left without a way to sign in.
+   */
+  async completeRegistration(accountId: string, dateOfBirth: string, password: string): Promise<SessionTokens> {
     const account = await this.accountsRepository.findById(accountId);
     if (!account) {
       throw new DomainError('NOT_FOUND', 'No registration in progress. Start again');
@@ -87,7 +90,7 @@ export class AuthService implements OnModuleInit {
       await this.accountsRepository.delete(accountId);
       throw new DomainError('UNDERAGE', `You must be at least ${MINIMUM_AGE} to use Nearby`);
     }
-    await this.accountsRepository.activate(accountId, dateOfBirth);
+    await this.accountsRepository.activate(accountId, dateOfBirth, await this.passwordHasher.hash(password));
     return this.sessionsService.start(accountId, account.role);
   }
 

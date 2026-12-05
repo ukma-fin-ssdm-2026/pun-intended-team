@@ -8,7 +8,6 @@ jest.mock('@/api/public-client', () => ({
   ...jest.requireActual<typeof import('@/api/public-client')>('@/api/public-client'),
   publicClient: { POST: jest.fn() },
 }));
-jest.mock('@/api/push-token', () => ({ registerPushToken: jest.fn(() => Promise.resolve()) }));
 jest.mock('@/state/session', () => ({ setSignedIn: jest.fn(), setRole: jest.fn() }));
 
 const fetchMock = jest.fn<typeof fetch>();

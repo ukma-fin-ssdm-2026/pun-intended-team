@@ -62,10 +62,10 @@ SVC -> ACC : create(pending account) — or reuse the pending one
 SVC -> TOK : issue(registrant caller, 900 s)
 API --> APP : 200 registration token {accessToken, expiresIn: 900}
 
-== Finish registration: the age check ==
+== Finish registration: the age check and the password ==
 
-APP -> API : POST /auth/complete-registration {dateOfBirth}\n— registration token
-API -> SVC : completeRegistration(accountId, dateOfBirth)
+APP -> API : POST /auth/complete-registration {dateOfBirth, password}\n— registration token
+API -> SVC : completeRegistration(accountId, dateOfBirth, password)
 SVC -> ACC : findById(accountId)
 alt removed
   SVC --> APP : 404 NOT_FOUND
@@ -75,7 +75,8 @@ else under 18 by the Kyiv date
   SVC -> ACC : delete — the person can start again
   SVC --> APP : 422 UNDERAGE
 end
-SVC -> ACC : activate(accountId, dateOfBirth)
+SVC -> HASH : hash(password)
+SVC -> ACC : activate(accountId, dateOfBirth, hash)\n— status and password in one write
 SVC -> SES : start(accountId, role)
 SES -> SESS : create(accountId, SHA-256(random secret), expires in 30 days)
 SES -> TOK : issue(account caller with sid = session id, 3600 s)
