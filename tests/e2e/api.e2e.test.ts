@@ -7842,6 +7842,52 @@ describe('Audit log', () => {
   });
 });
 
+// SEC-005, SEC-008
+describe('Identity retention', () => {
+  test('deletes ended sessions and codes sent over a day ago, and keeps the rest', async () => {
+    const marker = randomUUID();
+    const accountId = stubAccounts.user.id;
+    await withDatabase(async (client) => {
+      await client.query(
+        `INSERT INTO refresh_tokens (account_id, token_hash, expires_at, revoked_at) VALUES
+           ($1, $2 || ':expired', now() - interval '1 minute', NULL),
+           ($1, $2 || ':revoked', now() + interval '29 days', now() - interval '1 minute'),
+           ($1, $2 || ':active', now() + interval '29 days', NULL)`,
+        [accountId, marker],
+      );
+      await client.query(
+        `INSERT INTO verification_codes (contact, contact_hash, code_hash, purpose, sent_at, expires_at) VALUES
+           ('\\x00', '\\x00', $1 || ':old', 'registration', now() - interval '25 hours', now() - interval '24 hours'),
+           ('\\x00', '\\x00', $1 || ':recent', 'registration', now() - interval '23 hours', now() - interval '22 hours')`,
+        [marker],
+      );
+    });
+    const queue = new PgBossJobQueue(mainDatabaseUrl(), { sendOnly: true });
+    queue.onApplicationBootstrap();
+    try {
+      await queue.enqueue('identity.retention', {});
+    } finally {
+      await queue.onModuleDestroy();
+    }
+
+    const remaining = await eventually('Deleting the ended sessions and the old code', async () => {
+      const rows = await withDatabase(async (client) => {
+        const sessions = await client.query<{ token_hash: string }>(
+          `SELECT token_hash FROM refresh_tokens WHERE token_hash LIKE $1 || ':%'`,
+          [marker],
+        );
+        const codes = await client.query<{ code_hash: string }>(
+          `SELECT code_hash FROM verification_codes WHERE code_hash LIKE $1 || ':%'`,
+          [marker],
+        );
+        return [...sessions.rows.map((row) => row.token_hash), ...codes.rows.map((row) => row.code_hash)];
+      });
+      return rows.length === 2 ? rows.sort() : undefined;
+    });
+    assert.deepEqual(remaining, [`${marker}:active`, `${marker}:recent`]);
+  });
+});
+
 // SEC-002, SEC-004: last, so the log holds what every test above did.
 describe('Server log', () => {
   test('contains no password or access token', () => {

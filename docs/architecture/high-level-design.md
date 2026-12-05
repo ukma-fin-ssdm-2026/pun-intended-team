@@ -121,7 +121,7 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
 | `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | built |
-| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built |
+| `identity.retention` | schedule | identity | — | daily at 03:45 UTC — deletes expired or revoked sessions with their device tokens, and codes sent over 24 hours ago, once no limit counts them (SEC-005, SEC-008) | built |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
 
