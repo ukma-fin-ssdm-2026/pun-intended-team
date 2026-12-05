@@ -152,6 +152,21 @@ describe('PrismaEventsRepository.countPublishedEndingAfter', () => {
   });
 });
 
+describe('PrismaEventsRepository.findPublishedIdsByOrganization', () => {
+  test("asks for the ids of the organization's published events that end after the instant", async () => {
+    const { repository, event } = makeRepository([anEventRow()]);
+    const instant = new Date('2026-11-01T12:00:00Z');
+
+    const ids = await repository.findPublishedIdsByOrganization(ACCOUNT_ID, instant);
+
+    assert.deepEqual(ids, [EVENT_ID]);
+    assert.deepEqual(event.findMany.mock.calls[0]?.arguments[0], {
+      where: { organizationId: ACCOUNT_ID, status: 'published', endsAt: { gt: instant } },
+      select: { id: true },
+    });
+  });
+});
+
 describe('PrismaEventsRepository.search', () => {
   const NOW = new Date('2026-11-21T10:00:00Z');
   const ORGANIZATION = { accountId: ACCOUNT_ID, name: 'Podil Film Club' };

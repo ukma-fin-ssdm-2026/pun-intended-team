@@ -33,4 +33,7 @@ export abstract class OrganizationsRepository {
 
   /** Records the decision on a pending request; false when it is not pending. */
   abstract decide(accountId: string, decision: VerificationDecision, adminId: string, at: Date): Promise<boolean>;
+
+  /** Revokes a verified organization and rejects a pending request; a rejected or revoked one stays as it is. */
+  abstract revoke(accountId: string): Promise<void>;
 }

@@ -1,10 +1,11 @@
 // Written with the help of Claude
-/** The notifications of the catalogue (notifications.md); the app picks the text by type. */
+/** The notifications of the catalogue (notifications.md). */
 export const notificationTypes = [
   'match_proposed',
   'match_mutual',
   'respond_soon',
   'not_a_match',
+  'match_cancelled',
   'continue_matching',
   'removed_from_matching',
   'no_match_found',
@@ -17,7 +18,10 @@ export const notificationTypes = [
 
 export type NotificationType = (typeof notificationTypes)[number];
 
-/** Where the push of a notification stands; `skipped` when there was nothing to push it to. */
+/** The types the catalogue puts only in the inbox, with no push. */
+export const inboxOnlyTypes: readonly NotificationType[] = ['removed_from_matching'];
+
+/** Where the push of a notification stands; `skipped` when there was nothing to push it to, or its type has no push. */
 export type PushStatus = 'pending' | 'sent' | 'failed' | 'skipped';
 
 /** What the notification is about, beyond its type, as plain JSON. Never contact details (data model). */
@@ -33,6 +37,15 @@ export interface Notification {
   readAt: string | null;
   createdAt: string;
 }
+
+/** What a notification says, in its push and its inbox row (notification-texts.ts). */
+export interface NotificationText {
+  title: string;
+  text: string;
+}
+
+/** A notification as its recipient reads it, with its words, which are not stored. */
+export type InboxNotification = Notification & NotificationText;
 
 /** A notification to store; one per `dedupeKey`, so a sender that runs twice notifies once. */
 export interface NewNotification {

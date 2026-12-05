@@ -29,6 +29,9 @@ export abstract class EventsRepository {
     status?: EventStatus,
   ): Promise<Page<Event>>;
 
+  /** The ids of the organization's published events that end after the instant. */
+  abstract findPublishedIdsByOrganization(organizationId: string, endingAfter: Date): Promise<string[]>;
+
   /** Events in any status that match, in the order of the filter's period; `now` splits upcoming from past. */
   abstract search(filter: EventSearch, now: Date, page: PageRequest): Promise<Page<EventOverview>>;
 

@@ -108,6 +108,19 @@ describe('PrismaListingsRepository.markRemoved', () => {
   });
 });
 
+describe('PrismaListingsRepository.markAllRemoved', () => {
+  test("marks the author's active listings as removed", async () => {
+    const { repository, listing } = makeRepository();
+
+    await repository.markAllRemoved(ACCOUNT_ID);
+
+    assert.deepEqual(listing.updateMany.mock.calls[0]?.arguments[0], {
+      where: { authorId: ACCOUNT_ID, status: 'active' },
+      data: { status: 'removed' },
+    });
+  });
+});
+
 describe('PrismaListingsRepository place', () => {
   const place = { name: 'Мистецький Арсенал', address: '', location: { lat: 50.4357, lng: 30.5555 } };
 

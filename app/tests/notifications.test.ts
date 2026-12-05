@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import type { components } from '@/api/schema';
 
-import { eventChangedTexts } from '../../tests/unit/fixtures/event-changed-texts';
-
 type Notification = components['schemas']['Notification'];
 type Call = jest.Mock<(path: string, init?: unknown) => Promise<unknown>>;
 
@@ -24,6 +22,8 @@ function aNotification(overrides: Partial<Notification> = {}): Notification {
     id: 'n1',
     type: 'report_received',
     payload: {},
+    title: 'Скаргу отримано',
+    text: 'Дякуємо. Модератор розгляне її найближчим часом.',
     readAt: null,
     createdAt: '2026-11-16T10:00:00.000Z',
     ...overrides,
@@ -133,58 +133,4 @@ describe('unreadCount', () => {
       unreadCount([aNotification({ id: 'n3' }), aNotification({ id: 'n2', readAt: READ_AT }), aNotification()]),
     ).toBe(2);
   });
-});
-
-describe('notificationText', () => {
-  // SAFE-003
-  test('says that a report was received', () => {
-    const { notificationText } = load();
-
-    expect(notificationText(aNotification())).toEqual({
-      title: 'Скаргу отримано',
-      text: 'Дякуємо. Модератор розгляне її найближчим часом.',
-    });
-  });
-
-  const types: Notification['type'][] = [
-    'match_proposed',
-    'match_mutual',
-    'respond_soon',
-    'not_a_match',
-    'continue_matching',
-    'removed_from_matching',
-    'no_match_found',
-    'event_reminder',
-    'event_changed',
-    'report_received',
-  ];
-  // The same examples as the server's push test (tests/unit/notifications.service.test.ts), so the inbox and the
-  // push agree; then a payload without `change`, which keeps the general line.
-  const eventChanges = [
-    ...eventChangedTexts,
-    {
-      name: 'the event changed, for a payload without the change',
-      payload: { eventId: 'e', applicationId: 'a' },
-      title: 'Подію змінено',
-      text: 'Перевір нові деталі події.',
-    },
-  ];
-  for (const { name, payload, title, text } of eventChanges) {
-    test(`says for event_changed that ${name}`, () => {
-      const { notificationText } = load();
-
-      expect(notificationText(aNotification({ type: 'event_changed', payload }))).toEqual({ title, text });
-    });
-  }
-
-  for (const type of types) {
-    test(`gives ${type} a title and a line`, () => {
-      const { notificationText } = load();
-
-      const { title, text } = notificationText(aNotification({ type }));
-
-      expect(title.length).toBeGreaterThan(0);
-      expect(text.length).toBeGreaterThan(0);
-    });
-  }
 });

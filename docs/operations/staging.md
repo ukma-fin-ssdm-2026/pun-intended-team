@@ -12,7 +12,7 @@ Staging runs the `staging` branch on one Linux server: the API at `https://api.n
 | `backup` | Nightly `pg_dump` at 01:00 UTC, 7 daily and 4 weekly copies ([`deploy/backup-db.sh`](../../deploy/backup-db.sh)), as the read-only role `nearby_backup`; starts after `migrate` | — |
 | `import` | The event import as the `nearby_import` role: runs every provider daily at 02:00 UTC through the `import.run` jobs; starts after `migrate` | — |
 
-## Settings and secrets
+## Settings and Secrets
 
 The server's `.env` is rendered on every deploy from [`deploy/staging.env`](../../deploy/staging.env): the template holds the staging values, and its `${…}` placeholders are filled from the GitHub environment **`staging`** (Settings → Environments). Change a value there, not on the server: the next deploy overwrites the file.
 
@@ -31,11 +31,11 @@ The `staging` environment only releases its secrets to jobs running from the `st
 
 The repository variable `EXPO_PUBLIC_GOOGLE_CLIENT_ID` holds the id of the Google web client, which the publish job builds into the web app; without it the job fails. The key files are not in GitHub: they are created on the server.
 
-The jobs run on the course's self-hosted runners, like the rest of CI: their administrators can see the secrets of the jobs, and the deploy needs outbound SSH (port 22) from them. The publish job removes its images from the runner after pushing them.
+The jobs run on GitHub-hosted runners (`ubuntu-latest`), like the rest of CI; the workflows mark this as temporary, in place of the course's self-hosted runners. On a self-hosted runner its administrators can see the secrets of the jobs, and the deploy needs outbound SSH (port 22) from it. The publish job removes its images from the runner after pushing them.
 
 The image is private. The server keeps no registry credentials: every deploy job passes its own token, valid only while the job runs, and the script logs out of `ghcr.io` when it ends.
 
-## First setup
+## First Setup
 
 1. An x86 server (CI builds the image for `linux/amd64` only; on Hetzner a CX or CPX, not an ARM CAX) with Ubuntu, a fixed public IP and a firewall that opens only ports 22, 80 and 443.
 2. At name.com, `A` records from `nearbystaging.app` and `api.nearbystaging.app` to the server's IP. Caddy can only get a certificate once a name resolves: `dig +short nearbystaging.app api.nearbystaging.app`.
@@ -53,7 +53,7 @@ The image is private. The server keeps no registry credentials: every deploy job
 6. Fill in the `staging` environment (table above) and the repository variable `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, then deploy `main` as below.
 7. Save `keys/contact-hmac.key` and `keys/data-encryption.key` from `/opt/nearby/keys/` (readable with `sudo`) in the team vault. The database backups cannot be read without them, and they cannot be created again.
 
-### Making an account admin
+### Making an Account Admin
 
 Register through the app, then on the server:
 
@@ -66,13 +66,14 @@ SELECT id, created_at FROM accounts ORDER BY created_at DESC LIMIT 5;
 UPDATE accounts SET role = 'admin' WHERE id = '<account id>';
 ```
 
-## Deploying and rolling back
+## Deploying and Rolling Back
 
 A merge to `main` does not deploy. To deploy, move `staging` to the latest `main`:
 
 ```bash
 git fetch origin && git push origin origin/main:staging
 ```
+
 The push runs **Publish images**, then **Deploy staging**. [`deploy/deploy-staging.sh`](../../deploy/deploy-staging.sh) checks out that commit, so the compose file and scripts always match the images, pulls the images, backs up the database to `/var/backups/nearby/manual/` and restarts the services; `migrate` runs before the API starts. Only commits on `staging` are accepted. If the API is not healthy within 2 minutes (its `/health` answers `503` while the database does not answer), or the web app is not, the script goes back to the commit and image that ran before, and the job fails. Each deploy and rollback is a line in `/opt/nearby/deploy.log`.
 
 To deploy an earlier commit, run Actions → **Deploy staging** → **Run workflow** on `staging` with its full SHA; leave it empty for the latest `staging`. The run shows who deployed what. Its API image must still be in GHCR: after every green run on `main`, **Publish API image** keeps the image tagged `staging` and the 3 newest others, and deletes the rest.
@@ -87,7 +88,7 @@ docker logout ghcr.io
 
 A rollback does not undo migrations: the earlier code runs on the newer schema, which is better than no API but may fail where the schema changed. When that happens, the job fails with an error naming the migrations, and `deploy.log` says so; deploying an earlier commit by hand gives a warning instead. See [A version runs on a newer schema](#a-version-runs-on-a-newer-schema). A deploy that changes the `db` service in the compose file restarts the database for a few seconds. Deploy only through the script. A `docker compose` command that starts a container by hand needs the deployed image: prefix it with `API_VERSION=$(git rev-parse HEAD)`, since the checkout always matches the running version.
 
-## A migration failed
+## A Migration Failed
 
 Migrations run before anything is replaced, so the version that was running keeps serving. The job fails with `Error: P3018` and `Migration name: …` in its log, and every deploy stops at the same point until the migration is resolved. On the server, in `/opt/nearby`:
 
@@ -99,7 +100,7 @@ Migrations run before anything is replaced, so the version that was running keep
    ```
 3. Fix the migration in a new commit on `main` and push it to `staging`; its deploy applies it again.
 
-## A version runs on a newer schema
+## A Version Runs on a Newer Schema
 
 After a rollback, or a deploy of an earlier commit, the job names the migrations the running version does not know (REL-10). Prisma has no down migrations, so the schema stays as it is. On the server, in `/opt/nearby`:
 
@@ -111,14 +112,14 @@ After a rollback, or a deploy of an earlier commit, the job names the migrations
 
 ```bash
 cd /opt/nearby
-docker compose -f docker-compose.staging.yml logs -f api      # or web, caddy, migrate, backup
+docker compose -f docker-compose.staging.yml logs -f api      # or web, caddy, migrate, backup, import
 docker compose -f docker-compose.staging.yml ps               # state and health of every service
 cat deploy.log                                                # what was deployed and when
 ```
 
 Each container keeps at most 3 log files of 10 MB; older lines are dropped. After a successful deploy, the script removes the images no container uses that were built more than a week ago; a rollback to one of them pulls it again.
 
-## Backups and restore
+## Backups and Restore
 
 Backups are in `/var/backups/nearby/`: `daily/`, `weekly/` and `manual/` (before each deploy, last 5). A copy is kept only if `pg_restore --list` can read it, and `pg_dump` gives up after 15 minutes. A failed nightly backup is tried 3 times, 10 minutes apart; after that the night is recorded as failed and the next try is the following night. A failed backup before a deploy stops the deploy.
 
@@ -140,7 +141,7 @@ docker compose -f docker-compose.staging.yml start api
 
 `docker compose down -v` does not delete the data: both volumes are external. Only `docker volume rm nearby-staging-db` does.
 
-## Event import
+## Event Import
 
 The `import` service runs all the time and imports each provider once a day at 02:00 UTC ([ADR-006](../architecture/decisions/ADR-006.md), decision 11). It needs only `IMPORT_DATABASE_URL` and, for ArtWizard, `ARTWIZARD_API_KEY`; `nearby_import` gets its grants on the job queue from the `import_job_queue` migration. Every deploy starts it with the other services, so there is nothing to set up beyond the secrets above. After the first deploy with it, check that it is up and has stored both schedules:
 
@@ -165,7 +166,7 @@ API_VERSION=$(git rev-parse HEAD) docker compose -f docker-compose.staging.yml r
 
 `--force` is refused here (`NODE_ENV=production`). To stop the scheduled runs, e.g. if ArtWizard's permission ends before the adapter is unbound: `docker compose -f docker-compose.staging.yml stop import`; the next deploy starts it again.
 
-## Connecting clients
+## Connecting Clients
 
 - App: `EXPO_PUBLIC_API_URL=https://api.nearbystaging.app`.
 - MCP server: `API_BASE_URL=https://api.nearbystaging.app node tools/mcp-start.mjs`.
@@ -173,4 +174,4 @@ API_VERSION=$(git rev-parse HEAD) docker compose -f docker-compose.staging.yml r
 
 ## AI Usage Note
 
-Drafted with Claude Code; the steps were checked by running the staging stack locally. Reviewed by: Viktoriia Baran.
+Drafted with Claude Code; the steps were checked by running the staging stack locally. Reviewed by Viktoriia Baran.

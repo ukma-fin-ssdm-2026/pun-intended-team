@@ -16,7 +16,7 @@ import type { Match, MatchRecord, MatchStatus, NewMatch } from '../../dist/core/
 import type { ModerationService } from '../../dist/core/moderation/services/moderation.service.js';
 import type { MatchingExclusions } from '../../dist/core/moderation/types/report.js';
 import type { NotificationsService } from '../../dist/core/notifications/services/notifications.service.js';
-import type { NotificationPayload, NotificationType } from '../../dist/core/notifications/types/notification.js';
+import type { NewNotification, Notification } from '../../dist/core/notifications/types/notification.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { Interest, MatchingTraits } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
@@ -89,10 +89,23 @@ function makeService({
   pool = [NEWCOMER, WAITING],
   traits = () => ({ interests: [JAZZ], gender: 'female', age: 25 }),
   stored = pool,
-}: { pool?: Application[]; traits?: (userId: string) => MatchingTraits; stored?: Application[] } = {}) {
+  storedMatch,
+  struckTo = 'paused',
+}: {
+  pool?: Application[];
+  traits?: (userId: string) => MatchingTraits;
+  stored?: Application[];
+  storedMatch?: MatchRecord;
+  /** The status an unanswered proposal leaves the applications of `storedMatch` in. */
+  struckTo?: ApplicationStatus;
+} = {}) {
   const calls: string[] = [];
   const matchesRepository = {
     count: mock.fn(() => Promise.resolve(3)),
+    findById: mock.fn<(id: string, tx?: Transaction) => Promise<MatchRecord | undefined>>((_id, tx) => {
+      calls.push(tx ? 'find match in tx' : 'find match');
+      return Promise.resolve(storedMatch);
+    }),
     lockEvent: mock.fn<(eventId: string, tx: Transaction) => Promise<void>>(() => {
       calls.push('lock');
       return Promise.resolve();
@@ -107,6 +120,13 @@ function makeService({
       calls.push('cancel');
       return Promise.resolve();
     }),
+    expire: mock.fn<
+      (match: MatchRecord, userId: string, answeredId: string | undefined, tx: Transaction) => Promise<void>
+    >(() => {
+      calls.push('expire');
+      return Promise.resolve();
+    }),
+    findOverdue: mock.fn<(before: Date) => Promise<string[]>>(() => Promise.resolve(['match-1', 'match-2'])),
     propose: mock.fn<(match: NewMatch, tx: Transaction) => Promise<Match>>((match) =>
       Promise.resolve({
         ...match,
@@ -121,6 +141,17 @@ function makeService({
     findPool: mock.fn<(sessionIds: string[], tx: Transaction) => Promise<Application[]>>(() => {
       calls.push('pool');
       return Promise.resolve(pool);
+    }),
+    findBySessions: mock.fn<
+      (sessionIds: string[], statuses: ApplicationStatus[], tx: Transaction) => Promise<Application[]>
+    >(() => {
+      calls.push('waiting');
+      return Promise.resolve(pool);
+    }),
+    strike: mock.fn<(ids: string[], removeAt: number, tx: Transaction) => Promise<Application[]>>((ids) => {
+      calls.push('strike');
+      const sides = storedMatch ? [storedMatch.applicationA, storedMatch.applicationB] : [];
+      return Promise.resolve(sides.filter(({ id }) => ids.includes(id)).map((side) => ({ ...side, status: struckTo })));
     }),
     findById: mock.fn<(id: string, tx?: Transaction) => Promise<Application | undefined>>((id, tx) => {
       calls.push(tx ? 'find in tx' : 'find');
@@ -153,22 +184,20 @@ function makeService({
     exclusionsFor: mock.fn((): Promise<MatchingExclusions> => Promise.resolve({ reported: [], banned: [] })),
   };
   const notificationsService = {
-    notify: mock.fn<
-      (
-        accountId: string,
-        type: NotificationType,
-        payload: NotificationPayload,
-        dedupeKey: string,
-        tx: Transaction,
-      ) => Promise<undefined>
-    >(() => Promise.resolve(undefined)),
+    notifyMany: mock.fn<(notifications: NewNotification[], tx: Transaction) => Promise<Notification[]>>(() =>
+      Promise.resolve([]),
+    ),
   };
   const transactions = { run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)) };
   const jobs = {
     enqueue: mock.fn<(name: string, payload: object, options?: object, tx?: Transaction) => Promise<void>>(() =>
       Promise.resolve(),
     ),
+    enqueueMany: mock.fn<(name: string, payloads: object[], tx?: Transaction) => Promise<void>>(() =>
+      Promise.resolve(),
+    ),
     register: mock.fn<(name: string, handler: JobHandler<{ sessionId: string }>) => void>(),
+    schedule: mock.fn<(name: string, cron: string) => void>(),
   };
   const service = new MatchingService(
     matchesRepository as unknown as MatchesRepository,
@@ -194,6 +223,13 @@ function makeService({
   };
 }
 
+/** What was notified through notifyMany, as [recipient, type, payload, dedupe key, transaction]. */
+function notified({ notificationsService }: Pick<ReturnType<typeof makeService>, 'notificationsService'>): unknown[][] {
+  return notificationsService.notifyMany.mock.calls.flatMap(({ arguments: [notifications, tx] }) =>
+    notifications.map(({ accountId, type, payload, dedupeKey }) => [accountId, type, payload, dedupeKey, tx]),
+  );
+}
+
 describe('MatchingService.onModuleInit', () => {
   test('handles the matching.round job by running the round of its session', async () => {
     const { service, jobs, eventSessionsService } = makeService();
@@ -216,6 +252,48 @@ describe('MatchingService.onModuleInit', () => {
 
     assert.equal(name, 'matching.cutoff');
     assert.deepEqual(eventSessionsService.getByIds.mock.calls[0]?.arguments, [[CLOSED_SESSION_ID]]);
+  });
+
+  test('handles the matching.respond_soon job by reminding the users of its match', async () => {
+    const { service, jobs, matchesRepository } = makeService();
+
+    service.onModuleInit();
+    const [name, handler] = jobs.register.mock.calls[2]?.arguments ?? [];
+    await (handler as unknown as JobHandler<{ matchId: string }>)?.({
+      id: 'job-3',
+      name: 'matching.respond_soon',
+      payload: { matchId: 'match-1' },
+    });
+
+    assert.equal(name, 'matching.respond_soon');
+    assert.deepEqual(matchesRepository.findById.mock.calls[0]?.arguments, ['match-1']);
+  });
+
+  test('handles the matching.expire job by expiring its match', async () => {
+    const { service, jobs, matchesRepository } = makeService();
+
+    service.onModuleInit();
+    const [name, handler] = jobs.register.mock.calls[3]?.arguments ?? [];
+    await (handler as unknown as JobHandler<{ matchId: string }>)?.({
+      id: 'job-4',
+      name: 'matching.expire',
+      payload: { matchId: 'match-1' },
+    });
+
+    assert.equal(name, 'matching.expire');
+    assert.deepEqual(matchesRepository.findById.mock.calls[0]?.arguments, ['match-1']);
+  });
+
+  test('looks for overdue proposals every hour', async () => {
+    const { service, jobs, matchesRepository } = makeService();
+
+    service.onModuleInit();
+    const [name, handler] = jobs.register.mock.calls[4]?.arguments ?? [];
+    await (handler as unknown as JobHandler<object>)?.({ id: 'job-5', name: 'matching.expire_overdue', payload: {} });
+
+    assert.equal(name, 'matching.expire_overdue');
+    assert.equal(matchesRepository.findOverdue.mock.callCount(), 1);
+    assert.deepEqual(jobs.schedule.mock.calls[0]?.arguments, ['matching.expire_overdue', '0 * * * *']);
   });
 });
 
@@ -303,16 +381,40 @@ describe('MatchingService.matchOnApply', () => {
     assert.equal(match?.validUntil.toISOString(), '2026-10-16T09:00:00.000Z');
   });
 
-  // matching.md, rule 4; HLD I3
-  test('plans the expiry of the proposal at its valid_until, in the transaction', async () => {
+  // matching.md, rule 4; HLD I3; notifications.md, catalogue
+  test('plans the reminder 4 hours before valid_until and the expiry at it, in the transaction', async () => {
     const { service, jobs } = makeService();
 
     await service.matchOnApply(NEWCOMER);
 
     assert.deepEqual(
       jobs.enqueue.mock.calls.map(({ arguments: args }) => args),
-      [['matching.expire', { matchId: 'match-1' }, { runAt: new Date('2026-10-16T09:00:00.000Z') }, TX]],
+      [
+        ['matching.respond_soon', { matchId: 'match-1' }, { runAt: new Date('2026-10-16T05:00:00.000Z') }, TX],
+        ['matching.expire', { matchId: 'match-1' }, { runAt: new Date('2026-10-16T09:00:00.000Z') }, TX],
+      ],
     );
+  });
+
+  // FR-023
+  test('tells both users of the proposal, in its transaction', async () => {
+    const mocks = makeService();
+
+    await mocks.service.matchOnApply(NEWCOMER);
+
+    const payload = { matchId: 'match-1', eventId: EVENT_ID };
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'match_proposed', payload, `match_proposed:match-1:${ACCOUNT_ID}`, TX],
+      [OTHER_ACCOUNT_ID, 'match_proposed', payload, `match_proposed:match-1:${OTHER_ACCOUNT_ID}`, TX],
+    ]);
+  });
+
+  test('tells no one when it proposes nothing', async () => {
+    const mocks = makeService({ pool: [NEWCOMER, { ...WAITING, ...WEAKER }] });
+
+    await mocks.service.matchOnApply(NEWCOMER);
+
+    assert.deepEqual(notified(mocks), []);
   });
 
   // Inside the transaction, so the step holding the lock needs no second connection.
@@ -538,12 +640,14 @@ describe('MatchingService.matchOnApply in open mode', () => {
     assert.equal(match?.score, 0.7);
     assert.equal(match?.applicationAId, newcomer.id);
     assert.equal(match?.validUntil.toISOString(), OPEN_SESSION.cutoffAt);
-    assert.deepEqual(jobs.enqueue.mock.calls[0]?.arguments, [
-      'matching.expire',
-      { matchId: 'match-1' },
-      { runAt: new Date(OPEN_SESSION.cutoffAt) },
-      TX,
-    ]);
+    // Valid for 3 hours, so the reminder comes halfway.
+    assert.deepEqual(
+      jobs.enqueue.mock.calls.map(({ arguments: args }) => args),
+      [
+        ['matching.respond_soon', { matchId: 'match-1' }, { runAt: new Date('2026-10-15T10:30:00.000Z') }, TX],
+        ['matching.expire', { matchId: 'match-1' }, { runAt: new Date(OPEN_SESSION.cutoffAt) }, TX],
+      ],
+    );
   });
 
   test('of equal scores, proposes whoever has waited longest', async () => {
@@ -640,21 +744,15 @@ describe('MatchingService.matchReturned', () => {
 
   test('ends an application with no open day left with no match, and tells its user', async () => {
     const late = anApplication({ sessionIds: [CLOSED_SESSION_ID] });
-    const { service, applicationsRepository, notificationsService, matchesRepository } = makeService({
-      pool: [late],
-    });
+    const mocks = makeService({ pool: [late] });
 
-    await service.matchReturned([late.id]);
+    await mocks.service.matchReturned([late.id]);
 
-    assert.deepEqual(applicationsRepository.markNoMatch.mock.calls[0]?.arguments, [[late.id], TX]);
-    assert.deepEqual(notificationsService.notify.mock.calls[0]?.arguments, [
-      ACCOUNT_ID,
-      'no_match_found',
-      { applicationId: late.id, eventId: EVENT_ID },
-      `no_match_found:${late.id}`,
-      TX,
+    assert.deepEqual(mocks.applicationsRepository.markNoMatch.mock.calls[0]?.arguments, [[late.id], TX]);
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'no_match_found', { applicationId: late.id, eventId: EVENT_ID }, `no_match_found:${late.id}`, TX],
     ]);
-    assert.equal(matchesRepository.propose.mock.callCount(), 0);
+    assert.equal(mocks.matchesRepository.propose.mock.callCount(), 0);
   });
 
   test('goes on with the next application when one fails', async () => {
@@ -674,28 +772,30 @@ describe('MatchingService.closeSession', () => {
   test('ends with no match the applications that have no other open day, under the event lock', async () => {
     const onlyThisDay = anApplication({ sessionIds: [CLOSED_SESSION_ID] });
     const anotherDayLeft = anApplication({ userId: OTHER_ACCOUNT_ID, sessionIds: [CLOSED_SESSION_ID, SESSION_ID] });
-    const { service, calls, applicationsRepository, notificationsService } = makeService({
-      pool: [onlyThisDay, anotherDayLeft],
-    });
+    const mocks = makeService({ pool: [onlyThisDay, anotherDayLeft] });
 
-    await service.closeSession(CLOSED_SESSION_ID);
+    await mocks.service.closeSession(CLOSED_SESSION_ID);
 
-    assert.deepEqual(calls, ['lock', 'pool', 'no match']);
-    assert.deepEqual(applicationsRepository.findPool.mock.calls[0]?.arguments, [[CLOSED_SESSION_ID], TX]);
-    assert.deepEqual(applicationsRepository.markNoMatch.mock.calls[0]?.arguments, [[onlyThisDay.id], TX]);
+    assert.deepEqual(mocks.calls, ['lock', 'waiting', 'no match']);
+    assert.deepEqual(mocks.applicationsRepository.findBySessions.mock.calls[0]?.arguments, [
+      [CLOSED_SESSION_ID],
+      ['in_pool', 'paused'],
+      TX,
+    ]);
+    assert.deepEqual(mocks.applicationsRepository.markNoMatch.mock.calls[0]?.arguments, [[onlyThisDay.id], TX]);
     assert.deepEqual(
-      notificationsService.notify.mock.calls.map(({ arguments: [accountId, type] }) => [accountId, type]),
+      notified(mocks).map(([accountId, type]) => [accountId, type]),
       [[ACCOUNT_ID, 'no_match_found']],
     );
   });
 
   test('changes nothing when nobody is left in the pool', async () => {
-    const { service, applicationsRepository, notificationsService } = makeService({ pool: [] });
+    const mocks = makeService({ pool: [] });
 
-    await service.closeSession(CLOSED_SESSION_ID);
+    await mocks.service.closeSession(CLOSED_SESSION_ID);
 
-    assert.equal(applicationsRepository.markNoMatch.mock.callCount(), 0);
-    assert.equal(notificationsService.notify.mock.callCount(), 0);
+    assert.equal(mocks.applicationsRepository.markNoMatch.mock.callCount(), 0);
+    assert.deepEqual(notified(mocks), []);
   });
 
   test('plans the job again at a cutoff that moved later', async () => {
@@ -830,6 +930,185 @@ describe('MatchingService.runRound', () => {
       assert.equal(transactions.run.mock.callCount(), 0);
     });
   }
+});
+
+// notifications.md, catalogue: "respond soon"
+describe('MatchingService.remindToRespond', () => {
+  useFixedClock();
+
+  test('reminds both users of a proposal neither has answered, under the event lock', async () => {
+    const mocks = makeService({ storedMatch: aMatchRecord('proposed') });
+
+    await mocks.service.remindToRespond('match-1');
+
+    const payload = { matchId: 'match-1', eventId: EVENT_ID };
+    assert.deepEqual(mocks.calls, ['find match', 'lock', 'find match in tx']);
+    assert.deepEqual(mocks.matchesRepository.lockEvent.mock.calls[0]?.arguments, [EVENT_ID, TX]);
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'respond_soon', payload, `respond_soon:match-1:${ACCOUNT_ID}`, TX],
+      [OTHER_ACCOUNT_ID, 'respond_soon', payload, `respond_soon:match-1:${OTHER_ACCOUNT_ID}`, TX],
+    ]);
+  });
+
+  for (const [status, waiting] of [
+    ['accepted_a', OTHER_ACCOUNT_ID],
+    ['accepted_b', ACCOUNT_ID],
+  ] as const) {
+    test(`reminds only the user who has not answered (${status})`, async () => {
+      const mocks = makeService({ storedMatch: aMatchRecord(status) });
+
+      await mocks.service.remindToRespond('match-1');
+
+      assert.deepEqual(
+        notified(mocks).map(([accountId]) => accountId),
+        [waiting],
+      );
+    });
+  }
+
+  for (const status of ['mutual', 'declined', 'expired', 'cancelled'] as const) {
+    test(`reminds no one of a ${status} match`, async () => {
+      const mocks = makeService({ storedMatch: aMatchRecord(status) });
+
+      await mocks.service.remindToRespond('match-1');
+
+      assert.deepEqual(notified(mocks), []);
+    });
+  }
+
+  test('reminds no one of a proposal past its valid_until', async () => {
+    const mocks = makeService({ storedMatch: { ...aMatchRecord('proposed'), validUntil: '2026-10-15T08:00:00.000Z' } });
+
+    await mocks.service.remindToRespond('match-1');
+
+    assert.deepEqual(notified(mocks), []);
+  });
+
+  test('does nothing for a match that is gone', async () => {
+    const mocks = makeService();
+
+    await mocks.service.remindToRespond('match-1');
+
+    assert.equal(mocks.transactions.run.mock.callCount(), 0);
+    assert.deepEqual(notified(mocks), []);
+  });
+});
+
+// matching.md, rule 6
+describe('MatchingService.expire', () => {
+  useFixedClock();
+
+  const about = (application: Application) => ({ applicationId: application.id, eventId: EVENT_ID });
+
+  test('strikes both users when neither answered, under the event lock, and asks each to continue', async () => {
+    const proposal = aMatchRecord('proposed');
+    const mocks = makeService({ storedMatch: proposal });
+
+    await mocks.service.expire('match-1');
+
+    assert.deepEqual(mocks.calls, ['find match', 'lock', 'find match in tx', 'expire', 'strike']);
+    assert.deepEqual(mocks.matchesRepository.expire.mock.calls[0]?.arguments, [proposal, ACCOUNT_ID, undefined, TX]);
+    assert.deepEqual(mocks.applicationsRepository.strike.mock.calls[0]?.arguments, [[NEWCOMER.id, WAITING.id], 2, TX]);
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'continue_matching', about(NEWCOMER), `continue_matching:${NEWCOMER.id}`, TX],
+      [OTHER_ACCOUNT_ID, 'continue_matching', about(WAITING), `continue_matching:${WAITING.id}`, TX],
+    ]);
+    assert.equal(mocks.applicationsRepository.findById.mock.callCount(), 0);
+  });
+
+  test('returns the user who accepted to the pool, tells them it is not a match and matches them again', async () => {
+    const proposal = aMatchRecord('accepted_a');
+    const mocks = makeService({ storedMatch: proposal });
+
+    await mocks.service.expire('match-1');
+
+    assert.deepEqual(mocks.matchesRepository.expire.mock.calls[0]?.arguments, [
+      proposal,
+      OTHER_ACCOUNT_ID,
+      NEWCOMER.id,
+      TX,
+    ]);
+    assert.deepEqual(mocks.applicationsRepository.strike.mock.calls[0]?.arguments[0], [WAITING.id]);
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'not_a_match', { matchId: 'match-1', eventId: EVENT_ID }, `not_a_match:match-1:${ACCOUNT_ID}`, TX],
+      [OTHER_ACCOUNT_ID, 'continue_matching', about(WAITING), `continue_matching:${WAITING.id}`, TX],
+    ]);
+    assert.deepEqual(mocks.applicationsRepository.findById.mock.calls[0]?.arguments, [NEWCOMER.id]);
+  });
+
+  test('tells a user removed at the second strike, and asks them nothing', async () => {
+    const mocks = makeService({ storedMatch: aMatchRecord('accepted_b'), struckTo: 'removed' });
+
+    await mocks.service.expire('match-1');
+
+    assert.deepEqual(
+      notified(mocks).map(([accountId, type]) => [accountId, type]),
+      [
+        [OTHER_ACCOUNT_ID, 'not_a_match'],
+        [ACCOUNT_ID, 'removed_from_matching'],
+      ],
+    );
+  });
+
+  test('ends a paused application with no open day left with no match instead of asking to continue', async () => {
+    const late = { ...NEWCOMER, sessionIds: [CLOSED_SESSION_ID], status: 'paired' as const };
+    const mocks = makeService({ storedMatch: { ...aMatchRecord('accepted_b'), applicationA: late } });
+
+    await mocks.service.expire('match-1');
+
+    assert.deepEqual(mocks.applicationsRepository.markNoMatch.mock.calls[0]?.arguments, [[late.id], TX]);
+    assert.deepEqual(
+      notified(mocks).map(([accountId, type]) => [accountId, type]),
+      [
+        [OTHER_ACCOUNT_ID, 'not_a_match'],
+        [ACCOUNT_ID, 'no_match_found'],
+      ],
+    );
+  });
+
+  for (const status of ['mutual', 'declined', 'expired', 'cancelled'] as const) {
+    test(`leaves a ${status} match alone`, async () => {
+      const mocks = makeService({ storedMatch: aMatchRecord(status) });
+
+      await mocks.service.expire('match-1');
+
+      assert.equal(mocks.matchesRepository.expire.mock.callCount(), 0);
+      assert.deepEqual(notified(mocks), []);
+    });
+  }
+
+  test('does nothing for a match that is gone', async () => {
+    const mocks = makeService();
+
+    await mocks.service.expire('match-1');
+
+    assert.equal(mocks.transactions.run.mock.callCount(), 0);
+  });
+});
+
+describe('MatchingService.expireOverdue', () => {
+  useFixedClock();
+
+  test('plans the expiry of the pending proposals an hour past their valid_until', async () => {
+    const { service, matchesRepository, jobs } = makeService();
+
+    await service.expireOverdue();
+
+    assert.deepEqual(matchesRepository.findOverdue.mock.calls[0]?.arguments, [new Date('2026-10-15T08:00:00.000Z')]);
+    assert.deepEqual(jobs.enqueueMany.mock.calls[0]?.arguments, [
+      'matching.expire',
+      [{ matchId: 'match-1' }, { matchId: 'match-2' }],
+    ]);
+  });
+
+  test('plans nothing when no proposal is overdue', async () => {
+    const { service, matchesRepository, jobs } = makeService();
+    matchesRepository.findOverdue.mock.mockImplementation(() => Promise.resolve([]));
+
+    await service.expireOverdue();
+
+    assert.equal(jobs.enqueueMany.mock.callCount(), 0);
+  });
 });
 
 describe('MatchingService.stats', () => {

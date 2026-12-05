@@ -1,8 +1,8 @@
 # Debugging Log
 
-The debugging challenge of Lab 6: a realistic bug was put into a tested module on purpose, found with the tests and fixed, and a regression test now guards it. The five steps are the ones from the lab: reproduce, isolate, diagnose, fix, prevent.
+The debugging challenge of Lab 6: a realistic bug was put into a tested module on purpose, found with the tests and fixed, and a regression test now guards it. The five steps are the lab's: reproduce, isolate, diagnose, fix, prevent.
 
-Module: `EventsService.list` ([`src/core/catalog/services/events.service.ts`](../../src/core/catalog/services/events.service.ts)), which limits the catalog to the coming 28 days (FR-006, FR-007; [catalog access](../architecture/mechanisms/catalog-access.md), rule 2). Issue: #206.
+Module: `EventsService.list` ([`src/core/catalog/services/events.service.ts`](../../src/core/catalog/services/events.service.ts)), which limits the catalog to the coming 28 days (FR-006, FR-007; [catalog access](../architecture/mechanisms/catalog-access.md), rule 2). The window itself now comes from `catalogWindow()` in [`catalog-window.ts`](../../src/core/common/catalog-window.ts); `list` still clamps `from` and `to` as shown below.
 
 ## Symptom
 
@@ -27,7 +27,7 @@ Expected values to be strictly deep-equal:
 -     to: '2026-11-12'
 ```
 
-For a user of the app this means two wrong things: a request for events "until 31 December" returned events weeks beyond the 28-day window, and a request for events "until 25 October" ignored the date and returned everything up to the end of the window.
+For a user of the app this means two wrong things: a request for events "until 31 December" returned events weeks beyond the 28-day window, and a request for events "until 25 October" ignored the date and returned everything up to the window's end.
 
 ## Reproduce
 
@@ -62,7 +62,7 @@ const to = query.to && query.to > windowEnd ? query.to : windowEnd; // the injec
 
 The two lines must mirror each other. For `from`, a date before today is replaced by today, so the later of the two wins (`>` is right). For `to`, a date after the window end is replaced by the window end, so the **earlier** of the two must win, and the comparison must be `<`. With `>` the line returns the later date: `to=2026-12-31` stays `2026-12-31`, and `to=2026-10-25` is replaced by `2026-11-12`. That is exactly the actual-versus-expected difference in the output above.
 
-The cause is a flipped comparison operator, a one-character change, probably from copying the `from` line and not reversing the condition. It is the kind of slip a quick review does not notice, because both lines look right on their own. No other file had to change.
+The cause is a flipped comparison operator, a one-character change, probably from copying the `from` line without reversing the condition. A quick review would not notice it, because both lines look right on their own. No other file had to change.
 
 The dates are strings in the `YYYY-MM-DD` form, so `<` and `>` compare them correctly; the bug is not in the string comparison.
 
@@ -78,7 +78,7 @@ After the fix `npm run test:unit` passes in full (134 of 134: the 130 from befor
 
 The regression test was written **before** the fix and run against the broken code, to check that it really reproduces the failure: 3 of its 4 cases failed there, and all 4 pass now.
 
-## Regression test
+## Regression Test
 
 [`tests/unit/events.service.test.ts`](../../tests/unit/events.service.test.ts), `EventsService.list`, the four tests named `end date: …`:
 
@@ -101,13 +101,13 @@ The first case guards the edge itself: the last day of the window must be kept, 
 
 ## Commits
 
-The challenge was kept as separate commits on the branch of #206, so the steps can be read from the history:
+The challenge was kept as separate commits, so the steps can be read from the history:
 
-1. `(#206) Inject a bug into the catalog window`: the flipped operator, the suite goes red.
-2. `(#206) Add regression tests for the window end`: the new tests fail on the broken code.
-3. `(#206) Fix the window end comparison`: the suite is green again.
-4. `(#206) Write the debugging log`: this file.
+1. *Inject a bug into the catalog window*: the flipped operator, the suite goes red.
+2. *Add regression tests for the window end*: the new tests fail on the broken code.
+3. *Fix the window end comparison*: the suite is green again.
+4. *Write the debugging log*: this file.
 
 ## AI Usage Note
 
-The bug, the regression tests and this log were prepared with Claude. Claude ran the tests before the change, with the bug, with only the new tests on the broken code and after the fix; the outputs quoted above come from those runs. Oleh repeated the steps in the repository and reviewed the text.
+The bug, the regression tests and this log were prepared with Claude. Claude ran the tests before the change, with the bug, with only the new tests on the broken code and after the fix; the outputs quoted above come from those runs. Oleh Moshenskyi repeated the steps in the repository and reviewed the text.

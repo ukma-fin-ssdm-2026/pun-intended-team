@@ -62,6 +62,14 @@ export class PrismaEventsRepository implements EventsRepository {
     return rows.map(({ id }) => id);
   }
 
+  async findPublishedIdsByOrganization(organizationId: string, endingAfter: Date): Promise<string[]> {
+    const rows = await this.prisma.event.findMany({
+      where: { organizationId, status: 'published', endsAt: { gt: endingAfter } },
+      select: { id: true },
+    });
+    return rows.map(({ id }) => id);
+  }
+
   async findByOrganization(
     organizationId: string,
     endingAfter: Date,

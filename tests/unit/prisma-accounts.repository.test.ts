@@ -1,6 +1,7 @@
 // Written with the help of Claude
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
+import type { Transaction } from '../../dist/core/common/transaction.js';
 import { PrismaAccountsRepository } from '../../dist/infra/prisma/prisma-accounts.repository.js';
 import type { PersonalDataCipher } from '../../dist/infra/prisma/personal-data-cipher.js';
 import type { PrismaService } from '../../dist/infra/prisma/prisma.service.js';
@@ -46,6 +47,22 @@ describe('PrismaAccountsRepository.findIdsWithStatus', () => {
     assert.deepEqual(findMany.mock.calls[0]?.arguments, [
       { where: { id: { in: [ACCOUNT_ID, OTHER_ACCOUNT_ID] }, status: 'banned' }, select: { id: true } },
     ]);
+  });
+});
+
+describe('PrismaAccountsRepository.setStatus', () => {
+  test('sets the status in the transaction it is given', async () => {
+    const outside = mock.fn(() => Promise.resolve({}));
+    const update = mock.fn(() => Promise.resolve({}));
+    const repository = new PrismaAccountsRepository(
+      { account: { update: outside } } as unknown as PrismaService,
+      {} as unknown as PersonalDataCipher,
+    );
+
+    await repository.setStatus(ACCOUNT_ID, 'banned', { account: { update } } as unknown as Transaction);
+
+    assert.equal(outside.mock.callCount(), 0);
+    assert.deepEqual(update.mock.calls[0]?.arguments, [{ where: { id: ACCOUNT_ID }, data: { status: 'banned' } }]);
   });
 });
 

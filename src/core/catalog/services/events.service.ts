@@ -124,6 +124,16 @@ export class EventsService {
     return this.withPhoto(await this.changeAndTell(id, { status: 'cancelled' }, 'cancelled'));
   }
 
+  /**
+   * Cancels the published events of a banned organization that have not ended (FR-027). Each is cancelled as the
+   * organization would cancel it, so matching ends its applications and tells the applicants (FR-011).
+   */
+  async cancelAllOf(organizationId: string): Promise<void> {
+    for (const id of await this.eventsRepository.findPublishedIdsByOrganization(organizationId, new Date())) {
+      await this.changeAndTell(id, { status: 'cancelled' }, 'cancelled');
+    }
+  }
+
   /** Sets or replaces the cover of the organization's own event; a cancelled event keeps the one it has. */
   async setPhoto(accountId: string, id: string, upload: ImageUpload): Promise<WithPhoto<Event>> {
     const event = await this.getEditable(accountId, id);

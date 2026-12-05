@@ -22,13 +22,14 @@ import { GuestDialog } from '@/components/guest-dialog';
 import { UnsupportedNotice } from '@/components/unsupported-notice';
 import { useBlurOnNavigate } from '@/hooks/use-blur-on-navigate';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { usePushTaps } from '@/hooks/use-push-taps';
 import { useSupport } from '@/hooks/use-support';
 import { closeGuestDialog, useSession } from '@/state/session';
 
 import UpdateRequiredScreen from './update';
 
 export default function RootLayout() {
-  const { guestDialogOpen, restored } = useSession();
+  const { guestDialogOpen, restored, signedIn } = useSession();
   const isDesktop = useIsDesktop();
   const support = useSupport();
   useBlurOnNavigate();
@@ -43,6 +44,7 @@ export default function RootLayout() {
     Inter_700Bold,
     OtomanopeeOne_400Regular,
   });
+  usePushTaps(fontsLoaded && restored && signedIn && support === 'supported');
 
   // The splash screen stays up until the fonts are ready, so text never renders in the fallback font first, and until the
   // stored session is read, so the first screen is the right one.

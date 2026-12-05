@@ -19,5 +19,8 @@ export abstract class ListingsRepository {
 
   abstract markRemoved(id: string): Promise<void>;
 
+  /** Marks every active listing of the author as removed. */
+  abstract markAllRemoved(authorId: string): Promise<void>;
+
   abstract setPhoto(id: string, imageId: string | null, tx?: Transaction): Promise<Listing>;
 }

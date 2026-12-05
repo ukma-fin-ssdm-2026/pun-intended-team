@@ -3753,6 +3753,173 @@ describe('Applications', () => {
     assert.equal((await call('GET', `/api/v1/matches/${match.id}`, { token: waiting.token })).body.status, 'cancelled');
   });
 
+  /** The types and payloads in the user's inbox, oldest first. */
+  async function inboxOf(token: string): Promise<[string, Record<string, unknown>][]> {
+    const res = await call('GET', '/api/v1/me/notifications', { token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.items
+      .map(({ type, payload }: { type: string; payload: Record<string, unknown> }) => [type, payload])
+      .reverse();
+  }
+
+  // FR-023
+  test('tells both users of a proposal, and both again once the match is mutual', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const about = { matchId: match.id, eventId: soonEvent };
+
+    for (const { token } of [waiting, newcomer]) {
+      assert.deepEqual(await inboxOf(token), [['match_proposed', about]]);
+    }
+
+    await answer(waiting.token, match.id, 'accept');
+    assert.deepEqual(await inboxOf(newcomer.token), [['match_proposed', about]]);
+    await answer(newcomer.token, match.id, 'accept');
+
+    for (const { token } of [waiting, newcomer]) {
+      assert.deepEqual(await inboxOf(token), [
+        ['match_proposed', about],
+        ['match_mutual', about],
+      ]);
+    }
+  });
+
+  // notifications.md, catalogue: "Not a match this time".
+  test('tells the other user, not the one who declined, that it is not a match', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const about = { matchId: match.id, eventId: soonEvent };
+
+    await answer(newcomer.token, match.id, 'decline');
+
+    assert.deepEqual(await inboxOf(waiting.token), [
+      ['match_proposed', about],
+      ['not_a_match', about],
+    ]);
+    assert.deepEqual(await inboxOf(newcomer.token), [['match_proposed', about]]);
+  });
+
+  // notifications.md, catalogue: "Respond soon", 4 hours before valid_until.
+  test('asks the user who has not answered to respond 4 hours before the proposal ends', async () => {
+    const { waiting, newcomer, match } = await aProposal();
+    const respondSoonJob = async () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ id: string; start_after: Date; state: string }>(
+          `SELECT id, start_after, state::text FROM pgboss.job
+            WHERE name = 'matching.respond_soon' AND data->>'matchId' = $1`,
+          [match.id],
+        );
+        return rows[0];
+      });
+    const planned = await respondSoonJob();
+    assert.ok(planned, 'The reminder is not planned');
+    assert.equal(
+      planned.start_after.toISOString(),
+      new Date(Date.parse(match.validUntil) - 4 * 3_600_000).toISOString(),
+    );
+    await answer(waiting.token, match.id, 'accept');
+
+    await withDatabase((client) =>
+      client.query('UPDATE pgboss.job SET start_after = now() WHERE id = $1', [planned.id]),
+    );
+    await eventually('The reminder', async () => ((await respondSoonJob())?.state === 'completed' ? true : undefined));
+
+    const about = { matchId: match.id, eventId: soonEvent };
+    assert.deepEqual(await inboxOf(newcomer.token), [
+      ['match_proposed', about],
+      ['respond_soon', about],
+    ]);
+    assert.deepEqual(await inboxOf(waiting.token), [['match_proposed', about]]);
+  });
+
+  /** Runs the proposal's `matching.expire` job now, as if its `validUntil` had passed, and waits until it is done. */
+  async function expireNow(matchId: string): Promise<void> {
+    await withDatabase(async (client) => {
+      await client.query(`UPDATE matches SET valid_until = now() WHERE id = $1`, [matchId]);
+      await client.query(
+        `UPDATE pgboss.job SET start_after = now() WHERE name = 'matching.expire' AND data->>'matchId' = $1`,
+        [matchId],
+      );
+    });
+    await eventually('The expiry', () =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ state: string }>(
+          `SELECT state::text FROM pgboss.job WHERE name = 'matching.expire' AND data->>'matchId' = $1`,
+          [matchId],
+        );
+        return rows.some(({ state }) => state === 'completed') ? true : undefined;
+      }),
+    );
+  }
+
+  const resume = (token: string, id: string) => call('POST', `/api/v1/applications/${id}/resume`, { token });
+
+  // UC-001 A4, matching.md rule 6, FR-020
+  test('expires an unanswered proposal: the user who accepted returns to the pool, the other is paused', async () => {
+    const { waiting, newcomer, waited, applied, match } = await aProposal();
+    await answer(waiting.token, match.id, 'accept');
+
+    await expireNow(match.id);
+
+    assert.equal(
+      (await call('GET', `/api/v1/applications/${waited.id}`, { token: waiting.token })).body.status,
+      'in_pool',
+    );
+    assert.equal(
+      (await call('GET', `/api/v1/applications/${applied.id}`, { token: newcomer.token })).body.status,
+      'paused',
+    );
+    assert.equal((await call('GET', `/api/v1/matches/${match.id}`, { token: waiting.token })).body.status, 'expired');
+    const about = { matchId: match.id, eventId: soonEvent };
+    assert.deepEqual(await inboxOf(waiting.token), [
+      ['match_proposed', about],
+      ['not_a_match', about],
+    ]);
+    assert.deepEqual(await inboxOf(newcomer.token), [
+      ['match_proposed', about],
+      ['continue_matching', { applicationId: applied.id, eventId: soonEvent }],
+    ]);
+
+    const resumed = await resume(newcomer.token, applied.id);
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    assert.equal(resumed.body.status, 'in_pool');
+    assert.equal((await resume(newcomer.token, applied.id)).status, 200);
+    assertRejected(await resume(waiting.token, applied.id), 404, 'NOT_FOUND');
+    // Applying again, the same answers would score 1, but the pair stays apart.
+    await call('POST', `/api/v1/applications/${applied.id}/withdraw`, { token: newcomer.token });
+    assert.equal((await apply(newcomer.token, soonEvent)).body.status, 'in_pool');
+  });
+
+  const statusOf = async (token: string, id: string): Promise<string> =>
+    (await call('GET', `/api/v1/applications/${id}`, { token })).body.status;
+
+  // matching.md, rule 6: a strike for each user who did not answer, removal at the second.
+  test('removes a user from the pool at their second unanswered proposal, and lets them apply again', async () => {
+    const { waiting, newcomer, waited, applied, match } = await aProposal();
+    await expireNow(match.id);
+    assert.equal(await statusOf(waiting.token, waited.id), 'paused');
+    assert.equal(await statusOf(newcomer.token, applied.id), 'paused');
+    assert.equal((await resume(newcomer.token, applied.id)).body.status, 'in_pool');
+    const third = await newCompleteProfile();
+    const thirdApplied = await apply(third.token, soonEvent);
+    assert.equal(thirdApplied.body.status, 'paired', JSON.stringify(thirdApplied.body));
+    const [second] = (await call('GET', '/api/v1/me/matches', { token: third.token })).body;
+
+    await expireNow(second.id);
+
+    assert.equal(await statusOf(newcomer.token, applied.id), 'removed');
+    assert.equal(await statusOf(third.token, thirdApplied.body.id), 'paused');
+    assert.deepEqual(
+      (await inboxOf(newcomer.token)).map(([type]) => type),
+      ['match_proposed', 'continue_matching', 'match_proposed', 'removed_from_matching'],
+    );
+    assertRejected(await resume(newcomer.token, applied.id), 409, 'CONFLICT');
+    const again = await apply(newcomer.token, soonEvent);
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    const { rows } = await withDatabase((client) =>
+      client.query('SELECT no_response_count FROM applications WHERE id = $1', [again.body.id]),
+    );
+    assert.deepEqual(rows, [{ no_response_count: 0 }]);
+  });
+
   /** A long event that started an hour ago and ends in 3 hours: past its last round, its cutoff an hour away. */
   async function anEventUnderWay(): Promise<string> {
     const hour = 60 * 60 * 1000;
@@ -3891,6 +4058,34 @@ describe('Applications', () => {
     );
   });
 
+  // FR-018, matching.md rules 3 and 6: a paused application ends at the cutoff like one in the pool.
+  test('ends a paused application with no match at the cutoff', async () => {
+    const eventId = await anEventUnderWay();
+    const first = await newCompleteProfile();
+    const second = await newCompleteProfile();
+    const waited = await apply(first.token, eventId);
+    assert.equal((await apply(second.token, eventId)).body.status, 'paired');
+    const [match] = (await call('GET', '/api/v1/me/matches', { token: first.token })).body;
+    await expireNow(match.id);
+    assert.equal(await statusOf(first.token, waited.body.id), 'paused');
+
+    await withDatabase(async (client) => {
+      await client.query(`UPDATE events SET ends_at = now() + interval '1 hour' WHERE id = $1`, [eventId]);
+      await client.query(
+        `UPDATE pgboss.job SET start_after = now()
+          WHERE name = 'matching.cutoff' AND data->>'sessionId' IN
+            (SELECT session_id::text FROM application_sessions WHERE application_id = $1)`,
+        [waited.body.id],
+      );
+    });
+
+    assert.equal(await statusAfter(first.token, waited.body.id, 'paused'), 'no_match');
+    assert.deepEqual((await inboxOf(first.token)).at(-1), [
+      'no_match_found',
+      { applicationId: waited.body.id, eventId },
+    ]);
+  });
+
   // SEC-001
   test('reports a match to anyone but its two users as missing', async () => {
     const { match } = await aProposal();
@@ -3900,13 +4095,95 @@ describe('Applications', () => {
     assertRejected(await answer(tokens.user, match.id, 'decline'), 404, 'NOT_FOUND');
   });
 
-  // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
-  describe('after the event changes (event.changed)', () => {
-    // Without push_status: notifications.deliver may change it while a test reads the inbox.
-    const inboxOf = (accountId: string) =>
+  // HLD I3, UC-001 E3: matching takes a ban as the user.banned job, so these wait for it to run.
+  describe('after a ban (user.banned)', () => {
+    const applicationStatusOf = (id: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ status: string }>(
+          'SELECT status::text AS status FROM applications WHERE id = $1',
+          [id],
+        );
+        return rows[0]?.status;
+      });
+
+    const matchOf = (id: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ status: string; cancel_reason: string | null }>(
+          'SELECT status::text AS status, cancel_reason::text AS cancel_reason FROM matches WHERE id = $1',
+          [id],
+        );
+        return rows[0];
+      });
+
+    // Only what a ban sends: the users of a match were also told of the proposal.
+    const toldOf = (accountId: string) =>
       withDatabase(async (client) => {
         const { rows } = await client.query<{ type: string; payload: Record<string, unknown> }>(
-          'SELECT type, payload FROM notifications WHERE account_id = $1 ORDER BY created_at',
+          `SELECT type, payload FROM notifications
+            WHERE account_id = $1 AND type IN ('not_a_match', 'match_cancelled') ORDER BY created_at`,
+          [accountId],
+        );
+        return rows;
+      });
+
+    const cancelledFor = async (applicationId: string) =>
+      eventually('Cancelling the application', async () =>
+        (await applicationStatusOf(applicationId)) === 'cancelled' ? true : undefined,
+      );
+
+    test("cancels the banned user's application and proposal, tells the other user and returns them to the pool", async () => {
+      const { waiting, newcomer, waited, applied, match } = await aProposal();
+
+      await reportAndResolve(newcomer.username, newcomer.accountId, 'ban');
+
+      await cancelledFor(applied.id);
+      assert.deepEqual(await matchOf(match.id), { status: 'cancelled', cancel_reason: 'participant_banned' });
+      assert.equal(
+        (await call('GET', `/api/v1/applications/${waited.id}`, { token: waiting.token })).body.status,
+        'in_pool',
+      );
+      assert.deepEqual((await call('GET', '/api/v1/me/matches', { token: waiting.token })).body, []);
+      assert.deepEqual(await toldOf(waiting.accountId), [
+        { type: 'not_a_match', payload: { matchId: match.id, eventId: soonEvent } },
+      ]);
+      assert.deepEqual(await toldOf(newcomer.accountId), []);
+    });
+
+    // FR-019, SEC-001
+    test('cancels a mutual match: the other user no longer gets the contacts, is told and returns to the pool', async () => {
+      const { waiting, newcomer, waited, applied, match } = await aProposal();
+      for (const token of [waiting.token, newcomer.token]) {
+        const accepted = await answer(token, match.id, 'accept');
+        assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+      }
+      await acknowledgeSafetyNotice(waiting.token);
+      const contacts = `/api/v1/matches/${match.id}/contacts`;
+      assert.equal((await call('GET', contacts, { token: waiting.token })).status, 200);
+
+      await reportAndResolve(newcomer.username, newcomer.accountId, 'ban');
+
+      await cancelledFor(applied.id);
+      assert.deepEqual(await matchOf(match.id), { status: 'cancelled', cancel_reason: 'participant_banned' });
+      assertRejected(await call('GET', contacts, { token: waiting.token }), 404, 'NOT_FOUND');
+      assert.equal(
+        (await call('GET', `/api/v1/applications/${waited.id}`, { token: waiting.token })).body.status,
+        'in_pool',
+      );
+      assert.deepEqual(await toldOf(waiting.accountId), [
+        { type: 'match_cancelled', payload: { matchId: match.id, eventId: soonEvent } },
+      ]);
+    });
+  });
+
+  // HLD I3, matching.md rule 10: the API consumes event.changed, so these wait for its job to run.
+  describe('after the event changes (event.changed)', () => {
+    // Without push_status: notifications.deliver may change it while a test reads the inbox. Only event_changed:
+    // a match also tells its users of the proposal.
+    const eventChangedOf = (accountId: string) =>
+      withDatabase(async (client) => {
+        const { rows } = await client.query<{ type: string; payload: Record<string, unknown> }>(
+          `SELECT type, payload FROM notifications
+            WHERE account_id = $1 AND type = 'event_changed' ORDER BY created_at`,
           [accountId],
         );
         return rows;
@@ -3999,12 +4276,12 @@ describe('Applications', () => {
           },
         },
       ];
-      assert.deepEqual(await inboxOf(accountId), inbox);
+      assert.deepEqual(await eventChangedOf(accountId), inbox);
       assertRejected(await apply(token, eventId), 422, 'EVENT_CANCELLED');
 
       await enqueueEventChanged(eventId, 'cancelled');
       await eventually('The second job', async () => ((await finishedJobsOf(eventId)) >= 2 ? true : undefined));
-      assert.deepEqual(await inboxOf(accountId), inbox, 'the second job tells nobody again');
+      assert.deepEqual(await eventChangedOf(accountId), inbox, 'the second job tells nobody again');
       assert.equal((await applicationOf(token, applied.body.id)).status, 'cancelled');
     });
 
@@ -4024,7 +4301,7 @@ describe('Applications', () => {
       assert.equal(edited.status, 200, JSON.stringify(edited.body));
 
       const [notification] = await eventually('Telling the applicant', async () => {
-        const inbox = await inboxOf(accountId);
+        const inbox = await eventChangedOf(accountId);
         return inbox.length > 0 ? inbox : undefined;
       });
       assert.deepEqual(notification?.payload, {
@@ -4100,11 +4377,9 @@ describe('Applications', () => {
       assert.equal((await call('GET', `/api/v1/matches/${matchId}`, { token: first.token })).body.status, 'cancelled');
       assert.equal((await call('GET', `/api/v1/matches/${matchId}/contacts`, { token: first.token })).status, 404);
       const told = async () =>
-        [...(await inboxOf(first.accountId)), ...(await inboxOf(second.accountId))].map(({ type, payload }) => [
-          type,
-          payload.change,
-          payload.match,
-        ]);
+        [...(await eventChangedOf(first.accountId)), ...(await eventChangedOf(second.accountId))].map(
+          ({ type, payload }) => [type, payload.change, payload.match],
+        );
       const inbox = [
         ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
         ['event_changed', 'cancelled', { id: matchId, cancelled: true }],
@@ -4136,7 +4411,7 @@ describe('Applications', () => {
       );
       for (const { accountId } of [first, second]) {
         assert.deepEqual(
-          (await inboxOf(accountId)).map(({ payload }) => [payload.change, payload.match]),
+          (await eventChangedOf(accountId)).map(({ payload }) => [payload.change, payload.match]),
           [['rescheduled', { id: matchId, cancelled: false }]],
         );
       }
@@ -4666,6 +4941,75 @@ describe('Report cases', () => {
       ]),
     );
     assert.deepEqual(rows, [{ actor_id: stubAccounts.admin.id, result: 'banned' }]);
+  });
+
+  test("takes the banned user's listings out of the feed", async () => {
+    const target = await newProfile();
+    const listed = await call('POST', '/api/v1/listings', { token: target.token, body: newListing });
+    assert.equal(listed.status, 201, JSON.stringify(listed.body));
+
+    await reportAndResolve(target.username, target.accountId, 'ban');
+
+    const feed = await allPages('/api/v1/listings', tokens.user);
+    assert.equal(
+      feed.some((listing: { id: string }) => listing.id === listed.body.id),
+      false,
+    );
+    assertRejected(await call('GET', `/api/v1/listings/${listed.body.id}`, { token: tokens.user }), 404, 'NOT_FOUND');
+  });
+
+  // FR-011: the applicants hear of it as of any cancelled event.
+  test("revokes the banned user's organization and cancels its events", async () => {
+    const target = await newProfile();
+    const requested = await call('PUT', '/api/v1/me/organization', {
+      token: target.token,
+      body: { name: 'Left Bank Stage', description: 'Concerts.', officialLink: 'https://left-bank.example.org' },
+    });
+    assert.equal(requested.status, 200, JSON.stringify(requested.body));
+    const approved = await call('POST', `/api/v1/admin/organizations/${target.accountId}/approve`, {
+      token: tokens.admin,
+    });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    const venue = await call('POST', '/api/v1/me/venues', {
+      token: target.token,
+      body: {
+        name: 'Left Bank yard',
+        address: '1 Dniprovska Embankment, Kyiv',
+        location: { lat: 50.4501, lng: 30.5952 },
+      },
+    });
+    assert.equal(venue.status, 201, JSON.stringify(venue.body));
+    const day = inDays(20);
+    const event = await call('POST', '/api/v1/events', {
+      token: target.token,
+      body: {
+        ...newEvent,
+        venueId: venue.body.id,
+        startsAt: fromKyivWallClock(`${day}T19:00:00Z`).toISOString(),
+        endsAt: fromKyivWallClock(`${day}T21:00:00Z`).toISOString(),
+      },
+    });
+    assert.equal(event.status, 201, JSON.stringify(event.body));
+
+    await reportAndResolve(target.username, target.accountId, 'ban');
+
+    assert.equal(
+      (await call('GET', `/api/v1/events/${event.body.id}`, { token: tokens.user })).body.status,
+      'cancelled',
+    );
+    const catalog = await allPages('/api/v1/events', tokens.user);
+    assert.equal(
+      catalog.some((listed: { id: string }) => listed.id === event.body.id),
+      false,
+      'not in the catalog',
+    );
+    assertRejected(
+      await call('GET', `/api/v1/organizations/${target.accountId}`, { token: tokens.user }),
+      404,
+      'NOT_FOUND',
+    );
+    const organization = await call('GET', `/api/v1/admin/organizations/${target.accountId}`, { token: tokens.admin });
+    assert.equal(organization.body.verificationStatus, 'revoked');
   });
 
   test('rejects resolving a resolved case with 409, and a later report opens a new case', async () => {
@@ -6241,9 +6585,19 @@ describe('Notifications', () => {
         [newer, older],
       );
       assert.ok(!res.body.items.some(({ id }: { id: string }) => id === othersId));
-      assert.deepEqual(Object.keys(res.body.items[0]).sort(), ['createdAt', 'id', 'payload', 'readAt', 'type']);
+      assert.deepEqual(Object.keys(res.body.items[0]).sort(), [
+        'createdAt',
+        'id',
+        'payload',
+        'readAt',
+        'text',
+        'title',
+        'type',
+      ]);
       assert.equal(res.body.items[0].type, 'report_received');
       assert.deepEqual(res.body.items[0].payload, {});
+      assert.equal(res.body.items[0].title, 'Скаргу отримано');
+      assert.equal(res.body.items[0].text, 'Дякуємо. Модератор розгляне її найближчим часом.');
       assert.equal(res.body.items[0].readAt, null);
       assert.deepEqual(res.body.page, { limit: 20, offset: 0, hasMore: false });
     });
@@ -6287,6 +6641,7 @@ describe('Notifications', () => {
 
       assert.equal(read.status, 200, JSON.stringify(read.body));
       assert.equal(read.body.id, id);
+      assert.equal(read.body.title, 'Скаргу отримано');
       assert.ok(read.body.readAt, 'readAt is not set');
       assert.equal(again.status, 200, JSON.stringify(again.body));
       assert.equal(again.body.readAt, read.body.readAt);

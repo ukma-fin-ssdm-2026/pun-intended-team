@@ -1,5 +1,7 @@
 # Code Review Report
 
+Our review of another team's repository, Whadio (Lab 5). Sections 1–3 are the in-class review, written without AI and kept unchanged. The bonus compares it with a review by Claude.
+
 ## 1. Strengths
 
 - Most handlers are lightweight and only call functions from other files: get_transcript, delete_meeting, get_meeting
@@ -25,12 +27,10 @@ but there are also link_active, redact_speaker_names, use_builtin_model, and acc
 
 ---
 
-# Bonus: AI review against ours
-
-> **AI use:** The raw AI review below was produced with Claude (claude.ai, Claude Sonnet 5.5) after class. The comparison was initially drafted with Claude and edited below after checking the supplied repository archive. The in-class review above was written without AI and is preserved unchanged as the comparison baseline.
+## Bonus: AI Review Against Ours
 
 **Team's repository:** Whadio, <https://github.com/ukma-fin-ssdm-2026/Whadio>
-**Reviewed commit SHA:** the in-class review: `8dbbe90d45ea4de06b3e836cbb8fa98a94395641` (5 October). The AI review: `16def36e54ed99c27a183d19a4dcf0472c654c0b`, Whadio's `main` when the AI review was made on 10 October. Earlier versions of this report gave `8dbbe90` for both; the AI's line references, its `_user` parameter names, the tooling it describes and `test_meta.py` exist only from `16def36`, as the Whadio history shows.
+**Reviewed commit SHA:** the in-class review: `8dbbe90d45ea4de06b3e836cbb8fa98a94395641` (5 October 2026). The AI review: `16def36e54ed99c27a183d19a4dcf0472c654c0b`, Whadio's `main` when the AI review was made after class on 10 October 2026. The AI's line references, its `_user` parameter names, the tooling it describes and `test_meta.py` exist only from `16def36`, as the Whadio history shows.
 **Done by:** Claude (claude.ai, Claude Sonnet 5.5) reading `src/`, `pyproject.toml`, `.pre-commit-config.yaml` and `.github/workflows/ci.yml` from the repository archive, with Ruff 0.17.0 and Bandit 1.9.4 run on it, and one finding reproduced with a minimal FastAPI app that imports Whadio's own `core/errors.py` and `accounts/schemas.py`.
 **Prompt:** "Review this repository as a code reviewer for a software-design course: standards and style, quality and maintainability, security (input validation, sessions, logging), use of the framework, documentation and static analysis. Give 3 strengths, 3 improvements and 1 potential vulnerability, each with file and line."
 
@@ -66,38 +66,38 @@ but there are also link_active, redact_speaker_names, use_builtin_model, and acc
 
 </details>
 
-## Comparison of the AI review with the in-class review
+### Comparison of the AI Review with the In-Class Review
 
-Sections 1–3 above are the team's original in-class review and remain unchanged. The comparison below uses that review as its baseline.
+The comparison uses the in-class review as its baseline.
 
 The two reviews looked at different commits, five days apart. Between them Whadio moved the package to `src/whadio/`, renamed the unused `user` parameters to `_user`, added type annotations, moved the spec export's entry point into a CLI, and added its tooling and its first test; the behaviour of the API did not change. Points about the code therefore compare directly, while points about tooling and tests describe two different states of the repository.
 
-### Findings raised by both reviews
+#### Findings Raised by Both Reviews
 
 - Some API handlers contain logic that could live below the HTTP layer: `list_meetings` applies filters inline, and `upload_recording` checks and decodes the uploaded file and builds the response.
 - Some fixture names do not make their behavior clear: `transcribed()` returns a meeting, `folder_in()` returns a UUID, and `transcript()` can raise errors through `transcribed()`.
 - Both reviews noted the shared error response format and that Bandit reported no findings in the recorded run. A clean Bandit result does not establish that the application has no security issues.
 
-### Findings raised by the AI review only
+#### Findings Raised by the AI Review Only
 
-- **Validation responses include invalid input values.** In the supplied source, `src/whadio/api/core/errors.py:159-168` places the rejected input in `provided_value`, except for missing fields. `SignIn.password` is limited to 128 characters (`src/whadio/api/accounts/schemas.py:48-57`). The raw Claude review says it reproduced a too-long password being echoed in an error response. A later check reran it and found that only a value that fails its own validation is echoed; see [Where the AI review was wrong](#where-the-ai-review-was-wrong). The risk is that a response containing a secret may be retained by browser tooling, a proxy, or an error tracker; the report does not establish disclosure to a different user. The finding is best described as sensitive-input reflection with downstream exposure risk.
+- **Validation responses include invalid input values.** In the supplied source, `src/whadio/api/core/errors.py:159-168` places the rejected input in `provided_value`, except for missing fields. `SignIn.password` is limited to 128 characters (`src/whadio/api/accounts/schemas.py:48-57`). The raw review says it reproduced a too-long password being echoed in an error response. A rerun found that only a value that fails its own validation is echoed; see [Where the AI review was wrong](#where-the-ai-review-was-wrong). The risk is that a response containing a secret may be retained by browser tooling, a proxy, or an error tracker; the report does not establish disclosure to a different user. The finding is best described as sensitive-input reflection with downstream exposure risk.
 - **Meeting-level authorization is not implemented.** Meeting handlers receive a `BrowserUser` dependency, which checks the fixed demo cookie, but they do not use the caller for workspace or role checks. The concern is missing resource-level authorization, not that the routes have no authentication dependency at all.
 - **Behavioral test coverage is very small.** The supplied archive contains `src/whadio/api/test_meta.py` with one health-check test. The broader API behavior is not covered by tests in this snapshot.
 - **Upload and MCP hardening risks:** the upload-size check is in the handler after FastAPI/Starlette has parsed the multipart upload; audio decoding runs in the API process. The README also says the stub MCP endpoint has no key. These are valid risks to review before deployment, though the MCP behavior is explicitly described as a stub and the upload impact was not reproduced in the raw review.
 
-### Findings raised by the team only
+#### Findings Raised by the Team Only
 
 - The boolean-name examples are partly in the implementation and partly in `docs/api/api-design.md`. `use_builtin_model` exists in the API schema; `link_active`, `redact_speaker_names` and `accept_terms` appear in the design document for operations not implemented in the supplied code. This is a consistency observation about the design, not a lint violation in the implementation.
 - The suggestion to identify who reviewed AI-generated notes is a documentation/process point. The raw AI review did not inspect that policy or the relevant documents.
 
-### Accuracy notes on the original review
+#### Accuracy Notes on the In-Class Review
 
-- **At the in-class commit there were no tests and no static-analysis configuration.** An earlier version of these notes said the archive had one test and configured Ruff, type checks and Bandit; that described `16def36`. At `8dbbe90` there is no test and no `.pre-commit-config.yaml`, and CI runs only the Redocly lint and the spec drift check.
-- **“Custom task priority labels are used” cannot be checked from this ZIP.** GitHub issue labels are not part of the source archive. Keep this point only if it was confirmed directly on the team's issue tracker.
-- **The Ruff counts are confirmed.** Rerun at `8dbbe90` with Ruff 0.17.2 and no project configuration, since the commit has none: `ruff check --select D src` finds 98 (43 classes, 34 functions, 16 modules, 4 packages and one `__init__`), and `ruff format --check src` would reformat 10 files, as the in-class review says. The `D` ignore and the `line-length = 100` that earlier notes cited were added three days later.
+- **At the in-class commit there were no tests and no static-analysis configuration.** The one test and the Ruff, type check and Bandit configuration came with `16def36`. At `8dbbe90` there is no test and no `.pre-commit-config.yaml`, and CI runs only the Redocly lint and the spec drift check.
+- **“Custom task priority labels are used” cannot be checked from the source archive.** GitHub issue labels are not part of it; the point can be confirmed only on Whadio's issue tracker.
+- **The Ruff counts are confirmed.** Rerun at `8dbbe90` with Ruff 0.17.2 and no project configuration, since the commit has none: `ruff check --select D src` finds 98 (43 classes, 34 functions, 16 modules, 4 packages and one `__init__`), and `ruff format --check src` would reformat 10 files, as the in-class review says. The `D` ignore and `line-length = 100` were added three days later.
 - **The `name: str` observation is a validation/style concern, not a demonstrated vulnerability.** The field has length bounds, input strings are stripped by the shared `Input` model, and the value is used only as a case-insensitive substring filter. It is not stored or returned.
 
-### Where the AI review was wrong
+#### Where the AI Review Was Wrong
 
 Every remark of the raw review was checked against `16def36`, the commit it reviewed: the line references and the tool configuration by reading the code, Bandit 1.9.4 rerun on `src/` (no issues, as the review says), and the vulnerability reproduced with FastAPI 0.162 and Pydantic 2.14 against Whadio's own `core/errors.py` and `accounts/schemas.py`. The line references, the tooling, the test and operation counts and the authorization finding all hold. Four remarks do not:
 
@@ -108,10 +108,10 @@ Every remark of the raw review was checked against `16def36`, the commit it revi
 
 The stub-level side notes (the MCP endpoint without a key, secrets compared with `!=`, a sign-out that only clears the cookie) are correct, and the review itself labels them as stub effects, so they are not counted as wrong. The upload-size point describes how Starlette handles `UploadFile`; neither the review nor this check reproduced it.
 
-### What we take from the comparison
+#### What We Take from the Comparison
 
-The in-class review identified visible style and structure concerns. The AI review added useful checks for request validation, access control, test coverage and upload handling. The follow-up also shows why review claims should distinguish a configured project standard from an optional stricter check, and why exact tool output and the reviewed commit should be recorded: here the two reviews looked at commits five days apart, and the earlier notes judged the in-class review against the later one. Checked against the code, most of the AI's remarks hold; where it was wrong, it overstated the impact of a real finding and miscounted, rather than inventing a problem.
+The in-class review identified visible style and structure concerns. The AI review added useful checks for request validation, access control, test coverage and upload handling. The follow-up also shows why a review should tell a configured project standard from an optional stricter check, and record the exact tool output and the reviewed commit: here the two reviews looked at commits five days apart, and a first draft of this comparison judged the in-class review against the later one. Checked against the code, most of the AI's remarks hold; where it was wrong, it overstated the impact of a real finding and miscounted, rather than inventing a problem.
 
 ## AI Usage Note
 
-Sections 1–3 were written by the team during the in-class review without AI and are preserved unchanged. The raw bonus review was produced with Claude, as identified above. Checked by Oleh. The commit correction and the part on where the AI review was wrong were drafted with Claude (Claude Code), which checked each remark against the Whadio history and reran the tools and the reproduction; reviewed by Oleh.
+Sections 1–3 were written by the team in class without AI. The raw bonus review was produced with Claude (claude.ai, Claude Sonnet 5.5); the comparison, the commit correction and the part on where the AI review was wrong were drafted with Claude (Claude Code), which checked each remark against the Whadio history and reran the tools and the reproduction. Reviewed by Oleh Moshenskyi.

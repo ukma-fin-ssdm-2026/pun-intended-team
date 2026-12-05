@@ -13,6 +13,8 @@ import { MatchesService } from '../../dist/core/matching/services/matches.servic
 import type { MatchingService } from '../../dist/core/matching/services/matching.service.js';
 import type { Application } from '../../dist/core/matching/types/application.js';
 import type { MatchRecord, MatchStatus } from '../../dist/core/matching/types/match.js';
+import type { NotificationsService } from '../../dist/core/notifications/services/notifications.service.js';
+import type { NewNotification, Notification } from '../../dist/core/notifications/types/notification.js';
 import type { ProfilesService } from '../../dist/core/profiles/services/profiles.service.js';
 import type { Contacts, PublicProfile } from '../../dist/core/profiles/types/profile.js';
 import { ACCOUNT_ID, OTHER_ACCOUNT_ID } from './fixtures/accounts.ts';
@@ -119,6 +121,11 @@ function makeService(stored: MatchRecord | null = aMatch()) {
       return Promise.resolve();
     }),
   };
+  const notificationsService = {
+    notifyMany: mock.fn<(notifications: NewNotification[], tx: Transaction) => Promise<Notification[]>>(() =>
+      Promise.resolve([]),
+    ),
+  };
   const transactions = { run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)) };
   const jobs = aJobQueue();
   const service = new MatchesService(
@@ -126,10 +133,18 @@ function makeService(stored: MatchRecord | null = aMatch()) {
     eventSessionsService as unknown as EventSessionsService,
     profilesService as unknown as ProfilesService,
     matchingService as unknown as MatchingService,
+    notificationsService as unknown as NotificationsService,
     transactions as unknown as TransactionRunner,
     jobs as unknown as JobQueue,
   );
-  return { service, calls, matchesRepository, profilesService, matchingService, jobs };
+  return { service, calls, matchesRepository, profilesService, matchingService, notificationsService, jobs };
+}
+
+/** What was notified, as [recipient, type, payload, dedupe key, transaction]. */
+function notified({ notificationsService }: ReturnType<typeof makeService>): unknown[][] {
+  return notificationsService.notifyMany.mock.calls.flatMap(({ arguments: [notifications, tx] }) =>
+    notifications.map(({ accountId, type, payload, dedupeKey }) => [accountId, type, payload, dedupeKey, tx]),
+  );
 }
 
 function isDomainError(code: string) {
@@ -216,13 +231,35 @@ describe('MatchesService.accept', () => {
     assert.equal(match.status, 'mutual');
   });
 
+  // FR-023
+  test('tells both that the match is mutual, in the transaction of the answer', async () => {
+    const mocks = makeService(aMatch({ status: 'accepted_b' }));
+
+    await mocks.service.accept(ACCOUNT_ID, 'match-1');
+
+    const payload = { matchId: 'match-1', eventId: EVENT_ID };
+    assert.deepEqual(notified(mocks), [
+      [ACCOUNT_ID, 'match_mutual', payload, `match_mutual:match-1:${ACCOUNT_ID}`, TX],
+      [OTHER_ACCOUNT_ID, 'match_mutual', payload, `match_mutual:match-1:${OTHER_ACCOUNT_ID}`, TX],
+    ]);
+  });
+
+  test('tells no one while the other has not accepted yet', async () => {
+    const mocks = makeService();
+
+    await mocks.service.accept(ACCOUNT_ID, 'match-1');
+
+    assert.deepEqual(notified(mocks), []);
+  });
+
   for (const status of ['accepted_a', 'mutual'] as const) {
     test(`changes nothing when the caller already accepted (${status})`, async () => {
-      const { service, matchesRepository } = makeService(aMatch({ status }));
+      const mocks = makeService(aMatch({ status }));
 
-      await service.accept(ACCOUNT_ID, 'match-1');
+      await mocks.service.accept(ACCOUNT_ID, 'match-1');
 
-      assert.equal(matchesRepository.setStatus.mock.callCount(), 0);
+      assert.equal(mocks.matchesRepository.setStatus.mock.callCount(), 0);
+      assert.deepEqual(notified(mocks), []);
     });
   }
 
@@ -263,6 +300,22 @@ describe('MatchesService.decline', () => {
     });
   }
 
+  test('tells only the other user that it is not a match this time, in the transaction of the decline', async () => {
+    const mocks = makeService();
+
+    await mocks.service.decline(ACCOUNT_ID, 'match-1');
+
+    assert.deepEqual(notified(mocks), [
+      [
+        OTHER_ACCOUNT_ID,
+        'not_a_match',
+        { matchId: 'match-1', eventId: EVENT_ID },
+        `not_a_match:match-1:${OTHER_ACCOUNT_ID}`,
+        TX,
+      ],
+    ]);
+  });
+
   // matching.md, rule 3
   test('matches both applications again once the decline commits', async () => {
     const stored = aMatch();
@@ -276,13 +329,14 @@ describe('MatchesService.decline', () => {
   });
 
   test('changes nothing for a declined match', async () => {
-    const { service, matchesRepository, matchingService } = makeService(aMatch({ status: 'declined' }));
+    const mocks = makeService(aMatch({ status: 'declined' }));
 
-    const match = await service.decline(ACCOUNT_ID, 'match-1');
+    const match = await mocks.service.decline(ACCOUNT_ID, 'match-1');
 
     assert.equal(match.status, 'declined');
-    assert.equal(matchesRepository.decline.mock.callCount(), 0);
-    assert.equal(matchingService.matchReturned.mock.callCount(), 0);
+    assert.equal(mocks.matchesRepository.decline.mock.callCount(), 0);
+    assert.equal(mocks.matchingService.matchReturned.mock.callCount(), 0);
+    assert.deepEqual(notified(mocks), []);
   });
 
   for (const { title, match } of [

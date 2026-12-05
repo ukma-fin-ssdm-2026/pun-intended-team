@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { dismissApplication, withdrawApplication } from '@/api/applications';
+import { dismissApplication, resumeApplication, withdrawApplication } from '@/api/applications';
 import { failureSnackbar } from '@/auth/messages';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { RoundPanel } from '@/components/matching/round-panel';
@@ -25,7 +25,7 @@ import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useMyMatches } from '@/hooks/use-matches';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
-import { openSessions } from '@/state/applications';
+import { openSessions, type Application } from '@/state/applications';
 import { colors, desktop } from '@/styles/tokens';
 
 // The 1200 px column of the desktop frames inside the 120 px margins.
@@ -38,6 +38,21 @@ const desktopColumn = {
 
 // The large button's height (button.tsx).
 const BUTTON_HEIGHT = 52;
+
+// What the screen says instead of the search: the cutoff passed without a match (FR-018), or a proposal went
+// unanswered and the search waits for the user's "yes" (matching.md, rule 6).
+const stopped: Partial<Record<Application['status'], { icon: IconName; title: string; text: string }>> = {
+  no_match: {
+    icon: 'empty-matches',
+    title: 'Цього разу не склалося',
+    text: 'Компанії на цю подію не знайшлося. Спробуй іншу подію або створи оголошення.',
+  },
+  paused: {
+    icon: 'clock',
+    title: 'Підбір на паузі',
+    text: 'Пропозиція лишилася без відповіді. Продовжиш пошук компанії на цю подію?',
+  },
+};
 
 function WaitingItem({
   icon,
@@ -72,13 +87,15 @@ export default function CompanySearchScreen() {
   const [overlay, setOverlay] = useState<'menu' | 'leave' | 'explain' | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const { snackbar, show } = useSnackbar();
   const insets = useSafeAreaInsets();
   useStatusBarStyle('light');
 
   const { application, loaded, reload } = useEventApplication(id);
-  // The cutoff passed without a match (FR-018): the screen offers what to do next instead of the search.
+  const hero = application && stopped[application.status];
   const noMatch = application?.status === 'no_match';
+  const paused = application?.status === 'paused';
   const { matches } = useMyMatches();
   const pending = matches.filter(({ status }) => status === 'proposed' || status === 'accepted').length;
   const { data: event } = useEvent(id);
@@ -123,6 +140,14 @@ export default function CompanySearchScreen() {
     }
   };
 
+  const resume = async () => {
+    if (!application) return;
+    setResuming(true);
+    const result = await resumeApplication(application.id);
+    setResuming(false);
+    if (!result.ok) show(failureSnackbar(result));
+  };
+
   // D04: the gradient is a rounded card of the 1200 px column, and the rest follows on the page under it.
   const gradient = (
     <View
@@ -150,27 +175,25 @@ export default function CompanySearchScreen() {
           />
 
           <View className="items-center gap-5 px-5 pb-2 pt-9">
-            {noMatch ? (
+            {hero ? (
               <View className="size-[120px] items-center justify-center rounded-full border border-white/[0.14] bg-white/10">
-                <Icon name="empty-matches" size={48} color={colors.text['on-dark']} />
+                <Icon name={hero.icon} size={48} color={colors.text['on-dark']} />
               </View>
             ) : (
               <SearchRadar />
             )}
             <View className="items-center gap-2">
               <Text accessibilityRole="header" className="font-inter-bold text-h1 text-text-on-dark">
-                {noMatch ? 'Цього разу не склалося' : 'Ти в грі!'}
+                {hero?.title ?? 'Ти в грі!'}
               </Text>
               <Text className="text-center font-inter text-caption leading-5 text-text-on-dark-muted">
-                {noMatch
-                  ? 'Компанії на цю подію не знайшлося. Спробуй іншу подію або створи оголошення.'
-                  : 'Ми штурхнемо тебе, щойно знайдемо людину зі схожими інтересами.'}
+                {hero?.text ?? 'Ми штурхнемо тебе, щойно знайдемо людину зі схожими інтересами.'}
               </Text>
             </View>
           </View>
         </View>
 
-        {application && !noMatch && (
+        {application && !hero && (
           <View className="px-5 pt-14">
             <RoundPanel application={application} onRoundDue={reload} />
           </View>
@@ -178,7 +201,9 @@ export default function CompanySearchScreen() {
 
         <View
           className="gap-3 px-5 pt-6"
-          style={{ paddingBottom: noMatch ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32 }}
+          style={{
+            paddingBottom: hero ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32,
+          }}
         >
           <Text className="font-inter-semibold text-title text-text-primary">
             {noMatch ? 'Що далі' : 'Поки чекаєш'}
@@ -215,6 +240,11 @@ export default function CompanySearchScreen() {
       {noMatch && (
         <BottomActionFade id="dismiss-action-fade">
           <Button label="Прибрати з метчів" variant="dark" loading={dismissing} onPress={() => void dismiss()} />
+        </BottomActionFade>
+      )}
+      {paused && (
+        <BottomActionFade id="resume-action-fade">
+          <Button label="Продовжити пошук" variant="dark" loading={resuming} onPress={() => void resume()} />
         </BottomActionFade>
       )}
 

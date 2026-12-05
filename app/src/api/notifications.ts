@@ -34,12 +34,18 @@ export function loadNotifications() {
 const findLoaded = (id: string): Notification | undefined =>
   notificationsState().notifications?.find((n) => n.id === id);
 
-// Unread until the API says otherwise, so a read that did not reach it is sent again on the next tap.
-export async function markNotificationRead(id: string) {
-  if (findLoaded(id)?.readAt) return;
+// Marks the notification read and returns it, so a tapped push gets the notification it was sent for.
+export async function readNotification(id: string) {
   const from = notificationsSession();
   const result = await call(() => apiClient.POST('/api/v1/notifications/{id}/read', { params: { path: { id } } }));
   if (result.ok) putNotification(result.data, from);
+  return result;
+}
+
+// Unread until the API says otherwise, so a read that did not reach it is sent again on the next tap.
+export async function markNotificationRead(id: string) {
+  if (findLoaded(id)?.readAt) return;
+  await readNotification(id);
 }
 
 // The API has no read-all, so each unread notification is read on its own.
