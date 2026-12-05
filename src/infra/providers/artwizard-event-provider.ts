@@ -54,7 +54,7 @@ const RawEvent = z.object({
   description: z.string().nullish(),
   status: z.string(),
   type: z.array(z.string()).default([]),
-  picture_url: z.string().nullish(),
+  picture_url: z.httpUrl().nullish().catch(null),
   // Hryvnias, read by artwizardPrice. Read leniently, as a price that is not a number only leaves the price unknown.
   price_from: z.unknown().optional(),
   price_to: z.unknown().optional(),
