@@ -1411,7 +1411,7 @@ export interface paths {
         put?: never;
         /**
          * Ban the reported user
-         * @description Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
+         * @description Ban the user the case is about and resolve the case. Every session of the user ends at once: their next request gets 401, and they cannot sign in again. Their listings leave the feed, their organization is revoked and its events are cancelled, and their applications and matches are cancelled. On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried. Needs an administrator account; other accounts get 404.
          */
         post: operations["adminBanReportedUser"];
         delete?: never;
@@ -4394,6 +4394,8 @@ export interface components {
          *           "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *           "type": "report_received",
          *           "payload": {},
+         *           "title": "Скаргу отримано",
+         *           "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *           "readAt": null,
          *           "createdAt": "2026-11-15T10:00:00.000Z"
          *         }
@@ -4415,6 +4417,8 @@ export interface components {
          *       "id": "2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d70",
          *       "type": "report_received",
          *       "payload": {},
+         *       "title": "Скаргу отримано",
+         *       "text": "Дякуємо. Модератор розгляне її найближчим часом.",
          *       "readAt": null,
          *       "createdAt": "2026-11-15T10:00:00.000Z"
          *     }
@@ -4423,10 +4427,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             type: components["schemas"]["NotificationType"];
-            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon` and `not_a_match`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s */
+            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s */
             payload: {
                 [key: string]: unknown;
             };
+            /** @description The title of the row, the same as its push, in Ukrainian */
+            title: string;
+            /** @description The line under the title, the same as the body of its push */
+            text: string;
             /**
              * Format: date-time
              * @description When the caller first marked it read; null while unread
@@ -4436,10 +4444,10 @@ export interface components {
             createdAt: string;
         };
         /**
-         * @description What the notification is about; the app picks the text by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
+         * @description What the notification is about; the app picks its icon and where a tap leads by it. `report_received`: a report was filed. `listing_request`: someone asked to join the caller’s listing. `listing_request_accepted`: the author accepted the caller’s request; a decline sends nothing
          * @enum {string}
          */
-        NotificationType: "match_proposed" | "match_mutual" | "respond_soon" | "not_a_match" | "continue_matching" | "removed_from_matching" | "no_match_found" | "event_reminder" | "event_changed" | "report_received" | "listing_request" | "listing_request_accepted";
+        NotificationType: "match_proposed" | "match_mutual" | "respond_soon" | "not_a_match" | "match_cancelled" | "continue_matching" | "removed_from_matching" | "no_match_found" | "event_reminder" | "event_changed" | "report_received" | "listing_request" | "listing_request_accepted";
         /**
          * @description The push token of the device this session runs on
          * @example {

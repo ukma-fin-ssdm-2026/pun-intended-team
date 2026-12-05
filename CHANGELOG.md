@@ -12,6 +12,11 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - Proposals that end unanswered: whoever accepted is matched again, and a user who did not answer is asked whether to keep searching, or leaves the search after a second unanswered proposal and can apply again.
 - A push also shows while the app is open, and tapping one opens what it is about: the Метчі tab, the event or the request.
 
+### Fixed
+
+- A ban now also takes the user's listings out of the feed, cancels the events of their organization and ends their matches: the people matched with them no longer see their contacts, are told the match is off and are matched again.
+- A notification in the inbox now says the same as its push.
+
 ## [1.2.0] - 2026-11-16
 
 ### Added

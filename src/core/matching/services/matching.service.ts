@@ -125,10 +125,10 @@ export class MatchingService implements OnModuleInit {
   }
 
   /**
-   * After a decline, a withdrawal, an expiry or a resume returned the applications to the pool: each is matched in open
-   * mode if one of its days is past its last round (rule 3), or ends with no match if none of its days is open any more
-   * (FR-018). Each takes the event lock on its own. A failure is logged and leaves the application in the pool, as for
-   * an apply.
+   * After a decline, a withdrawal, an expiry, a resume or a ban returned the applications to the pool: each is matched
+   * in open mode if one of its days is past its last round (rule 3), or ends with no match if none of its days is open
+   * any more (FR-018). Each takes the event lock on its own. A failure is logged and leaves the application in the
+   * pool, as for an apply.
    */
   async matchReturned(applicationIds: string[]): Promise<void> {
     for (const id of applicationIds) {

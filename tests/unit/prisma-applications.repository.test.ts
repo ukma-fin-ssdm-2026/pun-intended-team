@@ -210,6 +210,18 @@ describe('PrismaApplicationsRepository after an event change', () => {
   }
 });
 
+describe('PrismaApplicationsRepository.findByUser', () => {
+  test("reads the user's applications with one of the statuses, at any event", async () => {
+    const findMany = mock.fn<(args: unknown) => Promise<unknown>>(() => Promise.resolve([]));
+    const repository = new PrismaApplicationsRepository({ application: { findMany } } as unknown as PrismaService);
+
+    assert.deepEqual(await repository.findByUser(ACCOUNT_ID, ['in_pool', 'paired', 'paused']), []);
+
+    const { where } = findMany.mock.calls[0]?.arguments[0] as { where: unknown };
+    assert.deepEqual(where, { userId: ACCOUNT_ID, status: { in: ['in_pool', 'paired', 'paused'] } });
+  });
+});
+
 // FR-018
 describe('PrismaApplicationsRepository.findListed', () => {
   test('reads the applications with one of the statuses and those with no match not yet dismissed', async () => {

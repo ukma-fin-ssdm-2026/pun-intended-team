@@ -113,6 +113,22 @@ describe('PrismaOrganizationsRepository.decide', () => {
   });
 });
 
+describe('PrismaOrganizationsRepository.revoke', () => {
+  test('revokes a verified organization and rejects a pending request', async () => {
+    const { repository, organization } = makeRepository();
+
+    await repository.revoke(ACCOUNT_ID);
+
+    assert.deepEqual(
+      organization.updateMany.mock.calls.map((call) => call.arguments[0]),
+      [
+        { where: { accountId: ACCOUNT_ID, verificationStatus: 'verified' }, data: { verificationStatus: 'revoked' } },
+        { where: { accountId: ACCOUNT_ID, verificationStatus: 'pending' }, data: { verificationStatus: 'rejected' } },
+      ],
+    );
+  });
+});
+
 describe('PrismaOrganizationsRepository.findPage', () => {
   test('filters by part of the name in any case and by status', async () => {
     const { repository, organization } = makeRepository();

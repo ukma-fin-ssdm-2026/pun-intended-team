@@ -349,6 +349,20 @@ describe('PrismaMatchesRepository.cancelMutual', () => {
     assertBothReturnedToPool(tx);
   });
 
+  test('leaves the applications as they are when they are not to return to the pool', async () => {
+    const { tx, transaction } = aTransaction();
+
+    await repository.cancelMutual([{ ...RECORD, status: 'mutual' }], 'participant_banned', transaction, {
+      returnToPool: false,
+    });
+
+    assert.deepEqual(tx.match.updateMany.mock.calls[0]?.arguments[0], {
+      where: { id: { in: [RECORD.id] }, status: 'mutual' },
+      data: { status: 'cancelled', cancelReason: 'participant_banned' },
+    });
+    assert.equal(tx.application.updateMany.mock.callCount(), 0);
+  });
+
   test('changes nothing when there is no match', async () => {
     const { tx, transaction } = aTransaction();
 

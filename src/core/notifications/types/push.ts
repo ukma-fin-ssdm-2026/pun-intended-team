@@ -6,7 +6,7 @@ export const PUSH_BATCH_LIMIT = 100;
 export interface PushMessage {
   /** The device's push token. */
   to: string;
-  title?: string;
+  title: string;
   body: string;
   /** Given to the app when the user opens the push; never contact details. */
   data: Record<string, unknown>;

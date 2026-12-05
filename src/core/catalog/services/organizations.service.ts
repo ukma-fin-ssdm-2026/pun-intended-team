@@ -116,6 +116,14 @@ export class OrganizationsService {
     return this.organizationsRepository.decide(accountId, decision, adminId, new Date());
   }
 
+  /**
+   * A banned account no longer acts as an organization (FR-027): a verified one is revoked, so its page is gone, and
+   * a pending request is rejected, so no administrator verifies it later. Revoking again changes nothing.
+   */
+  async revoke(accountId: string): Promise<void> {
+    await this.organizationsRepository.revoke(accountId);
+  }
+
   private async getStored(accountId: string): Promise<Organization> {
     const organization = await this.organizationsRepository.findByAccountId(accountId);
     if (!organization) {

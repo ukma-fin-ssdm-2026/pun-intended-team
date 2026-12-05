@@ -75,7 +75,12 @@ export abstract class MatchesRepository {
 
   /**
    * Cancels the mutual matches for `reason`; one that is no longer mutual is left as it is. Their applications that
-   * are still `paired` return to the pool.
+   * are still `paired` return to the pool, unless `returnToPool` is false.
    */
-  abstract cancelMutual(matches: MatchRecord[], reason: MatchCancelReason, tx: Transaction): Promise<void>;
+  abstract cancelMutual(
+    matches: MatchRecord[],
+    reason: MatchCancelReason,
+    tx: Transaction,
+    options?: { returnToPool: boolean },
+  ): Promise<void>;
 }
