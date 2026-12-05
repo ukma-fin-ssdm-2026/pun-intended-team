@@ -100,8 +100,8 @@ export class AuthController {
     operationId: 'completeRegistration',
     summary: 'Finish registration',
     description:
-      'Last registration step: the date of birth. Activates the account and signs in; add a sign-in method ' +
-      'next with `setPassword`. Under 18, the registration is removed and the number can start again.',
+      'Last registration step: the date of birth and the password. Activates the account with the password and ' +
+      'signs in. Under 18, the registration is removed and the number can start again.',
     tags: ['Auth'],
     access: 'registrant',
     mcp: false,
@@ -117,7 +117,7 @@ export class AuthController {
     @CurrentRegistrant() registrant: RegistrantCaller,
     @Input() { body }: RouteInput<typeof CompleteRegistrationRequest>,
   ): Promise<SessionTokensResponse> {
-    return withType(await this.authService.completeRegistration(registrant.accountId, body.dateOfBirth));
+    return withType(await this.authService.completeRegistration(registrant.accountId, body.dateOfBirth, body.password));
   }
 
   @AuthRateLimit()
