@@ -26,4 +26,7 @@ export abstract class VerificationCodesRepository {
 
   /** False if the code was already used, so concurrent requests cannot use it twice. */
   abstract markUsed(id: string, usedAt: Date): Promise<boolean>;
+
+  /** Deletes the codes sent before `cutoff`, used or not; returns how many. */
+  abstract deleteSentBefore(cutoff: Date): Promise<number>;
 }
