@@ -28,19 +28,22 @@ await this.transactions.run(async (tx) => {
 - **`notifyMany(notifications, tx)`** is `notify` for many at once, for a change that tells many users, as `event.changed` tells every applicant of an event: one insert and one `enqueueMany` of their deliveries, instead of two statements per user, so the transaction stays short ([database access](database-access.md#transactions)).
 - **`notifications.deliver`** takes `{ notificationId }`. It reads the row first and does nothing when it is gone or no longer `pending`, so a repeated job changes nothing. Otherwise it pushes the row, see below.
 
-The user reads the inbox with `GET /me/notifications` and marks a row read with `POST /notifications/{id}/read` ([API design](../../api/api-design.md#notifications)).
+The user reads the inbox with `GET /me/notifications`, which gives each row its `title` and `text` ([Texts](#texts)), and marks a row read with `POST /notifications/{id}/read` ([API design](../../api/api-design.md#notifications)).
 
 ## Push Delivery
 
-- **Devices.** The app registers its Expo push token with `PUT /me/push-token` once per sign-in and when it starts with a stored session ([`push-token.ts`](../../../app/src/api/push-token.ts)), not on the web, and asks to show a push that arrives while it is open, as in the background; it is stored in `device_tokens` for the session of the request, one per session. A token registered again, by another account or session, moves to the new one. The token goes when its session ends: `SessionsService` removes it in the transaction that revokes the session (sign-out, `endAll` on a ban, a refresh with a stolen or replayed token). Identity already depends on notifications (HLD §2.2), so this adds no dependency the other way.
-- **Sending.** `notifications.deliver` sends the row to every device of the account through `PushProvider.send`, at most 100 messages per request (HLD I5); `ExpoPushProvider` posts them to Expo Push without an access token. The push has the title and text of the notification, by its type and payload; `data` carries only `notificationId` and `type`.
+- **Devices.** The app registers its Expo push token with `PUT /me/push-token` once per sign-in and when it starts with a stored session ([`push-token.ts`](../../../app/src/api/push-token.ts)), not on the web, and shows a push that arrives while it is open as it does in the background. The token is stored in `device_tokens` for the session of the request, one per session. A token registered again, by another account or session, moves to the new one. The token goes when its session ends: `SessionsService` removes it in the transaction that revokes the session (sign-out, `endAll` on a ban or a password change or reset, a refresh with a stolen or replayed token). Identity already depends on notifications (HLD §2.2), so this adds no dependency the other way.
+- **Sending.** `notifications.deliver` sends the row to every device of the account through `PushProvider.send`, at most 100 messages per request (HLD I5); `ExpoPushProvider` posts them to Expo Push without an access token, and Expo hands them to FCM. The push has the title and text of the notification ([Texts](#texts)); `data` carries only `notificationId` and `type`.
 - **Opening.** A tapped push, also one that started the app, marks its notification read through `POST /notifications/{id}/read`, which returns it, and opens what its inbox row opens; a notification with nowhere else to go opens the inbox ([`use-push-taps.ts`](../../../app/src/hooks/use-push-taps.ts)).
 - **Outcome.** Expo answers with one ticket per message. One accepted ticket makes the row `sent`; all refused make it `failed`; an account without a device, or a type the catalogue puts only in the inbox, gets `skipped`. A refused message is not tried again. A token refused with `DeviceNotRegistered` is removed.
 - **Retries and duplicates.** When the request fails as a whole (no answer, HTTP error, an answer of another shape), the handler throws and the job is retried with the row still `pending` ([job queue](job-queue.md), rule 2). **A retry can push the same row twice**: Expo may have taken the messages before the answer was lost, a second batch of 100 may fail after the first went out, or the process may stop between the send and the status update. Rule 2 (at most once) holds only once the status is written; the duplicate is accepted, since the alternative is losing pushes. After the last retry the row stays `pending`. Jobs are taken 20 at a time ([job queue](job-queue.md), rule 2): a failed job fails its batch, and the others run again but find their rows no longer `pending`.
 
 ## Not Done
 
-Push receipts (Expo's delivery check about 15 minutes later), so a token whose receipt says `DeviceNotRegistered` stays until a later send; in the app, reading the inbox again while its screen stays open (it is read when the screen opens); push on iOS, deferred because Apple gives push keys only to a paid Apple Developer account; a cleanup of expired sessions, so the device of a session that expired, rather than ended, still gets pushes.
+- Push receipts (Expo's delivery check about 15 minutes later): a token whose receipt says `DeviceNotRegistered` stays until a later send.
+- In the app, reading the inbox again while its screen stays open; it is read when the screen opens.
+- Push on iOS, deferred because Apple gives push keys only to a paid Apple Developer account.
+- A cleanup of expired sessions: the device of a session that expired, rather than ended, still gets pushes.
 
 ## Catalogue
 
@@ -48,13 +51,13 @@ Push receipts (Expo's delivery check about 15 minutes later), so a token whose r
 |---|---|---|
 | Match proposed | Instant match, round or open mode; to both | Inbox + push |
 | Match is mutual, contacts revealed | Second acceptance; to both | Inbox + push |
-| Respond soon | 4 h before `valid_until` (halfway for short windows), to whoever has not answered | Inbox + push |
+| Respond soon | 4 hours before `valid_until` (halfway for a proposal shorter than 8 hours), to whoever has not answered | Inbox + push |
 | Not a match this time | Decline, or expiry for the user who responded, or a ban that cancels the proposal, to the other user — "we'll find you someone better", never "you were declined" | Inbox + push |
 | Match cancelled (`match_cancelled`) | A ban cancels a mutual match with a shared day ahead; to the other user, who is back in the pool. Never names the ban | Inbox + push |
 | Continue matching? | First strike (no response), unless no day of the application is open any more — with a "yes" action | Inbox + push |
 | Removed from matching | Second strike — says the user can apply again | Inbox |
-| No match found | Open-mode cutoff passes, user still unpaired (FR-018) | Inbox + push |
-| Event reminder | 3 h before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h) | Inbox + push |
+| No match found | Open-mode cutoff passes, user still unpaired, or the user returns to the pool with no open day left (FR-018) | Inbox + push |
+| Event reminder | 3 hours before the event (FR-024) — after the last round (T-6h), before the cutoff (T-1h); the `matching.remind` job tells every active application on each day it lists | Inbox + push |
 | Event changed / cancelled | Organization edit or import (FR-011) | Inbox + push |
 | Report received | Report filed on a user or a listing (SAFE-003); also on a user already banned, so the reporter cannot tell the ban from it | Inbox + push |
 | Someone wants to go with you (`listing_request`) | A user asks to join the recipient's listing; to the author, naming the requester | Inbox + push |

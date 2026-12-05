@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MCP Server generated from OpenAPI spec for nearby-api-mcp v1.2.0
- * Generated on: 2026-12-04T21:32:33.164Z
+ * Generated on: 2026-12-05T15:34:59.006Z
  */
 
 import { existsSync } from 'node:fs';
@@ -766,7 +766,7 @@ const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
   ["searchPlaces", {
     name: "searchPlaces",
     title: "Find a place for a listing by name or address",
-    description: `Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+    description: `Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked by default at most once every two seconds for the whole server, and the same text is answered from memory for an hour. Each account may search 30 times a minute by default, counted apart from \`reversePlace\` (\`429 RATE_LIMITED\` with \`Retry-After\` beyond that). Needs a signed-in account; a guest token gets 401.
 (Tags: Listings)`,
     inputSchema: {"type":"object","properties":{"q":{"type":"string","minLength":2,"maxLength":100,"description":"What the user typed: a place, a venue or an address, 2 characters or more"}},"required":["q"]},
     method: "get",

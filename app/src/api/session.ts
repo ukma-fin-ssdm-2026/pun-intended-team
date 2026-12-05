@@ -10,7 +10,6 @@ import { clearProfileDrafts } from '@/state/profile-drafts';
 import { setRole, setSignedIn } from '@/state/session';
 
 import { publicClient } from './public-client';
-import { registerPushToken } from './push-token';
 import { RefreshFailedError } from './refresh-failed-error';
 import type { components } from './schema';
 
@@ -27,6 +26,13 @@ const REFRESH_RETRY_DELAY_MS = 2000;
 let account: { access: Token; refreshToken: string } | undefined;
 let renewal: Promise<void> | undefined;
 let guestToken: Promise<Token> | undefined;
+let onSessionStart: (() => void) | undefined;
+
+// Called once per sign-in and when the app starts with a stored session, not on renewals: the root layout registers the
+// device for push here. A callback rather than an import, since push-token.ts uses the API client, which uses this file.
+export function whenSessionStarts(listener: () => void) {
+  onSessionStart = listener;
+}
 
 function toToken(accessToken: string, expiresIn: number): Token {
   return { value: accessToken, expiresAt: Date.now() + expiresIn * 1000 };
@@ -66,7 +72,7 @@ export async function startSession(tokens: SessionTokens, renewal = false) {
   setSignedIn(true);
   setRole(roleOf(tokens.accessToken));
   // Once per sign-in, not on every renewal; the session that registered the token is the one this sign-in started.
-  if (signingIn) void registerPushToken();
+  if (signingIn) onSessionStart?.();
 }
 
 async function endSession() {
@@ -105,7 +111,7 @@ export async function restoreSession() {
   setSignedIn(true);
   renew(refreshToken).catch(() => undefined);
   // The token can change between starts, and a session from before push existed has none.
-  void registerPushToken();
+  onSessionStart?.();
 }
 
 // At most three tries: once more after no answer, and once more at once after 409. A 409 means a refresh with this token,

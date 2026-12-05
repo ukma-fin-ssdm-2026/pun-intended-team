@@ -1,3 +1,5 @@
+# Project Description
+
 ## Project Idea Description
 
 **Nearby** is an app for meeting new people and making friends, tied to real-world events happening around the city (movies, exhibitions, concerts, workshops, lectures, etc.). Unlike classic dating apps, where matching happens "in a vacuum," here the starting point is a specific event: a user picks an event they'd like to attend, specifies the format of communication they're looking for (new friends, dating, etc.) and their interests, and the system matches them with someone who has the highest overlap of interests and is also planning to attend that same event. This solves two problems at once: it's hard to find company to go to an interesting event with, and it's hard to meet people "in a void" without shared context or a reason to talk.
@@ -9,8 +11,8 @@ The app also includes a listings section, where users can post their own events 
 | Role | Description |
 |---|---|
 | **User (Attendee)** | Registers, fills in a profile (age, interests, communication format), browses the event listings, picks an event, gets matched, sees the other person's contact info once both accept the match, posts listings. |
-| **Organization/Venue** (e.g., a university like Mohyla Academy, a café, a cultural center) | Once verified by the team, posts its own events directly in the app (without going through an external listing service) and manages information about them. |
-| **Administrator** | Manages users (bans, reports), moderates listings and profiles, manages event category directories, oversees compliance with community rules. |
+| **Organization/Venue** (e.g., a university like Mohyla Academy, a café, a cultural center) | Once verified by an administrator, posts its own events directly in the app (without going through an external listing service) and manages information about them. |
+| **Administrator** | Manages users (bans, reports), moderates listings and profiles, verifies organizations, manages event category directories, oversees compliance with community rules. |
 
 ## Mini Design Document
 
@@ -20,7 +22,7 @@ Nearby helps people find company for attending cultural and entertainment events
 ### 2. System Boundaries
 **In scope for this semester:**
 - User registration with phone verification, authentication, profiles with interests.
-- Event catalog populated through integration with external listing service(s) (Concert.ua, ArtWizard, etc.), as well as through direct posts from organizations/venues.
+- Event catalog populated through integration with external listing services (ArtWizard and Karabas), as well as through direct posts from organizations/venues.
 - A basic matching algorithm based on shared interests and the chosen event.
 - Exchange of contact details between matched participants (no built-in messenger/chat inside the app).
 - Listings section (creation, browsing, basic moderation).
@@ -34,10 +36,10 @@ Nearby helps people find company for attending cultural and entertainment events
 ### 3. User Roles and Permissions
 - **User**: registration, profile editing, browsing events, picking an event to attend, receiving a match, viewing the match's contacts, creating/viewing listings, filing a report.
 - **Organization/Venue**: requesting organization status for its account, and after verification posting, editing and cancelling its own events.
-- **Administrator**: user management (banning/unbanning), moderation of listings and reports, managing event categories, viewing basic statistics.
+- **Administrator**: user management (banning), moderation of listings and reports, verifying organizations, managing event categories, viewing basic statistics.
 
 ### 4. Key Features
-- **Event Catalog** — browsing the city's event listings, obtained through integration with external services (Concert.ua, ArtWizard, etc.) and through direct posts from registered organizations/venues, with filtering by category, date, and location, and a map of venues.
+- **Event Catalog** — browsing the city's event listings, obtained through integration with external services (ArtWizard and Karabas) and through direct posts from registered organizations/venues, with filtering by category, date, and location, and a map of venues.
 - **User Profile** — age, description, photo, interests, communication format (friends / dating / company for an event).
 - **Event-Based Matching** — pick an event → the algorithm matches the user with the person who has the highest overlap of interests and has also picked that event.
 - **Contact Exchange After a Match** — after a successful match, users see each other's contact details/links to continue communication outside the app (no built-in messenger).
@@ -55,10 +57,11 @@ The measurable criteria are in [`requirements.md`](docs/requirements/requirement
 
 ### 6. Assumptions and Constraints
 - Stack: a single TypeScript codebase across all layers — Expo (React Native) with Expo Router and NativeWind for the iOS, Android and web clients; NestJS with Prisma for the REST API; PostgreSQL for storage; argon2id + JWT for authentication; Expo Notifications for push; Docker for the local database and for deployment; GitHub Actions for CI.
-- The event catalog is populated by a separate import service from external services and by direct posts from verified organizations/venues; whether these services offer a public API is not yet confirmed.
+- The event catalog is populated by a separate import service and by direct posts from verified organizations/venues. The import reads ArtWizard's events API, which ArtWizard lets the project use, and the schema.org data of Karabas pages ([ADR-006](docs/architecture/decisions/ADR-006.md)).
 - Communication between matched participants happens outside the app (via the exchanged contacts) — a built-in chat is not being developed.
 - Scope: Kyiv only, with the interface in Ukrainian.
 - Team of 4 students, implementation timeline — one semester (11 weeks).
 
 ## AI Usage Note
-This document was written with the help of Claude. Reviewed and edited by Daryna Halytska. Later updated with Claude to match the current design and reviewed by Viktoriya Baran.
+
+This document was written with the help of Claude and reviewed and edited by Daryna Halytska. It was later updated with Claude to match the current design and reviewed by Viktoriia Baran.

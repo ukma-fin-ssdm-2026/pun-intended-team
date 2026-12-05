@@ -5,7 +5,6 @@ import { Redirect, Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { apiClient } from '@/api/client';
 import { call, publicClient } from '@/api/public-client';
 import { startSession } from '@/api/session';
 import { failureSnackbar, messages } from '@/auth/messages';
@@ -14,15 +13,16 @@ import { Button } from '@/components/ui/button';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { TextField } from '@/components/ui/text-field';
 import { useSignIn } from '@/hooks/use-sign-in';
-import { getAuthFlow, isOrganizationSignUp } from '@/state/auth-flow';
+import { getAuthFlow, isOrganizationSignUp, updateAuthFlow } from '@/state/auth-flow';
 
 // The hint under the fields; the API itself asks only for 8 characters.
 function isStrongEnough(password: string) {
   return password.length >= 8 && /\p{L}/u.test(password) && /\d/.test(password);
 }
 
-// After a password reset it sets the new password and signs in; during sign-up, the same frame sets the first password
-// of the account that is already signed in, and the profile steps (В7, В8) or the organization's request follow.
+// After a password reset it sets the new password and signs in. During sign-up the same frame finishes the registration
+// with the date of birth and the password, so the account is never active without one; the profile steps (В7, В8) or
+// the organization's request follow.
 export default function NewPasswordScreen() {
   const router = useRouter();
   const openCatalog = useSignIn();
@@ -44,10 +44,25 @@ export default function NewPasswordScreen() {
     hide();
     setLoading(true);
     if (registering) {
-      const result = await call(() => apiClient.PUT('/api/v1/me/password', { body: { password } }));
+      const result = await call(() =>
+        publicClient.POST('/api/v1/auth/complete-registration', {
+          body: { dateOfBirth: flow.dateOfBirth ?? '', password },
+          headers: { Authorization: `Bearer ${flow.registrationToken ?? ''}` },
+        }),
+      );
       setLoading(false);
-      if (result.ok) router.replace(isOrganizationSignUp() ? '/organization/settings' : '/profile-setup');
-      else show(failureSnackbar(result));
+      if (result.ok) {
+        await startSession(result.data);
+        router.replace(isOrganizationSignUp() ? '/organization/settings' : '/profile-setup');
+      } else if (result.status === 422) {
+        setError(messages.underage);
+      } else if (result.status === 401 || result.status === 404) {
+        // The registration token expired or the registration was removed: start again on В5.
+        updateAuthFlow({ registrationToken: undefined });
+        setError('Реєстрація застаріла. Почни ще раз.');
+      } else {
+        show(failureSnackbar(result));
+      }
       return;
     }
     const result = await call(() =>

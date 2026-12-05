@@ -1,6 +1,6 @@
 # Use Cases
 
-## UC-001: User gets matched with company for an event
+## UC-001: User Gets Matched with Company for an Event
 
 **Related User Story:** US-009
 
@@ -44,4 +44,4 @@
 
 ## AI Usage Note
 
-UC-001 was drafted by Claude from US-009, the matching requirements and the scenario specified by Viktoriia Baran. The final result was reviewed and edited without agent's assistance. Step 6, A2–A4 and E3 were later updated with Claude to match the scheduled-round design in [matching](../architecture/mechanisms/matching.md), and reviewed by Viktoriia Baran.
+Claude drafted UC-001 from US-009, the matching requirements and the scenario specified by Viktoriia Baran, and the draft was reviewed and edited by hand. Claude later brought the matching steps in line with the scheduled rounds of [matching](../architecture/mechanisms/matching.md), and Viktoriia Baran reviewed the change.

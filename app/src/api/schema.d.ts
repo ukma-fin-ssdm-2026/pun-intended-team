@@ -595,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Finish registration
-         * @description Last registration step: the date of birth. Activates the account and signs in; add a sign-in method next with `setPassword`. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
+         * @description Last registration step: the date of birth and the password. Activates the account with the password and signs in. Under 18, the registration is removed and the number can start again. Needs the registration token from `verify`; other tokens get 401.
          */
         post: operations["completeRegistration"];
         delete?: never;
@@ -1049,7 +1049,7 @@ export interface paths {
         };
         /**
          * Find a place for a listing by name or address
-         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked at most once a second for the whole server, and the same text is answered from memory for an hour. Needs a signed-in account; a guest token gets 401.
+         * @description Search the place picker of a listing: catalog venues whose name or address contains the text, then places and addresses in Kyiv from OpenStreetMap (© OpenStreetMap contributors, ODbL), 10 at most. OpenStreetMap is asked by default at most once every two seconds for the whole server, and the same text is answered from memory for an hour. Each account may search 30 times a minute by default, counted apart from `reversePlace` (`429 RATE_LIMITED` with `Retry-After` beyond that). Needs a signed-in account; a guest token gets 401.
          */
         get: operations["searchPlaces"];
         put?: never;
@@ -3085,7 +3085,8 @@ export interface components {
         };
         /**
          * @example {
-         *       "dateOfBirth": "2000-05-17"
+         *       "dateOfBirth": "2000-05-17",
+         *       "password": "a long passphrase"
          *     }
          */
         CompleteRegistrationBody: {
@@ -3094,6 +3095,8 @@ export interface components {
              * @description Checked on the server: at least 18 years old
              */
             dateOfBirth: string;
+            /** @description The password to sign in with the phone number, 8 to 128 characters */
+            password: string;
         };
         /**
          * @example {
@@ -4427,7 +4430,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             type: components["schemas"]["NotificationType"];
-            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s */
+            /** @description Details by type, never contact details; `report_received` has none, so `{}`. `match_proposed`, `match_mutual`, `respond_soon`, `not_a_match` and `match_cancelled`: `matchId` and `eventId`. `event_changed`: `eventId`, `applicationId`, `change` (`cancelled` or `rescheduled`) and `sessions`, the days of the application that changed as `{ from, to }`, where `to` is the new start or null when the day is no longer on, `applicationCancelled`, true when the change cancelled the application, and `match` `{ id, cancelled }` when the application has a mutual match. `listing_request` and `listing_request_accepted`: `listingRequestId`, `listingId` and `displayName`, the requester’s or the author’s. `event_reminder`: `eventId`, `applicationId` and `startsAt`, the start of the day the reminder is for */
             payload: {
                 [key: string]: unknown;
             };
