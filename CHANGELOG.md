@@ -11,6 +11,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
 - Proposals that end unanswered: whoever accepted is matched again, and a user who did not answer is asked whether to keep searching, or leaves the search after a second unanswered proposal and can apply again.
 - A push also shows while the app is open, and tapping one opens what it is about: the Метчі tab, the event or the request.
+- The app checks for new notifications every 45 seconds while it is open.
 
 ### Fixed
 

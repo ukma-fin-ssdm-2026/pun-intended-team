@@ -20,6 +20,7 @@ import { DesktopShell } from '@/components/desktop/desktop-shell';
 import { GuestDialog } from '@/components/guest-dialog';
 import { UnsupportedNotice } from '@/components/unsupported-notice';
 import { useBlurOnNavigate } from '@/hooks/use-blur-on-navigate';
+import { useInboxRefresh } from '@/hooks/use-inbox-refresh';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { usePushTaps } from '@/hooks/use-push-taps';
 import { useSupport } from '@/hooks/use-support';
@@ -32,6 +33,7 @@ export default function RootLayout() {
   const isDesktop = useIsDesktop();
   const support = useSupport();
   useBlurOnNavigate();
+  useInboxRefresh();
   useEffect(() => {
     void restoreSession();
   }, []);
