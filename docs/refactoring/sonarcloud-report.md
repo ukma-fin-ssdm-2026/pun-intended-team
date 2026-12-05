@@ -3,6 +3,37 @@
 - **Project:** [`ukma-fin-ssdm-2026_pun-intended-team`](https://sonarcloud.io/project/overview?id=ukma-fin-ssdm-2026_pun-intended-team)
 - **Analysis:** 2026-10-26, commit `eaaba80` (`main`)
 - **Data retrieved:** 2026-10-27 through the SonarCloud Web API (`api/issues/search`, `api/hotspots/search`, `api/measures/component`)
+- **Refreshed:** 2026-12-03, the latest analysis of `main` on that day; see [Current Analysis](#current-analysis-3-december-2026). The sections after it keep the Lab 8 record.
+
+## Current Analysis (3 December 2026)
+
+Retrieved on 2026-12-03 through the SonarCloud Web API (`api/measures/component`, `api/issues/search`), from the latest analysis of `main`. Next to it are the Lab 8 numbers before and after the refactoring (see [Chosen Metrics](#chosen-metrics) and [Security Rating](#security-rating)).
+
+| Metric | Before (Lab 8, `91fdcb0`, 2026-11-01) | After (Lab 8, `7886fde`, 2026-11-01) | Now (2026-12-03) |
+|---|---|---|---|
+| Quality Gate | — | — | ✅ Passed |
+| Bugs | 0 | 0 | 0, Reliability A |
+| Vulnerabilities (Security issues) | 6, Security C | 0, Security A | 0, Security A |
+| Security Hotspots | — | — | 0 |
+| Reliability issues | 9 | 3 | 10: 7 `S8786`, 2 `S7773`, 1 `S7059` (see below) |
+| Code smells, all qualities | — | — | 14 |
+| Duplicated lines | 1.3 % | 0.5 % | 0.1 % |
+| Technical Debt | 180 min | 60 min | 183 min |
+| Lines of code (ncloc) | 24,174 | 21,050 | 99,319 |
+
+The ratings follow the [SonarQube Cloud grid](https://docs.sonarsource.com/sonarqube-cloud/managing-your-projects/metric-definitions): A for Reliability with 0 bugs, and A for Security with 0 vulnerabilities. The code is almost five times larger than in Lab 8. Since then the team added matching, notifications, venues and organizations, the admin panel, the real event import from ArtWizard and Karabas, and their tests: `app/src`, `tests/` and `src/` now hold about 26,000, 23,000 and 16,000 non-blank lines. Technical Debt grew from 60 to 183 minutes over that much new code, and duplication fell to 0.1 %.
+
+### The 14 open issues
+
+| # | Rule | Severity, quality | File and line | What we did |
+|---|---|---|---|---|
+| 1–3 | `typescript:S2699` test without an assertion | Blocker, Maintainability | [`tests/unit/import-schedule.service.test.ts`](../../tests/unit/import-schedule.service.test.ts) 72, [`tests/e2e/job-queue.e2e.test.ts`](../../tests/e2e/job-queue.e2e.test.ts) 152, [`tests/e2e/database-invariants.e2e.test.ts`](../../tests/e2e/database-invariants.e2e.test.ts) 185 | **Fixed in #513.** Each test passed by not throwing, so SonarCloud saw no assertion. Each now says it with `assert.doesNotReject(...)`, and the three still pass |
+| 4–5 | `javascript:S7773` `parseInt` instead of `Number.parseInt` | Minor | [`scripts/flaky-tests/compare.mjs`](../../scripts/flaky-tests/compare.mjs) 31, 32 | **Fixed in #513:** `Number.parseInt`, the same function |
+| 6 | `typescript:S3516` function always returns the same value | Blocker, Maintainability | [`app/src/components/profile/profile-pictures.tsx`](../../app/src/components/profile/profile-pictures.tsx) 33 | **False positive.** `savePictures` returns `result` in two places, but `result` holds a different value each time: undefined when nothing changed, the failure that stopped the loop, or the last answer. To be marked False Positive on the dashboard |
+| 7 | `typescript:S7059` asynchronous operation in a constructor | Critical, Reliability and Maintainability | [`src/infra/jobs/pg-boss-job-queue.ts`](../../src/infra/jobs/pg-boss-job-queue.ts) 50 | **Kept, explained.** The constructor starts nothing; it only attaches an empty `catch` to its own start promise, so a start that fails before anyone waits is not an unhandled rejection. The queue starts in `onApplicationBootstrap`. To be marked Accepted |
+| 8–14 | `S8786` regular expression with possible super-linear backtracking | Major, Reliability | [`tab-bar-shape.ts`](../../app/src/components/ui/tab-bar-shape.ts) 61 and 117, [`events/[id]/index.tsx`](../../app/src/app/events/[id]/index.tsx) 92, [`argon2-password-hasher.ts`](../../src/infra/auth/argon2-password-hasher.ts) 58, [`venue-match.ts`](../../src/core/import/services/venue-match.ts) 42 and 212, [`compare.mjs`](../../scripts/flaky-tests/compare.mjs) 25 | **Kept, explained.** None of these reads input of unbounded length from a user. The SVG numbers of the tab bar are made by the code itself; the description is cut to its preview length first; the base64 string ends in at most two `=`; venue names and addresses come from the providers and are a few dozen characters long; and `compare.mjs` reads the test reports of CI. The first three were already listed in Lab 8 under [What is left to improve](#chosen-metrics) |
+
+After #513 is merged, the next analysis of `main` should list 9 open issues: the 5 fixed ones close, and the 2 explained ones close too once they are marked on the dashboard. That leaves the 7 `S8786` findings.
 
 ## Overall Metrics
 
@@ -310,6 +341,8 @@ The 602 unit tests include the 46 new ones.
 - an object that only looks like an `Error` is logged as a value, not with a message and a stack.
 
 ## AI Usage Note
+
+The Current Analysis section was drafted with Claude Code from the Web API answers of 2026-12-03, which Oleh Moshenskyi retrieved, and from the code of each finding; the fixes were checked by running the tests they touch.
 
 The metrics were retrieved and this report was drafted with Claude Code; the team reviewed the findings against the SonarCloud dashboard and the code. The Regression Testing section was drafted with Claude Code from test runs that were performed and checked by hand (Daryna Halytska).
 
