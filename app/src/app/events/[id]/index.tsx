@@ -27,6 +27,7 @@ import { useApplicationMatch } from '@/hooks/use-matches';
 import { useEvent } from '@/hooks/use-event';
 import { useFavorites } from '@/hooks/use-favorites';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useMatchingRefresh } from '@/hooks/use-matching-refresh';
 import { useProfile } from '@/hooks/use-profile';
 import { plural } from '@/plural';
 import { priceLabel } from '@/price';
@@ -180,6 +181,7 @@ export default function EventScreen() {
   const { application, reload: reloadApplications } = useEventApplication(id);
   // A paired application has a proposal or a mutual match; the button opens it instead of the search screen.
   const { match } = useApplicationMatch(application?.id);
+  useMatchingRefresh();
   // A multi-day event asks for the days first, then opens 03 for them.
   const [step, setStep] = useState<'day' | 'request' | null>(null);
   // The days picked for a multi-day event; none for a single-day one.

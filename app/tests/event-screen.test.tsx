@@ -32,6 +32,7 @@ jest.mock('@/hooks/use-applications', () => ({
   useEventApplication: () => ({ application: undefined, reload: () => {} }),
 }));
 jest.mock('@/hooks/use-matches', () => ({ useApplicationMatch: () => ({ match: undefined }) }));
+jest.mock('@/hooks/use-matching-refresh', () => ({ useMatchingRefresh: () => {} }));
 jest.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ data: undefined, missing: false, reload: () => {} }),
 }));

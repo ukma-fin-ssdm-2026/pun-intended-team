@@ -133,3 +133,17 @@ describe('withdrawing an application', () => {
     expect(matchesState().status).toBe('idle');
   });
 });
+
+describe('reading the matches again', () => {
+  test('keeps the loaded list on screen while it is read again', async () => {
+    const { loadMyMatches, setMatchesState, matchesState, get } = load();
+    setMatchesState({ status: 'loaded', matches: [aMatch()] });
+    get.mockResolvedValueOnce(ok([aMatch({ status: 'accepted' })]));
+
+    const reading = loadMyMatches();
+    expect(matchesState().status).toBe('loaded');
+    await reading;
+
+    expect(matchesState().matches?.[0]?.status).toBe('accepted');
+  });
+});

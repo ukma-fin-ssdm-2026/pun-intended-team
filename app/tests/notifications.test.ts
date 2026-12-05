@@ -72,6 +72,48 @@ describe('loading the inbox', () => {
   });
 });
 
+describe('reading the inbox again', () => {
+  // The applications and matches a screen already shows, as loaded before the inbox is read again.
+  function withMatchingLoaded() {
+    const applications = require('@/state/applications') as typeof import('@/state/applications');
+    const matches = require('@/state/matches') as typeof import('@/state/matches');
+    applications.setApplicationsState({ status: 'loaded', applications: [] });
+    matches.setMatchesState({ status: 'loaded', matches: [] });
+  }
+
+  const paths = (get: Call) => get.mock.calls.map(([path]) => path);
+
+  test('reads the applications and matches again when something new came in', async () => {
+    const { loadNotifications, get } = load();
+    get.mockResolvedValueOnce(page([aNotification()]));
+    await loadNotifications();
+    withMatchingLoaded();
+    get.mockResolvedValueOnce(page([aNotification({ id: 'n2', type: 'match_proposed' }), aNotification()]));
+    get.mockResolvedValue(ok([]));
+
+    await loadNotifications();
+
+    expect(paths(get)).toEqual([
+      '/api/v1/me/notifications',
+      '/api/v1/me/notifications',
+      '/api/v1/me/applications',
+      '/api/v1/me/matches',
+    ]);
+  });
+
+  test('reads nothing else when nothing new came in', async () => {
+    const { loadNotifications, get } = load();
+    get.mockResolvedValueOnce(page([aNotification()]));
+    await loadNotifications();
+    withMatchingLoaded();
+    get.mockResolvedValueOnce(page([aNotification({ readAt: READ_AT })]));
+
+    await loadNotifications();
+
+    expect(paths(get)).toEqual(['/api/v1/me/notifications', '/api/v1/me/notifications']);
+  });
+});
+
 describe('reading a notification', () => {
   test('marks it read with the time the API returns', async () => {
     const { markNotificationRead, setNotificationsState, notificationsState, post } = load();
