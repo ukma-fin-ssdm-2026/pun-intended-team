@@ -32,6 +32,7 @@ function makeService({ stored }: { stored?: Organization } = {}) {
     resubmit: mock.fn((): Promise<Organization | undefined> => Promise.resolve(PENDING)),
     findPage: mock.fn(),
     decide: mock.fn(() => Promise.resolve(true)),
+    revoke: mock.fn(() => Promise.resolve()),
     setLogo: mock.fn((accountId: string, logoId: string | null) =>
       Promise.resolve(anOrganization({ accountId, logoId })),
     ),
@@ -192,6 +193,16 @@ describe('OrganizationsService.request', () => {
 });
 
 // FR-003: the organization's logo, in any verification status.
+describe('OrganizationsService.revoke', () => {
+  test("revokes the banned account's organization", async () => {
+    const { service, organizationsRepository } = makeService({ stored: anOrganization() });
+
+    await service.revoke(ACCOUNT_ID);
+
+    assert.deepEqual(organizationsRepository.revoke.mock.calls[0]?.arguments, [ACCOUNT_ID]);
+  });
+});
+
 describe('OrganizationsService.setLogo', () => {
   test('cuts the upload as a logo, points the organization at it and deletes the old one in one transaction', async () => {
     const { service, organizationsRepository, imagesService, tx } = makeService();

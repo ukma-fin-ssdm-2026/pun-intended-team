@@ -149,6 +149,11 @@ export class ListingsService {
     await this.listingsRepository.markRemoved(id);
   }
 
+  /** Takes a banned author's listings out of the feed (FR-027); the rows stay as `removed`. */
+  async removeAllOf(authorId: string): Promise<void> {
+    await this.listingsRepository.markAllRemoved(authorId);
+  }
+
   private async requireActive(id: string): Promise<Listing> {
     const listing = await this.listingsRepository.findActiveById(id);
     if (!listing) {

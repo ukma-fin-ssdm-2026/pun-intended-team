@@ -49,6 +49,9 @@ function makeService() {
       (_organizationId: string, _endingAfter: Date, page: PageRequest): Promise<Page<Event>> =>
         Promise.resolve({ items: [anEvent()], page: { ...page, hasMore: false } }),
     ),
+    findPublishedIdsByOrganization: mock.fn<(organizationId: string, endingAfter: Date) => Promise<string[]>>(() =>
+      Promise.resolve([]),
+    ),
     findPublished: mock.fn((_filter: EventFilter, page: PageRequest): Promise<Page<Event>> =>
       Promise.resolve({ items: [anEvent()], page: { ...page, hasMore: false } }),
     ),
@@ -476,6 +479,39 @@ describe('EventsService.cancel', () => {
     const result = await service.cancel(ACCOUNT_ID, EVENT_ID);
 
     assert.deepEqual(result, { ...cancelled, photo: null, organizer: ORGANIZER });
+    assert.equal(eventsRepository.update.mock.callCount(), 0);
+    assert.deepEqual(enqueued(jobs), []);
+  });
+});
+
+// FR-027: the events of a banned organization.
+describe('EventsService.cancelAllOf', () => {
+  test('cancels each published event that has not ended and tells matching about each', async () => {
+    const { service, eventsRepository, jobs } = makeService();
+    const other = 'e0000000-0000-4000-8000-000000000002';
+    eventsRepository.findPublishedIdsByOrganization.mock.mockImplementation(() => Promise.resolve([EVENT_ID, other]));
+
+    await service.cancelAllOf(ACCOUNT_ID);
+
+    assert.equal(eventsRepository.findPublishedIdsByOrganization.mock.calls[0]?.arguments[0], ACCOUNT_ID);
+    assert.deepEqual(
+      eventsRepository.update.mock.calls.map((call) => call.arguments),
+      [
+        [EVENT_ID, { status: 'cancelled' }, TX],
+        [other, { status: 'cancelled' }, TX],
+      ],
+    );
+    assert.deepEqual(enqueued(jobs), [
+      ['event.changed', { eventId: EVENT_ID, change: 'cancelled' }, TX],
+      ['event.changed', { eventId: other, change: 'cancelled' }, TX],
+    ]);
+  });
+
+  test('changes nothing for an account with no such events', async () => {
+    const { service, eventsRepository, jobs } = makeService();
+
+    await service.cancelAllOf(ACCOUNT_ID);
+
     assert.equal(eventsRepository.update.mock.callCount(), 0);
     assert.deepEqual(enqueued(jobs), []);
   });

@@ -12,6 +12,12 @@ import { apiClient } from './client';
 export async function registerPushToken(): Promise<void> {
   // The web build shows the inbox without push.
   if (Platform.OS === 'web') return;
+  // A push that arrives while the app is open is shown as in the background; without a handler Android drops it.
+  // Without the sound Android shows no drop-down alert.
+  Notifications.setNotificationHandler({
+    handleNotification: () =>
+      Promise.resolve({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  });
   try {
     // Android 13 and later show the permission prompt only once the app has a notification channel.
     if (Platform.OS === 'android') {

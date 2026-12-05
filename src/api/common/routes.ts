@@ -41,6 +41,7 @@ export const Routes = {
     byId: '/api/v1/applications/{id}',
     withdraw: '/api/v1/applications/{id}/withdraw',
     dismiss: '/api/v1/applications/{id}/dismiss',
+    resume: '/api/v1/applications/{id}/resume',
   },
   matches: {
     mine: '/api/v1/me/matches',

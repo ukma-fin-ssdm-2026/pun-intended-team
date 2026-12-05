@@ -78,6 +78,7 @@ function makeService({ complete = true, existing = [] as Application[], stored =
       Promise.resolve(existing),
     ),
     dismiss: mock.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(stored.status === 'no_match')),
+    resume: mock.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(stored.status === 'paused')),
   };
   const eventSessionsService = {
     open: mock.fn<(eventId: string, days?: string[], tx?: Transaction) => Promise<OpenedSession[]>>(() =>
@@ -99,6 +100,7 @@ function makeService({ complete = true, existing = [] as Application[], stored =
     withdraw: mock.fn<(application: Application, from: ApplicationStatus[]) => Promise<Application | undefined>>(() =>
       Promise.resolve(anApplication({ status: 'withdrawn' })),
     ),
+    matchReturned: mock.fn<(applicationIds: string[]) => Promise<void>>(() => Promise.resolve()),
   };
   const transactions = {
     run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)),
@@ -336,5 +338,56 @@ describe('ApplicationsService.dismiss', () => {
 
     await assert.rejects(service.dismiss(ACCOUNT_ID, APPLICATION_ID), isDomainError('NOT_FOUND'));
     assert.equal(applicationsRepository.dismiss.mock.callCount(), 0);
+  });
+});
+
+// matching.md, rule 6
+describe('ApplicationsService.resume', () => {
+  useFixedClock();
+
+  test('puts a paused application back in the pool, matches it and gives it back as it is now', async () => {
+    const { service, applicationsRepository, matchingService } = makeService({
+      stored: anApplication({ status: 'paused' }),
+    });
+    applicationsRepository.findById.mock.mockImplementationOnce(() =>
+      Promise.resolve(anApplication({ status: 'paused' })),
+    );
+    applicationsRepository.findById.mock.mockImplementation(() => Promise.resolve(anApplication({ status: 'paired' })));
+
+    const application = await service.resume(ACCOUNT_ID, APPLICATION_ID);
+
+    assert.deepEqual(applicationsRepository.resume.mock.calls[0]?.arguments, [APPLICATION_ID]);
+    assert.deepEqual(matchingService.matchReturned.mock.calls[0]?.arguments, [[APPLICATION_ID]]);
+    assert.equal(application.status, 'paired');
+  });
+
+  for (const status of ['in_pool', 'paired'] as const) {
+    test(`changes nothing for an application already ${status}, as after a repeated resume`, async () => {
+      const { service, applicationsRepository, matchingService } = makeService({ stored: anApplication({ status }) });
+
+      const application = await service.resume(ACCOUNT_ID, APPLICATION_ID);
+
+      assert.equal(application.status, status);
+      assert.equal(applicationsRepository.resume.mock.callCount(), 0);
+      assert.equal(matchingService.matchReturned.mock.callCount(), 0);
+    });
+  }
+
+  for (const status of ['removed', 'withdrawn', 'no_match', 'cancelled'] as const) {
+    test(`refuses an application that is ${status}`, async () => {
+      const { service, matchingService } = makeService({ stored: anApplication({ status }) });
+
+      await assert.rejects(service.resume(ACCOUNT_ID, APPLICATION_ID), isDomainError('CONFLICT'));
+      assert.equal(matchingService.matchReturned.mock.callCount(), 0);
+    });
+  }
+
+  test('reports someone else’s application as missing', async () => {
+    const { service, applicationsRepository } = makeService({
+      stored: anApplication({ status: 'paused', userId: OTHER_ACCOUNT_ID }),
+    });
+
+    await assert.rejects(service.resume(ACCOUNT_ID, APPLICATION_ID), isDomainError('NOT_FOUND'));
+    assert.equal(applicationsRepository.resume.mock.callCount(), 0);
   });
 });

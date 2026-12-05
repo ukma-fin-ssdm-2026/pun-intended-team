@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import { DomainError } from '../../dist/core/common/domain-error.js';
+import type { Page } from '../../dist/core/common/page.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
 import type { JobQueue } from '../../dist/core/jobs/adapters/job-queue.js';
 import type { MessagingProvider } from '../../dist/core/notifications/adapters/messaging-provider.js';
@@ -13,7 +14,6 @@ import type { DeviceToken } from '../../dist/core/notifications/types/device-tok
 import type { NewNotification, Notification, PushStatus } from '../../dist/core/notifications/types/notification.js';
 import type { PushMessage, PushTicket } from '../../dist/core/notifications/types/push.js';
 import { ACCOUNT_ID } from './fixtures/accounts.ts';
-import { eventChangedTexts } from './fixtures/event-changed-texts.ts';
 
 const TX = {} as Transaction;
 const NOTIFICATION_ID = 'b0000000-0000-4000-8000-000000000001';
@@ -23,6 +23,8 @@ const DEDUPE_KEY = 'report_received:c0000000-0000-4000-8000-000000000001';
 const DELIVER_JOB = 'notifications.deliver';
 const PHONE_TOKEN = 'ExponentPushToken[phone]';
 const TABLET_TOKEN = 'ExponentPushToken[tablet]';
+const EMPTY_PAGE = { limit: 20, offset: 0, hasMore: false };
+const REPORT_RECEIVED_TEXT = { title: 'Скаргу отримано', text: 'Дякуємо. Модератор розгляне її найближчим часом.' };
 // HLD I5: Expo takes at most 100 messages in one request.
 const PUSH_BATCH_LIMIT = 100;
 
@@ -57,7 +59,7 @@ function makeService() {
       Promise.resolve(notifications.map((_, i) => aNotification({ id: `n${i}` }))),
     ),
     findById: mock.fn((): Promise<Notification | undefined> => Promise.resolve(aNotification())),
-    findByAccount: mock.fn(),
+    findByAccount: mock.fn((): Promise<Page<Notification>> => Promise.resolve({ items: [], page: EMPTY_PAGE })),
     markRead: mock.fn((): Promise<Notification | undefined> => Promise.resolve(aNotification())),
     updatePushStatus: mock.fn((): Promise<boolean> => Promise.resolve(true)),
   };
@@ -185,6 +187,20 @@ describe('NotificationsService.notifyMany', () => {
   });
 });
 
+describe('NotificationsService.listMine', () => {
+  test('lists the account’s inbox, each notification with the title and text of its push', async () => {
+    const { service, repository } = makeService();
+    repository.findByAccount.mock.mockImplementation(() =>
+      Promise.resolve({ items: [aNotification()], page: EMPTY_PAGE }),
+    );
+
+    const inbox = await service.listMine(ACCOUNT_ID, { limit: 20, offset: 0 });
+
+    assert.deepEqual(repository.findByAccount.mock.calls[0]?.arguments, [ACCOUNT_ID, { limit: 20, offset: 0 }]);
+    assert.deepEqual(inbox, { items: [{ ...aNotification(), ...REPORT_RECEIVED_TEXT }], page: EMPTY_PAGE });
+  });
+});
+
 describe('NotificationsService.markRead', () => {
   test('marks the caller’s own notification read', async () => {
     const { service, repository } = makeService();
@@ -194,7 +210,7 @@ describe('NotificationsService.markRead', () => {
     const notification = await service.markRead(ACCOUNT_ID, NOTIFICATION_ID);
 
     assert.deepEqual(repository.markRead.mock.calls[0]?.arguments, [ACCOUNT_ID, NOTIFICATION_ID]);
-    assert.equal(notification, read);
+    assert.deepEqual(notification, { ...read, ...REPORT_RECEIVED_TEXT });
   });
 
   test('rejects a notification the caller does not have as NOT_FOUND', async () => {
@@ -264,7 +280,7 @@ describe('NotificationsService: the notifications.deliver handler', () => {
     assert.equal(stored.pushStatus, 'sent');
   });
 
-  test('says in one Ukrainian line that the report was received, and points the app at the notification', async () => {
+  test('pushes the title and text of the notification, as its inbox row says them, and points the app at it', async () => {
     const mocks = makeService();
     withStoredNotification(mocks.repository, 'pending');
 
@@ -272,72 +288,12 @@ describe('NotificationsService: the notifications.deliver handler', () => {
 
     const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
     assert.ok(message);
-    assert.match(message.body, /скарг/i);
-    assert.doesNotMatch(message.body, /\n/);
+    assert.deepEqual(
+      { title: message.title, body: message.body },
+      { title: 'Скаргу отримано', body: 'Дякуємо. Модератор розгляне її найближчим часом.' },
+    );
     assert.deepEqual(message.data, { notificationId: NOTIFICATION_ID, type: 'report_received' });
   });
-
-  // The same examples as the app's inbox test (app/tests/notifications.test.ts), so the push and the inbox agree.
-  for (const { name, payload, title, text } of eventChangedTexts) {
-    test(`says with a title, in Ukrainian and with "ти", that ${name}`, async () => {
-      const mocks = makeService();
-      const stored = aNotification({ type: 'event_changed', payload });
-      mocks.repository.findById.mock.mockImplementation(() => Promise.resolve(stored));
-
-      await registeredHandler(mocks)(deliverJob);
-
-      const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
-      assert.ok(message);
-      assert.deepEqual({ title: message.title, body: message.body }, { title, body: text });
-      assert.deepEqual(message.data, { notificationId: NOTIFICATION_ID, type: 'event_changed' });
-    });
-  }
-
-  const matchTexts = [
-    ['match_proposed', { title: 'Новий метч', body: 'Знайшли тобі компанію на подію.' }],
-    ['match_mutual', { title: 'Це взаємно!', body: 'Ви обоє прийняли метч! Бігом вирішувати, де здибетесь' }],
-    ['respond_soon', { title: 'Час відповісти', body: 'Пропозиція скоро завершиться. Встигни відповісти.' }],
-    [
-      'not_a_match',
-      {
-        title: 'Не цього разу',
-        body: 'В житті буває – не всі пропозиції успішні. Але ми знайдемо тобі когось нового!',
-      },
-    ],
-  ] as const;
-  for (const [type, text] of matchTexts) {
-    test(`says the ${type} push in the words of the app's inbox`, async () => {
-      const mocks = makeService();
-      const stored = aNotification({ type, payload: { matchId: 'm', eventId: 'e' } });
-      mocks.repository.findById.mock.mockImplementation(() => Promise.resolve(stored));
-
-      await registeredHandler(mocks)(deliverJob);
-
-      const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
-      assert.ok(message);
-      assert.deepEqual({ title: message.title, body: message.body }, text);
-      assert.deepEqual(message.data, { notificationId: NOTIFICATION_ID, type });
-    });
-  }
-
-  const listingRequestTexts = [
-    ['listing_request', { title: 'Новий запит', body: 'Ірина хоче піти з тобою' }],
-    ['listing_request_accepted', { title: 'Запит прийнято', body: 'Ірина: запит прийнято' }],
-  ] as const;
-  for (const [type, text] of listingRequestTexts) {
-    test(`names the other side in the ${type} push, with no gendered verb`, async () => {
-      const mocks = makeService();
-      const stored = aNotification({ type, payload: { listingRequestId: 'r', listingId: 'l', displayName: 'Ірина' } });
-      mocks.repository.findById.mock.mockImplementation(() => Promise.resolve(stored));
-
-      await registeredHandler(mocks)(deliverJob);
-
-      const [message] = mocks.push.send.mock.calls[0]?.arguments[0] ?? [];
-      assert.ok(message);
-      assert.deepEqual({ title: message.title, body: message.body }, text);
-      assert.deepEqual(message.data, { notificationId: NOTIFICATION_ID, type });
-    });
-  }
 
   test('marks it skipped and pushes nothing when the account has no device', async () => {
     const mocks = makeService();

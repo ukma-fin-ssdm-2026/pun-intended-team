@@ -71,8 +71,9 @@ export class AdminReportCasesController {
     summary: 'Ban the reported user',
     description:
       'Ban the user the case is about and resolve the case. Every session of the user ends at once: ' +
-      'their next request gets 401, and they cannot sign in again. On a case already resolved as banned, the ban ' +
-      'is applied again, so a ban that failed halfway can be retried.',
+      'their next request gets 401, and they cannot sign in again. Their listings leave the feed, their ' +
+      'organization is revoked and its events are cancelled, and their applications and matches are cancelled. ' +
+      'On a case already resolved as banned, the ban is applied again, so a ban that failed halfway can be retried.',
     tags: ['Moderation'],
     access: 'admin',
     request: ReportCaseRequest,

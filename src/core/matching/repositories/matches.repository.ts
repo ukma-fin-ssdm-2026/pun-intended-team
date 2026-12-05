@@ -48,6 +48,16 @@ export abstract class MatchesRepository {
    */
   abstract decline(match: MatchRecord, userId: string, tx: Transaction): Promise<void>;
 
+  /**
+   * Expires the pending match: an Exclusion on behalf of `userId`, who did not answer, keeps the two apart at the event,
+   * and `answeredId`, the application whose user accepted, returns to the pool; the others stay `paired` (matching.md,
+   * rule 6). Throws, rolling `tx` back, when its status changed meanwhile.
+   */
+  abstract expire(match: MatchRecord, userId: string, answeredId: string | undefined, tx: Transaction): Promise<void>;
+
+  /** The ids of the pending matches whose `validUntil` is before `before`. */
+  abstract findOverdue(before: Date): Promise<string[]>;
+
   /** Cancels the pending match because `applicationId` is withdrawn, and returns the other one to the pool (A5). */
   abstract cancelForWithdrawal(match: MatchRecord, applicationId: string, tx: Transaction): Promise<void>;
 
@@ -65,7 +75,12 @@ export abstract class MatchesRepository {
 
   /**
    * Cancels the mutual matches for `reason`; one that is no longer mutual is left as it is. Their applications that
-   * are still `paired` return to the pool.
+   * are still `paired` return to the pool, unless `returnToPool` is false.
    */
-  abstract cancelMutual(matches: MatchRecord[], reason: MatchCancelReason, tx: Transaction): Promise<void>;
+  abstract cancelMutual(
+    matches: MatchRecord[],
+    reason: MatchCancelReason,
+    tx: Transaction,
+    options?: { returnToPool: boolean },
+  ): Promise<void>;
 }

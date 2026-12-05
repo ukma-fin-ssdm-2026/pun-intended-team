@@ -16,10 +16,12 @@ import { setNotificationsState } from '@/state/notifications';
 type Notification = components['schemas']['Notification'];
 
 const mockRouter = { back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() };
+let mockParams: { request?: string } = {};
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => mockRouter,
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: () => {},
 }));
 // The real client signs requests through the session, which needs the device's push and secure storage.
@@ -42,6 +44,8 @@ function aNotification(overrides: Partial<Notification> = {}): Notification {
     id: 'n1',
     type: 'report_received',
     payload: {},
+    title: 'Скаргу отримано',
+    text: 'Дякуємо. Модератор розгляне її найближчим часом.',
     readAt: null,
     createdAt: '2026-11-16T10:00:00.000Z',
     ...overrides,
@@ -78,12 +82,25 @@ function aListingRequest(overrides: Partial<ListingRequest> = {}): ListingReques
 const requestNotification = aNotification({
   type: 'listing_request',
   payload: { listingRequestId: 'r1', listingId: 'l1', displayName: 'Тарас' },
+  title: 'Тарас хоче піти з тобою',
+  text: 'Переглянь запит на своє оголошення.',
 });
+
+const aboutEvent = { applicationId: 'a1', eventId: 'e1' };
+
+/** Shows one notification in the inbox and taps its row, by the title the API sent. */
+async function tapRow(overrides: Partial<Notification> = {}) {
+  const notification = aNotification(overrides);
+  setNotificationsState({ status: 'loaded', notifications: [notification] });
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByText(notification.title));
+}
 
 const loaded = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
 });
 
 describe('NotificationsScreen', () => {
@@ -96,7 +113,7 @@ describe('NotificationsScreen', () => {
   });
 
   // SAFE-003
-  test('shows a notification from the API by its type', async () => {
+  test('shows the title and text the API sends', async () => {
     setNotificationsState({ status: 'loaded', notifications: [aNotification()] });
 
     await render(<NotificationsScreen />);
@@ -117,31 +134,34 @@ describe('NotificationsScreen', () => {
   });
 
   test('marks a notification read when it is opened', async () => {
-    setNotificationsState({ status: 'loaded', notifications: [aNotification()] });
-    await render(<NotificationsScreen />);
-
-    await fireEvent.press(screen.getByText('Скаргу отримано'));
+    await tapRow();
 
     expect(markNotificationRead).toHaveBeenCalledWith('n1');
   });
 
   // FR-018
   test('opens the search screen of the event a "no match found" is about', async () => {
-    const notification = aNotification({ type: 'no_match_found', payload: { applicationId: 'a1', eventId: 'e1' } });
-    setNotificationsState({ status: 'loaded', notifications: [notification] });
-    await render(<NotificationsScreen />);
-
-    await fireEvent.press(screen.getByText('Метч не знайшовся'));
+    await tapRow({ type: 'no_match_found', title: 'Метч не знайшовся', payload: aboutEvent });
 
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/events/[id]/search', params: { id: 'e1' } });
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
 
-  test('opens the Метчі tab from a matching notification without an event', async () => {
-    setNotificationsState({ status: 'loaded', notifications: [aNotification({ type: 'match_proposed' })] });
-    await render(<NotificationsScreen />);
+  // matching.md, rule 6
+  test('opens the search screen of the event a "continue matching?" is about, to resume it there', async () => {
+    await tapRow({ type: 'continue_matching', title: 'Шукати далі?', payload: aboutEvent });
 
-    await fireEvent.press(screen.getByText('Новий метч'));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/events/[id]/search', params: { id: 'e1' } });
+  });
+
+  test('opens the event a "removed from matching" is about, to apply again', async () => {
+    await tapRow({ type: 'removed_from_matching', title: 'Пошук зупинено', payload: aboutEvent });
+
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/events/[id]', params: { id: 'e1' } });
+  });
+
+  test('opens the Метчі tab from a matching notification without an event', async () => {
+    await tapRow({ type: 'match_proposed', title: 'Новий метч' });
 
     expect(mockRouter.dismissTo).toHaveBeenCalledWith('/matches');
   });
@@ -200,15 +220,23 @@ describe('NotificationsScreen', () => {
       expect(screen.queryByText('Хоче піти з тобою')).toBeNull();
     });
 
-    test('opens 07 from an accepted notification', async () => {
-      const accepted = aNotification({
-        type: 'listing_request_accepted',
-        payload: { listingRequestId: 'r1', listingId: 'l1', displayName: 'Олена' },
-      });
-      setNotificationsState({ status: 'loaded', notifications: [accepted] });
+    test('opens Д4 for the request of a tapped push', async () => {
+      jest.mocked(getListingRequest).mockReturnValue(loaded(aListingRequest()));
+      setNotificationsState({ status: 'loaded', notifications: [] });
+      mockParams = { request: 'r1' };
+
       await render(<NotificationsScreen />);
 
-      await fireEvent.press(screen.getByText('Олена: запит прийнято'));
+      expect(getListingRequest).toHaveBeenCalledWith('r1');
+      expect(screen.getByText('Хоче піти з тобою')).toBeTruthy();
+    });
+
+    test('opens 07 from an accepted notification', async () => {
+      await tapRow({
+        type: 'listing_request_accepted',
+        payload: { listingRequestId: 'r1', listingId: 'l1', displayName: 'Олена' },
+        title: 'Олена теж хоче піти з тобою!',
+      });
 
       expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/mutual', params: { request: 'r1' } });
     });

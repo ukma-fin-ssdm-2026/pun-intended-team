@@ -38,9 +38,16 @@ export class AccountsService {
     return account && { role: account.role, status: account.status };
   }
 
-  /** Bans the account and ends its sessions; the next request with any of its tokens gets 401 (FR-027). */
-  async ban(accountId: string): Promise<void> {
-    await this.accountsRepository.setStatus(accountId, 'banned');
+  /**
+   * Bans the account in `tx` (FR-027). From the commit on, a request with any of its tokens gets 401 and no token
+   * renews, since both check the account's status (SEC-005); `endSessions` then revokes the tokens.
+   */
+  async ban(accountId: string, tx: Transaction): Promise<void> {
+    await this.accountsRepository.setStatus(accountId, 'banned', tx);
+  }
+
+  /** Ends every session of the account, and its devices stop getting pushes. */
+  async endSessions(accountId: string): Promise<void> {
     await this.sessionsService.endAll(accountId);
   }
 
