@@ -5,6 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react-native';
 import { readNotification } from '@/api/notifications';
 import type { components } from '@/api/schema';
 import { usePushTaps } from '@/hooks/use-push-taps';
+import { usePushTaps as usePushTapsOnWeb } from '@/hooks/use-push-taps.web';
 
 type Notification = components['schemas']['Notification'];
 
@@ -118,5 +119,15 @@ describe('usePushTaps', () => {
     await renderHook(() => usePushTaps(true));
 
     expect(read).not.toHaveBeenCalled();
+  });
+
+  // The web build has no push and must not load expo-notifications, which warns there.
+  test('does nothing on the web', async () => {
+    mockResponse = tapped('n1');
+
+    await renderHook(() => usePushTapsOnWeb(true));
+
+    expect(read).not.toHaveBeenCalled();
+    expect(mockClear).not.toHaveBeenCalled();
   });
 });
