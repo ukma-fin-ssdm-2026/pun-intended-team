@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import type { EventSessionsService } from '../../dist/core/catalog/services/event-sessions.service.js';
+import type { OrganizationsService } from '../../dist/core/catalog/services/organizations.service.js';
 import type { EventSession, OpenedSession } from '../../dist/core/catalog/types/event-session.js';
 import { DomainError } from '../../dist/core/common/domain-error.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
@@ -199,6 +200,9 @@ function makeService({
     register: mock.fn<(name: string, handler: JobHandler<{ sessionId: string }>) => void>(),
     schedule: mock.fn<(name: string, cron: string) => void>(),
   };
+  const organizationsService = {
+    verifiedAmong: mock.fn<(accountIds: string[]) => Promise<Set<string>>>(() => Promise.resolve(new Set())),
+  };
   const service = new MatchingService(
     matchesRepository as unknown as MatchesRepository,
     applicationsRepository as unknown as ApplicationsRepository,
@@ -208,9 +212,11 @@ function makeService({
     notificationsService as unknown as NotificationsService,
     transactions as unknown as TransactionRunner,
     jobs as unknown as JobQueue,
+    organizationsService as unknown as OrganizationsService,
   );
   return {
     service,
+    organizationsService,
     calls,
     matchesRepository,
     applicationsRepository,
@@ -555,6 +561,17 @@ describe('MatchingService.matchOnApply', () => {
 
     await service.matchOnApply(NEWCOMER);
 
+    assert.equal(matchesRepository.propose.mock.callCount(), 0);
+  });
+
+  // FR-003: an account verified as an organization after it applied
+  test('leaves a verified organization out of the pool', async () => {
+    const { service, organizationsService, matchesRepository } = makeService();
+    organizationsService.verifiedAmong.mock.mockImplementation(() => Promise.resolve(new Set([OTHER_ACCOUNT_ID])));
+
+    await service.matchOnApply(NEWCOMER);
+
+    assert.deepEqual(organizationsService.verifiedAmong.mock.calls[0]?.arguments, [[ACCOUNT_ID, OTHER_ACCOUNT_ID]]);
     assert.equal(matchesRepository.propose.mock.callCount(), 0);
   });
 

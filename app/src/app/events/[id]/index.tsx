@@ -27,6 +27,7 @@ import { useApplicationMatch } from '@/hooks/use-matches';
 import { useEvent } from '@/hooks/use-event';
 import { useFavorites } from '@/hooks/use-favorites';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
+import { useOwnOrganization } from '@/hooks/use-own-organization';
 import { useProfile } from '@/hooks/use-profile';
 import { plural } from '@/plural';
 import { priceLabel } from '@/price';
@@ -73,6 +74,11 @@ const refusals: Record<string, SnackbarContent> = {
   EVENT_CANCELLED: { tone: 'error', title: 'Подію скасовано', note: 'Обери іншу подію в каталозі' },
   INVALID_SESSION_DAY: { tone: 'error', title: 'Цього дня подія не проходить', note: 'Обери інший день' },
   NOT_FOUND: { tone: 'error', title: 'Подію не знайдено', note: 'Можливо, її прибрали з каталогу' },
+  ORGANIZATION_CANNOT_APPLY: {
+    tone: 'error',
+    title: 'Організації не беруть участі в метчингу',
+    note: 'Метч доступний лише особистим акаунтам',
+  },
 };
 
 const CHANGE_FAILED: SnackbarContent = {
@@ -177,6 +183,9 @@ export default function EventScreen() {
   const [dialogOpen, setDialogOpen] = useState(isGuest);
   const [expanded, setExpanded] = useState(false);
   const profile = useProfile();
+  // FR-003: a verified organization takes no part in matching, so its event page has no "Знайти метч".
+  const organization = useOwnOrganization();
+  const matchingOff = organization.data?.verificationStatus === 'verified';
   const { application, reload: reloadApplications } = useEventApplication(id);
   // A paired application has a proposal or a mutual match; the button opens it instead of the search screen.
   const { match } = useApplicationMatch(application?.id);
@@ -257,7 +266,7 @@ export default function EventScreen() {
   const short = expanded ? undefined : cut;
   const actionsTop = Math.max(TOP_ACTIONS_Y, insets.top + GAP_BELOW_STATUS_BAR);
   const sheetStop = actionsTop + GLASS_BUTTON_SIZE + SHEET_GAP_BELOW_ACTIONS;
-  const sheetBottomPadding = actionBarReach(insets.bottom) + GAP_ABOVE_ACTION;
+  const sheetBottomPadding = (matchingOff ? insets.bottom : actionBarReach(insets.bottom)) + GAP_ABOVE_ACTION;
 
   // The map tab, centred and zoomed in on the venue with its card open.
   const showOnMap = () => router.navigate({ pathname: '/map', params: { venueId: event.venue.id } });
@@ -298,6 +307,8 @@ export default function EventScreen() {
       profile.reload();
       setProfileDialogOpen(true);
     } else {
+      // Verified while the page was open: the next render hides the button.
+      if (result.code === 'ORGANIZATION_CANNOT_APPLY') organization.reload();
       show((result.code && refusals[result.code]) || (application ? CHANGE_FAILED : failureSnackbar(result)));
     }
   };
@@ -554,7 +565,9 @@ export default function EventScreen() {
         </View>
       </View>
 
-      <MatchActionBar label={actionLabel} icon={!match && !inPool} onPress={onAction} bottomInset={insets.bottom} />
+      {!matchingOff && (
+        <MatchActionBar label={actionLabel} icon={!match && !inPool} onPress={onAction} bottomInset={insets.bottom} />
+      )}
 
       {overlays}
     </View>

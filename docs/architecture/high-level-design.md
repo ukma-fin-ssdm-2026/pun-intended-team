@@ -102,6 +102,7 @@ Modules call each other only through their exported NestJS services and never re
 - `notifications.sendCode(contact, code)` — synchronous, the only direct send (SEC-008)
 - `moderation.exclusionsFor(userIds, tx)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020: matching leaves them out of its pool, and listing-requests hides a request between them
 - `catalog.getByIds(sessionIds)` — start, cutoff and status of sessions, for rounds and proposals
+- `catalog.verifiedAmong(accountIds)` — the verified organizations among some accounts, for FR-003: matching refuses their applications and leaves them out of its pool
 
 ### I3 — Job Catalogue (pg-boss, in CMP-04)
 

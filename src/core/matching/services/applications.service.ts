@@ -1,6 +1,7 @@
 // Written with the help of Claude
 import { Injectable, Logger } from '@nestjs/common';
 import { EventSessionsService } from '../../catalog/services/event-sessions.service.ts';
+import { OrganizationsService } from '../../catalog/services/organizations.service.ts';
 import type { EventSession } from '../../catalog/types/event-session.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import { TransactionRunner } from '../../common/transaction-runner.ts';
@@ -29,6 +30,7 @@ export class ApplicationsService {
     private readonly profilesService: ProfilesService,
     private readonly matchingService: MatchingService,
     private readonly transactions: TransactionRunner,
+    private readonly organizationsService: OrganizationsService,
   ) {}
 
   /**
@@ -36,6 +38,11 @@ export class ApplicationsService {
    * when an exceptionally good partner is waiting (rule 1).
    */
   async apply(userId: string, input: NewApplication): Promise<ApplicationDetails> {
+    // Organization accounts do not take part in matching (FR-003). A request still pending or rejected is not an
+    // organization yet, so that account applies as anyone else.
+    if ((await this.organizationsService.verifiedAmong([userId])).has(userId)) {
+      throw new DomainError('ORGANIZATION_CANNOT_APPLY', 'A verified organization does not take part in matching');
+    }
     // Checked before the sessions are opened, so an incomplete profile never creates one.
     if (!(await this.profilesService.isComplete(userId))) {
       throw new DomainError('PROFILE_INCOMPLETE', 'Complete the profile before asking for a match');

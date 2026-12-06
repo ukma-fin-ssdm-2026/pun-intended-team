@@ -5,6 +5,7 @@ import { Linking } from 'react-native';
 
 import EventScreen from '@/app/events/[id]';
 import { useEvent } from '@/hooks/use-event';
+import { useOwnOrganization } from '@/hooks/use-own-organization';
 
 import { anEvent } from './fixtures/events';
 
@@ -26,7 +27,17 @@ jest.mock('expo-blur', () => {
   return { BlurTargetView: View, BlurView: View };
 });
 // The bar's pulse needs reanimated's reduced-motion hook, which its Jest mock lacks.
-jest.mock('@/components/matching/match-action-bar', () => ({ MatchActionBar: () => null, actionBarReach: () => 0 }));
+jest.mock('@/components/matching/match-action-bar', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    MatchActionBar: ({ label }: { label: string }) => React.createElement(Text, null, label),
+    actionBarReach: () => 0,
+  };
+});
+jest.mock('@/hooks/use-own-organization', () => ({
+  useOwnOrganization: jest.fn(() => ({ data: undefined, reload: () => {} })),
+}));
 jest.mock('@/hooks/use-event', () => ({ useEvent: jest.fn() }));
 jest.mock('@/hooks/use-applications', () => ({
   useEventApplication: () => ({ application: undefined, reload: () => {} }),
@@ -55,8 +66,16 @@ async function showEvent(overrides: Partial<ReturnType<typeof anEvent>> = {}) {
   await render(<EventScreen />);
 }
 
+type OwnOrganization = ReturnType<typeof useOwnOrganization>;
+
+function signedInAs(verificationStatus?: 'pending' | 'verified' | 'rejected' | 'revoked') {
+  const data = verificationStatus ? { verificationStatus } : undefined;
+  jest.mocked(useOwnOrganization).mockReturnValue({ data, reload: () => {} } as unknown as OwnOrganization);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  signedInAs();
 });
 
 describe('EventScreen description', () => {
@@ -165,4 +184,31 @@ describe('EventScreen price', () => {
 
     expect(screen.queryByText(/₴|Безкоштовно/)).toBeNull();
   });
+});
+
+// FR-003: organization accounts do not take part in matching.
+describe('EventScreen "Знайти метч"', () => {
+  test('is there for a person', async () => {
+    await showEvent();
+
+    expect(screen.getByText('Знайти метч')).toBeTruthy();
+  });
+
+  test('is left out for a verified organization', async () => {
+    signedInAs('verified');
+
+    await showEvent();
+
+    expect(screen.queryByText('Знайти метч')).toBeNull();
+  });
+
+  for (const status of ['pending', 'rejected', 'revoked'] as const) {
+    test(`stays for a ${status} organization request: that account is not an organization`, async () => {
+      signedInAs(status);
+
+      await showEvent();
+
+      expect(screen.getByText('Знайти метч')).toBeTruthy();
+    });
+  }
 });
