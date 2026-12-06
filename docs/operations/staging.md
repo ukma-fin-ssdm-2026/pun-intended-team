@@ -119,6 +119,10 @@ cat deploy.log                                                # what was deploye
 
 Each container keeps at most 3 log files of 10 MB; older lines are dropped. After a successful deploy, the script removes the images no container uses that were built more than a week ago; a rollback to one of them pulls it again.
 
+## Uptime Monitor
+
+[UptimeRobot](https://uptimerobot.com/), on the team's account, requests `https://api.nearbystaging.app/health` and `https://nearbystaging.app` every 5 minutes and emails the team when either fails (REL-001). `/health` answers `503` when the database is down, so a dead database also raises an alert. The uptime of the last 30 days is on the account's dashboard.
+
 ## Backups and Restore
 
 Backups are in `/var/backups/nearby/`: `daily/`, `weekly/` and `manual/` (before each deploy, last 5). A copy is kept only if `pg_restore --list` can read it, and `pg_dump` gives up after 15 minutes. A failed nightly backup is tried 3 times, 10 minutes apart; after that the night is recorded as failed and the next try is the following night. A failed backup before a deploy stops the deploy.

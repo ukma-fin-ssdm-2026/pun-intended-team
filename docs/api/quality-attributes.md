@@ -23,7 +23,7 @@ Quality goals for the Nearby REST API, set in Lab 4. Every goal below has four p
 | QA-SEC-05 | Rate limiting | now · met | The request past the per-token and the per-IP limit gets `429` with `Retry-After` (TC-104, TC-105) |
 | QA-SEC-06 | Dependency advisories | now · met | `npm audit` (3 October): 0 advisories of any severity (198 packages) |
 | QA-REL-01 | Failure handling | now · met | 0 of 170 responses were `5xx`; an unexpected database error gets the generic `500` (TC-77) |
-| QA-REL-02 | Availability | contract | Staging deployed on 1 November 2026; no uptime monitor yet |
+| QA-REL-02 | Availability | contract | Staging deployed on 1 November 2026; an external monitor polls `/health` every 5 minutes since 5 December 2026 |
 | QA-FUNC-01 | Status codes | now · met | 16 of 16 documented operations match the spec; every success code in the log is the documented one |
 | QA-INTC-01 | Error format | now · met (scope: the API's own code) | 0 non-2xx responses in the spec without `ErrorResponse`; 135 error responses in the log, none leaks internals |
 | QA-MAIN-01 | Annotation completeness | now · met | 16 of 16 operations pass; the four list responses now have an example |
