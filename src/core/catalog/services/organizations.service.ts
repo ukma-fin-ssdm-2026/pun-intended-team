@@ -111,6 +111,17 @@ export class OrganizationsService {
     return new Map(organizations.map((organization) => [organization.accountId, organization]));
   }
 
+  /** The verified organizations among `accountIds`. They take no part in matching (FR-003). */
+  async verifiedAmong(accountIds: string[]): Promise<Set<string>> {
+    if (accountIds.length === 0) return new Set();
+    const organizations = await this.organizationsRepository.findByAccountIds([...new Set(accountIds)]);
+    return new Set(
+      organizations
+        .filter(({ verificationStatus }) => verificationStatus === 'verified')
+        .map(({ accountId }) => accountId),
+    );
+  }
+
   /** Records an administrator's decision on a pending request; false when it is not pending. */
   async decide(accountId: string, decision: VerificationDecision, adminId: string): Promise<boolean> {
     return this.organizationsRepository.decide(accountId, decision, adminId, new Date());

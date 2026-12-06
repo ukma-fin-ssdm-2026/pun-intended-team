@@ -2,6 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { EventSessionsService } from '../../catalog/services/event-sessions.service.ts';
+import { OrganizationsService } from '../../catalog/services/organizations.service.ts';
 import type { EventSession, OpenedSession } from '../../catalog/types/event-session.ts';
 import { DomainError } from '../../common/domain-error.ts';
 import { HOUR_MS } from '../../common/durations.ts';
@@ -41,8 +42,8 @@ const STRIKES_BEFORE_REMOVAL = 2;
 /** The pool of an event as one matching step reads it under the lock. */
 interface Pool {
   /**
-   * By user, oldest application first: an application waiting on at least one open day, whose user has a profile and
-   * is not banned.
+   * By user, oldest application first: an application waiting on at least one open day, whose user has a profile, is
+   * not banned and is not a verified organization.
    */
   members: Map<string, PoolMember>;
   applications: Map<string, Application>;
@@ -63,6 +64,7 @@ export class MatchingService implements OnModuleInit {
     private readonly notificationsService: NotificationsService,
     private readonly transactions: TransactionRunner,
     private readonly jobs: JobQueue,
+    private readonly organizationsService: OrganizationsService,
   ) {}
 
   onModuleInit(): void {
@@ -407,17 +409,19 @@ export class MatchingService implements OnModuleInit {
       [...sessionIds, ...applications.flatMap((application) => application.sessionIds)],
       tx,
     );
-    const [traits, moderation] = await Promise.all([
+    const [traits, moderation, organizations] = await Promise.all([
       this.profilesService.getMatchingTraits(userIds, matchingDay(sessionIds, sessions), tx),
       this.moderationService.exclusionsFor(userIds, tx),
+      // An account verified as an organization after it applied (FR-003).
+      this.organizationsService.verifiedAmong(userIds),
     ]);
     const now = new Date();
-    const banned = new Set(moderation.banned);
+    const leftOut = new Set([...moderation.banned, ...organizations]);
     const members = new Map<string, PoolMember>();
     for (const application of applications) {
       const memberTraits = traits.get(application.userId);
       const openDays = application.sessionIds.filter((id) => isOpenAt(sessions.get(id), now));
-      if (memberTraits && openDays.length > 0 && !banned.has(application.userId)) {
+      if (memberTraits && openDays.length > 0 && !leftOut.has(application.userId)) {
         members.set(application.userId, {
           userId: application.userId,
           interests: memberTraits.interests,

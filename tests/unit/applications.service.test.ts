@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import type { EventSessionsService } from '../../dist/core/catalog/services/event-sessions.service.js';
+import type { OrganizationsService } from '../../dist/core/catalog/services/organizations.service.js';
 import type { EventSession, OpenedSession } from '../../dist/core/catalog/types/event-session.js';
 import { DomainError } from '../../dist/core/common/domain-error.js';
 import type { Transaction } from '../../dist/core/common/transaction.js';
@@ -67,7 +68,12 @@ function anApplication(overrides: Partial<Application> = {}): Application {
   };
 }
 
-function makeService({ complete = true, existing = [] as Application[], stored = anApplication() } = {}) {
+function makeService({
+  complete = true,
+  existing = [] as Application[],
+  stored = anApplication(),
+  verifiedOrganizations = [] as string[],
+} = {}) {
   const applicationsRepository = {
     create: mock.fn<(record: ApplicationRecord, tx?: Transaction) => Promise<Application>>((record) =>
       Promise.resolve(anApplication(record)),
@@ -105,14 +111,20 @@ function makeService({ complete = true, existing = [] as Application[], stored =
   const transactions = {
     run: mock.fn((work: (tx: Transaction) => Promise<unknown>) => work(TX)),
   };
+  const organizationsService = {
+    verifiedAmong: mock.fn((accountIds: string[]) =>
+      Promise.resolve(new Set(accountIds.filter((id) => verifiedOrganizations.includes(id)))),
+    ),
+  };
   const service = new ApplicationsService(
     applicationsRepository as unknown as ApplicationsRepository,
     eventSessionsService as unknown as EventSessionsService,
     profilesService as unknown as ProfilesService,
     matchingService as unknown as MatchingService,
     transactions as unknown as TransactionRunner,
+    organizationsService as unknown as OrganizationsService,
   );
-  return { service, applicationsRepository, eventSessionsService, matchingService };
+  return { service, applicationsRepository, eventSessionsService, matchingService, organizationsService };
 }
 
 function isDomainError(code: string) {
@@ -159,6 +171,32 @@ describe('ApplicationsService.apply', () => {
 
     await assert.rejects(service.apply(ACCOUNT_ID, INPUT), isDomainError('PROFILE_INCOMPLETE'));
     assert.equal(eventSessionsService.open.mock.callCount(), 0);
+  });
+
+  // FR-003
+  test('refuses a verified organization before it opens a session', async () => {
+    const { service, eventSessionsService, applicationsRepository, organizationsService } = makeService({
+      verifiedOrganizations: [ACCOUNT_ID],
+    });
+
+    await assert.rejects(service.apply(ACCOUNT_ID, INPUT), isDomainError('ORGANIZATION_CANNOT_APPLY'));
+    assert.deepEqual(organizationsService.verifiedAmong.mock.calls[0]?.arguments, [[ACCOUNT_ID]]);
+    assert.equal(eventSessionsService.open.mock.callCount(), 0);
+    assert.equal(applicationsRepository.create.mock.callCount(), 0);
+  });
+
+  test('refuses a verified organization even with an incomplete profile', async () => {
+    const { service } = makeService({ verifiedOrganizations: [ACCOUNT_ID], complete: false });
+
+    await assert.rejects(service.apply(ACCOUNT_ID, INPUT), isDomainError('ORGANIZATION_CANNOT_APPLY'));
+  });
+
+  test('lets an account apply while it is not a verified organization', async () => {
+    const { service, applicationsRepository } = makeService({ verifiedOrganizations: [OTHER_ACCOUNT_ID] });
+
+    await service.apply(ACCOUNT_ID, INPUT);
+
+    assert.equal(applicationsRepository.create.mock.callCount(), 1);
   });
 
   for (const status of ['in_pool', 'paused', 'paired'] as const) {

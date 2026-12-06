@@ -3265,6 +3265,24 @@ describe('Applications', () => {
     assertRejected(await apply(token, soonEvent), 422, 'PROFILE_INCOMPLETE');
   });
 
+  // FR-003: a person with a complete profile who asks for organization status applies as anyone else until the team
+  // verifies the organization; from then on the account takes no part in matching.
+  test('rejects an account verified as an organization with 422, and takes it while the request is pending', async () => {
+    const { token, accountId } = await newCompleteProfile();
+    const requested = await call('PUT', '/api/v1/me/organization', {
+      token,
+      body: { name: 'Riverside Hall', description: 'Concerts.', officialLink: 'https://riverside-hall.example.org' },
+    });
+    assert.equal(requested.status, 200, JSON.stringify(requested.body));
+    assert.equal((await apply(token, soonEvent)).status, 201);
+
+    const approved = await call('POST', `/api/v1/admin/organizations/${accountId}/approve`, { token: tokens.admin });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+
+    assertRejected(await apply(token, laterEvent), 422, 'ORGANIZATION_CANNOT_APPLY');
+    assertRejected(await apply(tokens.org, laterEvent), 422, 'ORGANIZATION_CANNOT_APPLY');
+  });
+
   test('rejects a cancelled event with 422', async () => {
     const { token } = await newCompleteProfile();
     assertRejected(await apply(token, cancelledFilmEvent), 422, 'EVENT_CANCELLED');
