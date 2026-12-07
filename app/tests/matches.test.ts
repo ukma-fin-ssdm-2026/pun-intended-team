@@ -133,3 +133,26 @@ describe('withdrawing an application', () => {
     expect(matchesState().status).toBe('idle');
   });
 });
+
+describe('reading the matches again', () => {
+  test('keeps the loaded list on screen while it is read again', async () => {
+    const { loadMyMatches, setMatchesState, matchesState, get } = load();
+    setMatchesState({ status: 'loaded', matches: [aMatch()] });
+    get.mockResolvedValueOnce(ok([aMatch({ status: 'accepted' })]));
+
+    const reading = loadMyMatches();
+    expect(matchesState().status).toBe('loaded');
+    await reading;
+
+    expect(matchesState().matches?.[0]?.status).toBe('accepted');
+  });
+
+  test('finds the match an instant match proposed after the list was loaded', async () => {
+    const { freshMatchOf, setMatchesState, get } = load();
+    setMatchesState({ status: 'loaded', matches: [] });
+    get.mockResolvedValueOnce(ok([aMatch()]));
+
+    expect((await freshMatchOf('a1'))?.id).toBe('m1');
+    expect(get.mock.calls[0]?.[0]).toBe('/api/v1/me/matches');
+  });
+});

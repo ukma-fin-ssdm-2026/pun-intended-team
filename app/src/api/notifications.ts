@@ -1,4 +1,6 @@
 // Written with the help of Claude
+import { applicationsState } from '@/state/applications';
+import { matchesState } from '@/state/matches';
 import {
   notificationsSession,
   notificationsState,
@@ -7,7 +9,9 @@ import {
   type Notification,
 } from '@/state/notifications';
 
+import { loadMyApplications } from './applications';
 import { apiClient } from './client';
+import { loadMyMatches } from './matches';
 import { call } from './public-client';
 
 let request: { session: number; done: Promise<void> } | undefined;
@@ -18,17 +22,29 @@ export function loadNotifications() {
   const from = notificationsSession();
   if (request?.session === from) return request.done;
   const done = (async () => {
-    if (notificationsState().status !== 'loaded') setNotificationsState({ status: 'loading' }, from);
+    const before = notificationsState().notifications;
+    if (!before) setNotificationsState({ status: 'loading' }, from);
     const result = await call(() => apiClient.GET('/api/v1/me/notifications'));
     setNotificationsState(
       result.ok ? { status: 'loaded', notifications: result.data.items } : { status: 'error' },
       from,
     );
+    // Without an earlier read every notification is new, e.g. on the web app reloaded on the search screen.
+    if (result.ok && from === notificationsSession()) {
+      const seen = new Set(before?.map(({ id }) => id));
+      if (result.data.items.some(({ id }) => !seen.has(id))) refreshMatching();
+    }
   })().finally(() => {
     if (request?.done === done) request = undefined;
   });
   request = { session: from, done };
   return done;
+}
+
+// A new notification may be a proposal, an answer or an event change: the lists already loaded are read again.
+function refreshMatching() {
+  if (applicationsState().status === 'loaded') void loadMyApplications();
+  if (matchesState().status === 'loaded') void loadMyMatches();
 }
 
 const findLoaded = (id: string): Notification | undefined =>
