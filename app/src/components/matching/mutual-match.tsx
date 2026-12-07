@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import type { ApiEventPhoto, ApiImage } from '@/api/images';
 import type { components } from '@/api/schema';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
+import { MatchingNav } from '@/components/matching/matching-nav';
 import { ApiPicture } from '@/components/pictures/picture';
 import { EventCover } from '@/components/ui/event-cover';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -25,11 +27,9 @@ const SHEET_OVERLAP = 28;
 // "03 Дія" sits 34 px above the bottom; the contacts keep 130 px under them for it.
 const ACTION_BOTTOM = 34;
 const CONTACTS_BOTTOM = 130;
-// D07: the contacts are a 600 px card that rises 60 px into the gradient header, which starts 20 px under the desktop
-// header.
-const DESKTOP_CARD_WIDTH = 600;
-const DESKTOP_OVERLAP = 60;
-const DESKTOP_HEADER_TOP = 20;
+// The desktop page: 24 px between the title row and the columns, 48 px below them.
+const DESKTOP_GAP = 24;
+const DESKTOP_BOTTOM = 48;
 
 // The 07 frame and its variants differ only in this line; which one fits a match is decided later.
 export const mutualTitles = ['Це взаємно!', 'Концерту бути!', 'Вечір врятовано!', 'Гірко!'] as const;
@@ -37,10 +37,20 @@ export type MutualTitle = (typeof mutualTitles)[number];
 
 const navButton = 'size-10 items-center justify-center rounded-[20px] bg-white/[0.14]';
 
-function Avatar({ initial, photo, className = '' }: { initial: string; photo?: ApiImage | null; className?: string }) {
+function Avatar({
+  initial,
+  photo,
+  large = false,
+  className = '',
+}: {
+  initial: string;
+  photo?: ApiImage | null;
+  large?: boolean;
+  className?: string;
+}) {
   return (
     <View
-      className={`size-[88px] items-center justify-center overflow-hidden rounded-full border-4 border-brand-ink bg-surface-background ${className}`}
+      className={`items-center justify-center overflow-hidden rounded-full border-4 border-brand-ink bg-surface-background ${large ? 'size-[120px]' : 'size-[88px]'} ${className}`}
     >
       {photo ? (
         <ApiPicture image={photo} />
@@ -98,24 +108,18 @@ type HeroProps = {
 // The gradient header; the component gallery shows it with each title.
 export function MutualMatchHero({ title, person, ownInitial, ownPhoto, event, onBack, onMore }: HeroProps) {
   const insets = useSafeAreaInsets();
-  const when = formatSessionDay(event.startsAt, event.startTimeKnown);
-  const together = person.instrumental ? `Ви з ${person.instrumental} йдете` : 'Ви йдете разом';
-  const isDesktop = useIsDesktop();
+  const together = togetherLine(person, event);
 
   return (
     <View
       className="items-center gap-4 px-5"
-      style={
-        isDesktop
-          ? { paddingTop: DESKTOP_HEADER_TOP, paddingBottom: DESKTOP_OVERLAP + 52 }
-          : { paddingTop: Math.max(HEADER_TOP, insets.top + GAP_BELOW_STATUS_BAR), paddingBottom: 52 }
-      }
+      style={{ paddingTop: Math.max(HEADER_TOP, insets.top + GAP_BELOW_STATUS_BAR), paddingBottom: 52 }}
     >
       <View className="absolute inset-0">
         <CoralGradient preset="mutual" />
         <CoralOverscroll preset="mutual" />
       </View>
-      <View className="w-full max-w-[600px] flex-row justify-between">
+      <View className="w-full flex-row justify-between">
         <Pressable accessibilityRole="button" accessibilityLabel="Назад" onPress={onBack} className={navButton}>
           <Icon name="arrow-left" size={20} color={colors.text['on-dark']} />
         </Pressable>
@@ -133,11 +137,14 @@ export function MutualMatchHero({ title, person, ownInitial, ownPhoto, event, on
       <Text accessibilityRole="header" className="text-center font-inter-bold text-display text-text-on-dark">
         {title}
       </Text>
-      <Text className="text-center font-inter text-caption text-text-on-dark-muted">
-        {together} на «{event.title}» · {when}
-      </Text>
+      <Text className="text-center font-inter text-caption text-text-on-dark-muted">{together}</Text>
     </View>
   );
+}
+
+function togetherLine(person: MutualPerson, event: MutualEvent): string {
+  const together = person.instrumental ? `Ви з ${person.instrumental} йдете` : 'Ви йдете разом';
+  return `${together} на «${event.title}» · ${formatSessionDay(event.startsAt, event.startTimeKnown)}`;
 }
 
 function ContactRow({ contact }: { contact: MutualContact }) {
@@ -187,8 +194,104 @@ export function MutualMatch({ title, person, ownInitial, ownPhoto, event, onBack
     />
   );
 
+  const contacts = (
+    <>
+      <Text className="font-inter-semibold text-title text-text-primary">
+        {person.genitive ? `Контакти ${person.genitive}` : 'Контакти'}
+      </Text>
+      <View className="rounded-[20px] bg-surface-background px-4 py-1">
+        {person.contacts.map((contact, index) => (
+          <View key={contact.key}>
+            {index > 0 && <View className="h-px bg-border-default" />}
+            <ContactRow contact={contact} />
+          </View>
+        ))}
+      </View>
+      <Text className="font-inter text-caption text-text-secondary">
+        {person.name} теж бачить твої контакти. Бігом домовляйтесь про зустріч!
+      </Text>
+    </>
+  );
+
+  // On a desktop the event sits on the gradient, under the title, as frosted glass.
+  const eventLink = (
+    <Pressable
+      accessibilityRole={onEventPress ? 'link' : undefined}
+      accessibilityLabel={event.title}
+      disabled={!onEventPress}
+      onPress={onEventPress}
+      className={`flex-row items-center gap-3 rounded-[20px] border py-3 pl-3 pr-4 ${
+        isDesktop ? 'border-white/[0.14] bg-white/[0.08] hover:bg-white/[0.14]' : 'border-border-default'
+      }`}
+    >
+      <View className={`overflow-hidden rounded-xl ${isDesktop ? 'h-14 w-[104px]' : 'size-11'}`}>
+        <EventCover cover={event.cover} photo={event.photo} />
+      </View>
+      <View className="flex-1 gap-0.5">
+        <Text
+          numberOfLines={1}
+          className={`font-inter-medium text-label ${isDesktop ? 'text-text-on-dark' : 'text-text-primary'}`}
+        >
+          {event.title}
+        </Text>
+        <Text
+          numberOfLines={1}
+          className={`font-inter text-caption ${isDesktop ? 'text-text-on-dark-muted' : 'text-text-secondary'}`}
+        >
+          {event.subtitle ?? 'Нагадаємо за день до події'}
+        </Text>
+      </View>
+      {onEventPress && (
+        <Icon name="arrow-right" size={20} color={isDesktop ? colors.text['on-dark'] : colors.text.secondary} />
+      )}
+    </Pressable>
+  );
+
+  // A desktop page: the two of them and the event on the left, the contacts on the right, all in one window.
+  if (isDesktop) {
+    return (
+      <View className="flex-1 bg-brand-ink">
+        <View className="absolute inset-0">
+          <CoralGradient preset="screen" />
+        </View>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: DESKTOP_BOTTOM }}>
+          <DesktopContainer style={{ gap: DESKTOP_GAP }}>
+            <MatchingNav onBack={onBack ?? (() => undefined)} onMore={onMore} />
+            <DesktopSplit
+              align="center"
+              main={
+                <View className="max-w-[560px] items-start gap-7">
+                  <View className="flex-row items-center">
+                    <Avatar initial={ownInitial} photo={ownPhoto} large className="-mr-6" />
+                    <Avatar initial={person.initial} photo={person.photo} large />
+                    <View className="absolute left-[88px] top-[84px] size-10 items-center justify-center rounded-[20px] bg-brand-coral">
+                      <Icon name="mutual-check" size={22} color={colors.text['on-dark']} />
+                    </View>
+                  </View>
+                  <View className="gap-2">
+                    <Text accessibilityRole="header" className="font-inter-bold text-desktop-hero text-text-on-dark">
+                      {title}
+                    </Text>
+                    <Text className="font-inter text-body text-text-on-dark-muted">{togetherLine(person, event)}</Text>
+                  </View>
+                  <View className="self-stretch">{eventLink}</View>
+                </View>
+              }
+              aside={
+                <View className="gap-4 rounded-[28px] bg-surface-card p-6" style={{ boxShadow: shadows.medium }}>
+                  {contacts}
+                  {writeButton && <View className="items-center pt-2">{writeButton}</View>}
+                </View>
+              }
+            />
+          </DesktopContainer>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
-    <View className={`flex-1 ${isDesktop ? 'bg-surface-background' : 'bg-surface-card'}`}>
+    <View className="flex-1 bg-surface-card">
       <ScrollView>
         <MutualMatchHero
           title={title}
@@ -200,56 +303,15 @@ export function MutualMatch({ title, person, ownInitial, ownPhoto, event, onBack
           onMore={onMore}
         />
         <View
-          className={
-            isDesktop
-              ? 'mb-16 max-w-full gap-4 self-center rounded-[28px] bg-surface-card p-6'
-              : 'gap-4 rounded-t-[28px] bg-surface-card px-5 pt-6'
-          }
-          style={
-            isDesktop
-              ? { width: DESKTOP_CARD_WIDTH, marginTop: -DESKTOP_OVERLAP, boxShadow: shadows.medium }
-              : { marginTop: -SHEET_OVERLAP, paddingBottom: CONTACTS_BOTTOM - ACTION_BOTTOM + actionBottom }
-          }
+          className="gap-4 rounded-t-[28px] bg-surface-card px-5 pt-6"
+          style={{ marginTop: -SHEET_OVERLAP, paddingBottom: CONTACTS_BOTTOM - ACTION_BOTTOM + actionBottom }}
         >
-          <Text className="font-inter-semibold text-title text-text-primary">
-            {person.genitive ? `Контакти ${person.genitive}` : 'Контакти'}
-          </Text>
-          <View className="rounded-[20px] bg-surface-background px-4 py-1">
-            {person.contacts.map((contact, index) => (
-              <View key={contact.key}>
-                {index > 0 && <View className="h-px bg-border-default" />}
-                <ContactRow contact={contact} />
-              </View>
-            ))}
-          </View>
-          <Text className="font-inter text-caption text-text-secondary">
-            {person.name} теж бачить твої контакти. Бігом домовляйтесь про зустріч!
-          </Text>
-          <Pressable
-            accessibilityRole={onEventPress ? 'link' : undefined}
-            accessibilityLabel={event.title}
-            disabled={!onEventPress}
-            onPress={onEventPress}
-            className="flex-row items-center gap-3 rounded-[20px] border border-border-default py-3 pl-3 pr-4"
-          >
-            <View className="size-11 overflow-hidden rounded-xl">
-              <EventCover cover={event.cover} photo={event.photo} />
-            </View>
-            <View className="flex-1 gap-0.5">
-              <Text numberOfLines={1} className="font-inter-medium text-label text-text-primary">
-                {event.title}
-              </Text>
-              <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
-                {event.subtitle ?? 'Нагадаємо за день до події'}
-              </Text>
-            </View>
-            {onEventPress && <Icon name="arrow-right" size={20} color={colors.text.secondary} />}
-          </Pressable>
-          {isDesktop && writeButton && <View className="items-center pt-2">{writeButton}</View>}
+          {contacts}
+          {eventLink}
         </View>
       </ScrollView>
 
-      {write && !isDesktop && (
+      {writeButton && (
         <BottomActionFade id="mutual-action-fade" style={{ alignItems: 'center' }}>
           {writeButton}
         </BottomActionFade>

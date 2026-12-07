@@ -12,8 +12,8 @@ import { colors } from '@/styles/tokens';
 // keeps that gap; without one (the web) the bar stays at 56 px.
 const TOP = 56;
 const GAP_BELOW_STATUS_BAR = 9;
-// On the desktop frames the bar is 20 px below the top of its card, or of the window under the desktop header.
-const DESKTOP_TOP = 20;
+// On a desktop the bar is the page's title row, 24 px under the desktop header.
+const DESKTOP_TOP = 24;
 
 type Props = {
   title?: string;
@@ -32,20 +32,27 @@ export function MatchingNav({ title, subtitle, onBack, onMore }: Props) {
 
   return (
     <View
-      className="flex-row items-center gap-3 px-5"
+      className={`flex-row items-center ${isDesktop ? 'gap-4' : 'gap-3 px-5'}`}
       style={{ paddingTop: isDesktop ? headerInset + DESKTOP_TOP : Math.max(TOP, insets.top + GAP_BELOW_STATUS_BAR) }}
     >
       <Pressable accessibilityRole="button" accessibilityLabel="Назад" onPress={onBack} className={buttonClass}>
         <Icon name="arrow-left" size={20} color={colors.text['on-dark']} />
       </Pressable>
-      <View className="flex-1 items-center">
+      <View className={`flex-1 ${isDesktop ? 'gap-0.5' : 'items-center'}`}>
         {title && (
-          <Text numberOfLines={1} className="font-inter-semibold text-title text-text-on-dark">
+          <Text
+            accessibilityRole={isDesktop ? 'header' : undefined}
+            numberOfLines={1}
+            className={`text-text-on-dark ${isDesktop ? 'font-inter-bold text-desktop-h1' : 'font-inter-semibold text-title'}`}
+          >
             {title}
           </Text>
         )}
         {subtitle && (
-          <Text numberOfLines={1} className="font-inter text-caption text-text-on-dark-muted">
+          <Text
+            numberOfLines={1}
+            className={`font-inter text-text-on-dark-muted ${isDesktop ? 'text-body' : 'text-caption'}`}
+          >
             {subtitle}
           </Text>
         )}
