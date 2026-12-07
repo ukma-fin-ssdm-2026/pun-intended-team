@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import type { ApiEventPhoto, ApiImage } from '@/api/images';
 import type { components } from '@/api/schema';
 import { ApiPicture } from '@/components/pictures/picture';
@@ -104,7 +104,7 @@ export function MutualMatchHero({ title, person, ownInitial, ownPhoto, event, on
 
   return (
     <View
-      className="items-center gap-4 overflow-hidden px-5"
+      className="items-center gap-4 px-5"
       style={
         isDesktop
           ? { paddingTop: DESKTOP_HEADER_TOP, paddingBottom: DESKTOP_OVERLAP + 52 }
@@ -113,6 +113,7 @@ export function MutualMatchHero({ title, person, ownInitial, ownPhoto, event, on
     >
       <View className="absolute inset-0">
         <CoralGradient preset="mutual" />
+        <CoralOverscroll preset="mutual" />
       </View>
       <View className="w-full max-w-[600px] flex-row justify-between">
         <Pressable accessibilityRole="button" accessibilityLabel="Назад" onPress={onBack} className={navButton}>

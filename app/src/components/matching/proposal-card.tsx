@@ -1,7 +1,7 @@
 // Written with the help of Claude
 // AI Usage: participant card from the Figma "05 Запропонований метч" frame; reviewed by Daryna Halytska.
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import type { ApiEventPhoto } from '@/api/images';
@@ -70,7 +70,8 @@ export function ProposalCard({ match, ownInterestIds, event }: Props) {
     // The card fills the space it is given, whatever the profile holds; a long profile scrolls inside it.
     <View className="flex-1 rounded-[28px] bg-surface-card" style={{ boxShadow: shadows.medium }}>
       <ScrollView
-        className="flex-1 overflow-hidden rounded-[28px]"
+        // On the web overflow: hidden would stop the scrolling; a scrolling div keeps to its rounded corners anyway.
+        className={`flex-1 rounded-[28px] ${Platform.OS === 'web' ? '' : 'overflow-hidden'}`}
         contentContainerClassName="grow px-2.5 pb-7 pt-2.5"
         showsVerticalScrollIndicator={false}
       >

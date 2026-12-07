@@ -63,11 +63,11 @@ export function CoralGradient({ preset, frame }: Props) {
   return <GradientSvg frame={drawn} top={0} bottom={drawn.height} height="100%" style={StyleSheet.absoluteFill} />;
 }
 
-// The gradient as it goes on above the top of its parent, which an iOS scroll view shows when it bounces past its top.
-// Give it a parent of the gradient's size that does not clip. Android stretches the content instead, and the web does
-// not bounce (global.css).
+// The gradient as it goes on above the top of its parent, which a scroll view shows when it bounces past its top: on
+// iOS, and in a browser with a trackpad or a touch screen. Give it a parent of the gradient's size that does not clip.
+// Android stretches the content instead.
 export function CoralOverscroll({ preset }: { preset: keyof typeof presets }) {
-  if (Platform.OS !== 'ios') return null;
+  if (Platform.OS === 'android') return null;
   const frame = presets[preset];
   return (
     <GradientSvg

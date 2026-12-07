@@ -18,11 +18,11 @@ textarea:focus {
 }
 
 /*
- * Web only: no rubber-band bounce past the ends of a page, which shows a white background above the gradient headers.
- * React Native Web renders a scroll view as a div.
+ * Web only: no rubber-band bounce past the ends of the page. Not on every div: on one with overflow: hidden, such as a
+ * gradient header, it stops the mouse wheel from scrolling the page. A scroll view still bounces, and its gradient
+ * header goes on above it (CoralOverscroll).
  */
 html,
-body,
-div {
+body {
   overscroll-behavior-y: none;
 }
