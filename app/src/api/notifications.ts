@@ -29,8 +29,9 @@ export function loadNotifications() {
       result.ok ? { status: 'loaded', notifications: result.data.items } : { status: 'error' },
       from,
     );
-    if (result.ok && before && from === notificationsSession()) {
-      const seen = new Set(before.map(({ id }) => id));
+    // Without an earlier read every notification is new, e.g. on the web app reloaded on the search screen.
+    if (result.ok && from === notificationsSession()) {
+      const seen = new Set(before?.map(({ id }) => id));
       if (result.data.items.some(({ id }) => !seen.has(id))) refreshMatching();
     }
   })().finally(() => {

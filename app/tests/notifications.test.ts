@@ -101,6 +101,18 @@ describe('reading the inbox again', () => {
     ]);
   });
 
+  // E.g. the web app reloaded on the search screen, where nothing had read the inbox yet.
+  test('reads them again on the first read of the inbox, when the screens already show them', async () => {
+    const { loadNotifications, get } = load();
+    withMatchingLoaded();
+    get.mockResolvedValueOnce(page([aNotification({ type: 'match_proposed' })]));
+    get.mockResolvedValue(ok([]));
+
+    await loadNotifications();
+
+    expect(paths(get)).toEqual(['/api/v1/me/notifications', '/api/v1/me/applications', '/api/v1/me/matches']);
+  });
+
   test('reads nothing else when nothing new came in', async () => {
     const { loadNotifications, get } = load();
     get.mockResolvedValueOnce(page([aNotification()]));
