@@ -1,0 +1,14 @@
+{
+  "name": "nearby-catalog-lcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pins Lighthouse and puppeteer-core for the PERF-002 measurement of the web app's catalog.",
+  "type": "module",
+  "scripts": {
+    "start": "node catalog-lcp.mjs"
+  },
+  "devDependencies": {
+    "lighthouse": "13.7.0",
+    "puppeteer-core": "26.0.0"
+  }
+}

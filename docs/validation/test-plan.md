@@ -291,6 +291,35 @@ The tests for `match(pool, exclusions, seed)`, the pairing of one matching round
 npx nest build && node --test tests/unit/match.test.ts
 ```
 
+### Lighthouse Measurement: PERF-002 on Staging
+
+PERF-002 asks for the first 20 catalog events to be visible within 1000 ms (p95) for 100 concurrent users on 10 Mbit/s, measured as Largest Contentful Paint (LCP). [`tests/perf/lighthouse/catalog-lcp.mjs`](../../tests/perf/lighthouse/catalog-lcp.mjs) opens the catalog of the staging web app 10 times through Lighthouse in Chrome: desktop settings, 10 Mbit/s each way, 40 ms latency, no CPU slowdown, and the HTTP cache cleared before each run. A new browser opens on the onboarding, so the script first puts the refresh token of a signed-in account in its localStorage. Close the web app in the browser the token came from: if it refreshes with its old token, the API ends the session for both.
+
+```bash
+cd tests/perf/lighthouse && npm ci
+REFRESH_TOKEN=<nearby.refreshToken from the web app's localStorage> npm start
+```
+
+Result of the run on 7 December 2026, 08:56–09:00 UTC, while the k6 scenario of TC-10 ran at 100 sessions against the API: **failed**. Staging ran release 1.2.0; the run used Lighthouse 12.8.2.
+
+| Metric | PERF-002 threshold | Measured | Result |
+|---|---|---|---|
+| LCP, slowest of 10 runs (about p95) | ≤ 1000 ms | 3.72 s | fail |
+| LCP, median | | 3.57 s | |
+| First Contentful Paint | | 1.77–1.88 s | |
+
+The LCP element was an event cover in every run. Two runs without load later that day, with Lighthouse 13.7.0, gave 3.57 s and 3.65 s. Where the time goes in a typical run:
+
+| Time | What happens |
+|---|---|
+| 0–0.9 s | The app's JavaScript, 1.04 MB |
+| 0.9–1.8 s | Five fonts, about 900 KB; the root layout paints nothing until they load |
+| 1.8–1.95 s | `GET /events`, 75–250 ms under the load |
+| 1.95–3.35 s | The catalog skeleton: `simulateLoading` is on by default and holds it for `LOADING_MS`, 1500 ms |
+| 3.35–3.6 s | The covers load |
+
+**Finding:** the API is not what makes the catalog slow. The fixed 1.5 s skeleton is the largest part; without it LCP would be about 2.1 s. The rest is the first bundle and the fonts that hold back the first paint: reaching 1 s needs smaller fonts (woff2) that do not block it, and a smaller first bundle.
+
 ## AI Usage Note
 
 Drafted with Claude Code from the lab requirements, the repository's tests and the requirements documents; reviewed by the team.
