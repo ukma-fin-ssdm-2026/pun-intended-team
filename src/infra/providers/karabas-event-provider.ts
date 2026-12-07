@@ -55,10 +55,11 @@ export interface KarabasRecord {
 }
 
 const RawEvent = z.object({
-  url: z.url(),
+  // Opened by the app and the admin panel, so only http(s): a `javascript:` link would run as script on the web.
+  url: z.httpUrl(),
   name: z.string().trim().min(1),
   description: z.string().default(''),
-  image: z.object({ url: z.string() }).optional(),
+  image: z.object({ url: z.httpUrl() }).optional().catch(undefined),
   startDate: z.iso.datetime({ offset: true }),
   endDate: z.iso.datetime({ offset: true }).optional(),
   offers: z.unknown().optional(),

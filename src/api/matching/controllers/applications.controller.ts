@@ -46,7 +46,8 @@ export class ApplicationsController {
           '`APPLICATIONS_CLOSED`: the cutoff of a picked day has passed: an hour before it starts, or for a ' +
           'session of 3 hours or more, 2 hours before it ends. `INVALID_SESSION_DAY`: the event does not run on ' +
           'one of `dates`, one of them is after the catalog window (today and the next 28 days), or the event ' +
-          'runs on several days and `dates` is missing.',
+          'runs on several days and `dates` is missing. `ORGANIZATION_CANNOT_APPLY`: the caller is a verified ' +
+          'organization; organization accounts do not take part in matching.',
         schema: ErrorResponse,
       },
     },

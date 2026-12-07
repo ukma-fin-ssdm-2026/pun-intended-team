@@ -62,6 +62,11 @@ export class PrismaVerificationCodesRepository implements VerificationCodesRepos
     await this.prisma.verificationCode.deleteMany({ where: { id } });
   }
 
+  async deleteSentBefore(cutoff: Date): Promise<number> {
+    const { count } = await this.prisma.verificationCode.deleteMany({ where: { sentAt: { lt: cutoff } } });
+    return count;
+  }
+
   async addAttempt(id: string): Promise<number> {
     const { attempts } = await this.prisma.verificationCode.update({
       where: { id },

@@ -8,6 +8,7 @@ import { freshMatchOf } from '@/api/matches';
 import EventScreen from '@/app/events/[id]';
 import { useEventApplication } from '@/hooks/use-applications';
 import { useEvent } from '@/hooks/use-event';
+import { useOwnOrganization } from '@/hooks/use-own-organization';
 import type { Application } from '@/state/applications';
 import type { Match } from '@/state/matches';
 
@@ -51,6 +52,9 @@ jest.mock('react-native-reanimated', () => ({
   useReducedMotion: () => false,
   useFrameCallback: () => ({ setActive: () => {}, isActive: false, callbackId: 0 }),
 }));
+jest.mock('@/hooks/use-own-organization', () => ({
+  useOwnOrganization: jest.fn(() => ({ data: undefined, reload: () => {} })),
+}));
 jest.mock('@/hooks/use-event', () => ({ useEvent: jest.fn() }));
 jest.mock('@/hooks/use-applications', () => ({ useEventApplication: jest.fn() }));
 jest.mock('@/hooks/use-matches', () => ({ useApplicationMatch: () => ({ match: undefined }) }));
@@ -80,9 +84,17 @@ async function showEvent(overrides: Partial<ReturnType<typeof anEvent>> = {}) {
   await render(<EventScreen />);
 }
 
+type OwnOrganization = ReturnType<typeof useOwnOrganization>;
+
+function signedInAs(verificationStatus?: 'pending' | 'verified' | 'rejected' | 'revoked') {
+  const data = verificationStatus ? { verificationStatus } : undefined;
+  jest.mocked(useOwnOrganization).mockReturnValue({ data, reload: () => {} } as unknown as OwnOrganization);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useEventApplication).mockReturnValue({ application: undefined, reload: () => {} } as never);
+  signedInAs();
 });
 
 // "Знайти мені метч" on 03 covers the page while the API checks for an instant match, plays how it ended, then opens
@@ -308,4 +320,31 @@ describe('EventScreen price', () => {
 
     expect(screen.queryByText(/₴|Безкоштовно/)).toBeNull();
   });
+});
+
+// FR-003: organization accounts do not take part in matching.
+describe('EventScreen "Знайти метч"', () => {
+  test('is there for a person', async () => {
+    await showEvent();
+
+    expect(screen.getByText('Знайти метч')).toBeTruthy();
+  });
+
+  test('is left out for a verified organization', async () => {
+    signedInAs('verified');
+
+    await showEvent();
+
+    expect(screen.queryByText('Знайти метч')).toBeNull();
+  });
+
+  for (const status of ['pending', 'rejected', 'revoked'] as const) {
+    test(`stays for a ${status} organization request: that account is not an organization`, async () => {
+      signedInAs(status);
+
+      await showEvent();
+
+      expect(screen.getByText('Знайти метч')).toBeTruthy();
+    });
+  }
 });
