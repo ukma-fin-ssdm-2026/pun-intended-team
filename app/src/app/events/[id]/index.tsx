@@ -12,6 +12,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { applyToEvent, changeAnswers, type ApplicationAnswers } from '@/api/applications';
 import { failureSnackbar } from '@/auth/messages';
 import { GuestDialog } from '@/components/guest-dialog';
+import { PointPickerMap } from '@/components/map/point-picker-map';
 import { CompanyRequestSheet } from '@/components/matching/company-request-sheet';
 import { DayPickerSheet } from '@/components/matching/day-picker-sheet';
 import { actionBarReach, MatchActionBar } from '@/components/matching/match-action-bar';
@@ -47,6 +48,8 @@ const TOP_ACTIONS_Y = 56;
 const GAP_BELOW_STATUS_BAR = 9;
 // "02 Деталі" starts at y=312, overlapping the 340 px cover by 28 px.
 const COVER_HEIGHT = 340;
+// The place pins' shadow (listing-place.tsx).
+const MAP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 const SHEET_OVERLAP = 28;
 const GLASS_BUTTON_SIZE = 40;
 // Scrolled up, the sheet stops this far below the buttons, so they always stand on the cover.
@@ -415,10 +418,17 @@ export default function EventScreen() {
           accessibilityRole="button"
           accessibilityLabel="Показати на мапі"
           onPress={showOnMap}
-          className={`items-center justify-center rounded-[18px] bg-[#ECECE7] active:opacity-90 ${isDesktop ? 'h-[280px]' : 'h-[140px]'}`}
+          className={`items-center justify-center overflow-hidden rounded-[18px] bg-[#ECECE7] active:opacity-90 ${isDesktop ? 'h-[280px]' : 'h-[140px]'}`}
         >
-          <View className="size-10 items-center justify-center rounded-full bg-brand-coral">
-            <Icon name="pin" size={20} color={colors.text['on-dark']} />
+          {/* The press opens the Мапа tab, so the map itself takes no touches. */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <PointPickerMap initial={event.venue.location} readOnly />
+          </View>
+          <View
+            className="size-10 items-center justify-center rounded-full border-[3px] border-surface-card bg-brand-coral"
+            style={{ boxShadow: MAP_PIN_SHADOW }}
+          >
+            <Icon name="pin" size={18} color={colors.text['on-dark']} />
           </View>
         </Pressable>
       </View>
