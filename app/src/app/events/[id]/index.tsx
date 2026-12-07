@@ -5,6 +5,7 @@ import { BlurTargetView } from 'expo-blur';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -15,6 +16,7 @@ import { CompanyRequestSheet } from '@/components/matching/company-request-sheet
 import { DayPickerSheet } from '@/components/matching/day-picker-sheet';
 import { actionBarReach, MatchActionBar } from '@/components/matching/match-action-bar';
 import { ProfileIncompleteDialog } from '@/components/matching/profile-incomplete-dialog';
+import { CometBlur } from '@/components/pictures/comet-blur';
 import { Button } from '@/components/ui/button';
 import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Glass } from '@/components/ui/glass';
@@ -33,6 +35,7 @@ import { plural } from '@/plural';
 import { priceLabel } from '@/price';
 import { openSessions } from '@/state/applications';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
+import { COVER_BLUR, useStretchyCover } from '@/hooks/use-stretchy-cover';
 import { matchHref } from '@/state/matches';
 import { useSession } from '@/state/session';
 import { colors, desktop, shadows } from '@/styles/tokens';
@@ -208,6 +211,7 @@ export default function EventScreen() {
     if (request) router.setParams({ request: undefined });
   };
   const coverRef = useRef<View>(null);
+  const stretch = useStretchyCover(COVER_HEIGHT, 'top');
   const isDesktop = useIsDesktop();
   useStatusBarStyle('light');
 
@@ -516,20 +520,30 @@ export default function EventScreen() {
 
   return (
     <View className="flex-1 bg-surface-background">
-      <View className="absolute left-0 right-0 top-0 overflow-hidden" style={{ height: COVER_HEIGHT }}>
+      <Animated.View
+        style={[
+          { position: 'absolute', left: 0, right: 0, top: 0, height: COVER_HEIGHT, overflow: 'hidden' },
+          stretch.style,
+        ]}
+      >
         {/* What the glass buttons blur on Android; the buttons themselves stay outside. */}
         <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
           {/* An imported event links its provider's image, an organization's event has its uploaded cover. */}
           <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+          {stretch.blurs && (event.photo || event.imageUrl) && (
+            <CometBlur pull={stretch.pull}>
+              <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} blur={COVER_BLUR} />
+            </CometBlur>
+          )}
           <TopShade />
         </BlurTargetView>
-      </View>
+      </Animated.View>
 
       {/* The sheet scrolls over the fixed cover up to `sheetStop`, then this frame's rounded top clips it and only its
           content scrolls, so nothing passes under the status bar or the buttons. Above the sheet the scroll view is
           clear and shows the cover. */}
       <View className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[28px]" style={{ top: sheetStop }}>
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={stretch.onScroll} scrollEventThrottle={16}>
           <View style={{ height: COVER_HEIGHT - SHEET_OVERLAP - sheetStop }} />
           <View
             className="gap-5 rounded-t-[28px] bg-surface-card px-5 pt-3"
@@ -547,7 +561,7 @@ export default function EventScreen() {
 
             {mapBlock}
           </View>
-        </ScrollView>
+        </Animated.ScrollView>
       </View>
 
       <View className="absolute left-5 right-5 flex-row items-center justify-between" style={{ top: actionsTop }}>

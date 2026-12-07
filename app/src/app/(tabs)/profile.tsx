@@ -3,7 +3,8 @@
 // by Daryna Halytska.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -11,6 +12,7 @@ import { signOut } from '@/api/session';
 import type { Event } from '@/api/events';
 import { CardGrid } from '@/components/desktop/card-grid';
 import { SafetySheet } from '@/components/matching/safety-sheet';
+import { CometBlur } from '@/components/pictures/comet-blur';
 import { ApiPicture } from '@/components/pictures/picture';
 import { NetworkLink } from '@/components/profile/network-fields';
 import { SignOutDialog } from '@/components/sign-out-dialog';
@@ -26,6 +28,7 @@ import { useFavorites } from '@/hooks/use-favorites';
 import { useProfile } from '@/hooks/use-profile';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
+import { COVER_BLUR, useStretchyCover } from '@/hooks/use-stretchy-cover';
 import { plural } from '@/plural';
 import { colors, desktop } from '@/styles/tokens';
 
@@ -222,6 +225,7 @@ export default function ProfileScreen() {
   useStatusBarStyle('light');
   const profile = useProfile();
   const isDesktop = useIsDesktop();
+  const cover = useStretchyCover(isDesktop ? DESKTOP_COVER_HEIGHT : COVER_HEIGHT, 'bottom');
   // DТ4: a wider cover, a larger avatar beside the name, and the content in a 760 px column centered in the 1200 px
   // container of the other desktop pages; the saved events take the whole container, as the catalog's grid.
   const avatarSize = isDesktop ? DESKTOP_AVATAR : AVATAR;
@@ -262,14 +266,16 @@ export default function ProfileScreen() {
 
   return (
     <View className="flex-1 bg-surface-background">
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={cover.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{
           flexGrow: 1,
           paddingBottom: isDesktop ? DESKTOP_BOTTOM : BAR_HEIGHT + tabBarSafeArea(insets.bottom) + LIST_BOTTOM_GAP,
         }}
       >
         <View
-          className={`overflow-hidden ${isDesktop ? '' : 'flex-row items-start justify-between px-5'}`}
+          className={isDesktop ? undefined : 'flex-row items-start justify-between px-5'}
           style={
             isDesktop
               ? { height: DESKTOP_COVER_HEIGHT, paddingTop: DESKTOP_COVER_TOP, marginBottom: -avatarSize / 2 }
@@ -281,14 +287,21 @@ export default function ProfileScreen() {
           }
         >
           {/* The user's cover, or the default gradient once the profile shows there is none; light grey until then. */}
-          <View className="absolute inset-0 bg-border-default">
-            {profile.data?.cover ? (
-              <ApiPicture image={profile.data.cover} />
-            ) : (
-              profile.data && <CoralGradient preset="cover" />
+          <Animated.View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }, cover.style]}>
+            <View className="absolute inset-0 bg-border-default">
+              {profile.data?.cover ? (
+                <ApiPicture image={profile.data.cover} />
+              ) : (
+                profile.data && <CoralGradient preset="cover" />
+              )}
+            </View>
+            {cover.blurs && profile.data?.cover && (
+              <CometBlur pull={cover.pull}>
+                <ApiPicture image={profile.data.cover} blur={COVER_BLUR} />
+              </CometBlur>
             )}
-          </View>
-          <CoverShade />
+            <CoverShade />
+          </Animated.View>
           {/* On a desktop the header marks the section instead, and the button keeps to the column's right edge. */}
           {isDesktop ? (
             <View className="items-end" style={column}>
@@ -350,7 +363,7 @@ export default function ProfileScreen() {
             />
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
       <SafetySheet visible={safetyOpen} onClose={() => setSafetyOpen(false)} onConfirm={() => setSafetyOpen(false)} />
       <SignOutDialog
