@@ -16,7 +16,7 @@ import { PostComposer } from '@/components/announcements/post-composer';
 import { ReportFlow, type ReportedPerson, type ReportStep } from '@/components/matching/report-flow';
 import { MAP_SEARCH_ICON } from '@/components/map-background';
 import { Button } from '@/components/ui/button';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import { Glass } from '@/components/ui/glass';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { SearchField } from '@/components/ui/search-field';
@@ -365,11 +365,12 @@ export default function AnnouncementsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View
-          className="gap-[18px] overflow-hidden px-5"
+          className="gap-[18px] px-5"
           style={{ paddingTop: Math.max(HEADER_TOP, insets.top + GAP_BELOW_STATUS_BAR) }}
         >
           <View className="absolute inset-0">
             <CoralGradient preset="announcements" />
+            <CoralOverscroll preset="announcements" />
           </View>
           {searching ? (
             <>

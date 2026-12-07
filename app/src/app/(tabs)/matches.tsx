@@ -10,7 +10,7 @@ import { loadMyApplications } from '@/api/applications';
 import { loadMyMatches } from '@/api/matches';
 import { Button } from '@/components/ui/button';
 import { CardGrid } from '@/components/desktop/card-grid';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import type { ApiEventPhoto } from '@/api/images';
 import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
@@ -231,11 +231,12 @@ export default function MatchesScreen() {
     </View>
   ) : (
     <View
-      className="gap-1.5 overflow-hidden px-5 pb-[52px]"
+      className="gap-1.5 px-5 pb-[52px]"
       style={{ paddingTop: Math.max(HEADER_TOP, insets.top + GAP_BELOW_STATUS_BAR), marginBottom: -LIST_OVERLAP }}
     >
       <View className="absolute inset-0">
         <CoralGradient preset="tabHeader" />
+        <CoralOverscroll preset="tabHeader" />
       </View>
       <Text accessibilityRole="header" className="font-inter-bold text-display text-text-on-dark">
         Метчі

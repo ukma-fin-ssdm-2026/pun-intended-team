@@ -23,7 +23,7 @@ import { FiltersSheet } from '@/components/filters-sheet';
 import { Button } from '@/components/ui/button';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { Chip } from '@/components/ui/chip';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import { EventCard } from '@/components/ui/event-card';
 import { coverOf } from '@/components/ui/event-cover';
 import { EventCardSkeleton } from '@/components/ui/event-card-skeleton';
@@ -328,6 +328,7 @@ export default function CatalogScreen() {
         {/* Taller than the header, so the first card starts over the gradient, as in Figma. */}
         <View className="absolute left-0 right-0 top-0 h-[484px]">
           <CoralGradient preset="header" />
+          <CoralOverscroll preset="header" />
         </View>
 
         {isGuest ? (

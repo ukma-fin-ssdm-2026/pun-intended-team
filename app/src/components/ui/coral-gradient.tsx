@@ -1,7 +1,7 @@
 // Written with the help of Claude
 // AI Usage: coral radial gradient from the Figma catalog header and event covers; reviewed by Daryna Halytska.
 import { useId } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 // The Figma gradient fill: coral in the corner, a black band, coral again at the far edge.
@@ -54,20 +54,57 @@ export type GradientFrame = { width: number; height: number; transform: string }
 // A preset, or the frame size and gradient transform of a one-off place (e.g. the onboarding tiles).
 type Props = { preset: keyof typeof presets; frame?: never } | { frame: GradientFrame; preset?: never };
 
+// How far an iOS scroll view can bounce past its top on a hard pull, in px.
+const OVERSCROLL = 400;
+
 // Fills its parent; position the parent.
 export function CoralGradient({ preset, frame }: Props) {
+  const drawn = frame ?? presets[preset];
+  return <GradientSvg frame={drawn} top={0} bottom={drawn.height} height="100%" style={StyleSheet.absoluteFill} />;
+}
+
+// The gradient as it goes on above the top of its parent, which an iOS scroll view shows when it bounces past its top.
+// Give it a parent of the gradient's size that does not clip. Android stretches the content instead, and the web does
+// not bounce (global.css).
+export function CoralOverscroll({ preset }: { preset: keyof typeof presets }) {
+  if (Platform.OS !== 'ios') return null;
+  const frame = presets[preset];
+  return (
+    <GradientSvg
+      frame={frame}
+      top={-OVERSCROLL}
+      bottom={0}
+      height={`${(OVERSCROLL / frame.height) * 100}%`}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: '100%' }}
+    />
+  );
+}
+
+// Draws the frame's rows from `top` to `bottom`, in the frame's units, stretched to `height`.
+function GradientSvg({
+  frame: { width, transform },
+  top,
+  bottom,
+  height,
+  style,
+}: {
+  frame: GradientFrame;
+  top: number;
+  bottom: number;
+  height: `${number}%`;
+  style: StyleProp<ViewStyle>;
+}) {
   // Several gradients can be on screen at once, and on the web their ids share one document.
   const id = `coral-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const { width, height, transform } = frame ?? presets[preset];
 
   return (
     <Svg
       width="100%"
-      height="100%"
-      viewBox={`0 0 ${width} ${height}`}
+      height={height}
+      viewBox={`0 ${top} ${width} ${bottom - top}`}
       preserveAspectRatio="none"
       pointerEvents="none"
-      style={StyleSheet.absoluteFill}
+      style={style}
     >
       <Defs>
         <RadialGradient id={id} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={10} gradientTransform={transform}>
@@ -76,7 +113,7 @@ export function CoralGradient({ preset, frame }: Props) {
           ))}
         </RadialGradient>
       </Defs>
-      <Rect x={0} y={0} width={width} height={height} fill={`url(#${id})`} />
+      <Rect x={0} y={top} width={width} height={bottom - top} fill={`url(#${id})`} />
     </Svg>
   );
 }

@@ -15,7 +15,7 @@ import { LeavePoolDialog, SearchMenuSheet } from '@/components/matching/search-m
 import { SearchRadar } from '@/components/matching/search-radar';
 import { ACTION_FADE_TOP, actionFadeBottom, BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatShortDay } from '@/dates';
@@ -162,6 +162,12 @@ export default function CompanySearchScreen() {
       <ScrollView className="flex-1" contentContainerStyle={isDesktop ? desktopColumn : undefined}>
         <Stack.Screen options={{ headerShown: false }} />
         {isDesktop ? null : gradient}
+        {/* Outside the gradient, whose rounded corners clip. */}
+        {isDesktop ? null : (
+          <View className="absolute left-0 right-0 top-0 h-[472px]">
+            <CoralOverscroll preset="search" />
+          </View>
+        )}
         <View className={isDesktop ? 'mt-7 pb-12' : undefined}>
           {isDesktop ? gradient : null}
 
