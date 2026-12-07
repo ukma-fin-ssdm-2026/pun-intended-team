@@ -121,6 +121,12 @@ export default function ProposalScreen() {
     if (loaded && !match) router.dismissTo('/matches');
   }, [loaded, match, router]);
 
+  // The other user accepted after this one, while the screen was open: the contacts are next, as after an answer here.
+  const mutualId = !answer && !sending && listed?.status === 'mutual' ? listed.id : undefined;
+  useEffect(() => {
+    if (mutualId) router.replace({ pathname: '/mutual', params: { id: mutualId } });
+  }, [mutualId, router]);
+
   const shown = !!match;
   useEffect(() => {
     if (!shown || reduceMotion) return;
