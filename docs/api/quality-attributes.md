@@ -43,12 +43,12 @@ Quality goals for the Nearby REST API, set in Lab 4. Every goal below has four p
   - paginated list responses (at most 20 items, see QA-SEC-02)
   - stateless API: no data is kept in the process, it is all in PostgreSQL (FLEX-002)
   - indexed queries for the catalog filters (planned)
-- **Measurement:** k6 against staging, 500 sessions, 10 minutes: TC-10 in the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-local-run), run locally so far. Stub-phase smoke run: 50 connections, 60 s, local server, `GET /api/v1/events`, thresholds p95 ≤ 1000 ms and no non-`2xx` answers:
+- **Measurement:** k6 against staging, 500 sessions, 10 minutes: TC-10 in the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-on-staging). Stub-phase smoke run: 50 connections, 60 s, local server, `GET /api/v1/events`, thresholds p95 ≤ 1000 ms and no non-`2xx` answers:
   `TOKEN=$(curl -s -X POST http://localhost:4100/api/v1/auth/guest | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')`
   `npx autocannon -c 50 -d 60 -H "Authorization: Bearer $TOKEN" http://localhost:4100/api/v1/events`
   (autocannon reports p97.5 and p99; p97.5 ≤ 1000 ms implies p95 ≤ 1000 ms)
 - **Smoke result:** 127,796 requests, all `2xx`, no errors or timeouts; p50 19 ms, p97.5 55 ms, p99 66 ms, max 793 ms. Run on 3 October 2026, before the strict body schemas and the other fixes, and not repeated since. Run on a single-core sandbox with the load generator on the same machine and Node 22, so treat it as an order of magnitude, not a benchmark. It shows only that the stub API with validation is far from the limit; it says nothing about the database
-- **Latest result:** the local TC-10 run on 24 October 2026 passed p95 (700 ms) and p99 (953 ms) but failed the maximum (30.01 s) and had 2 errors in 215,260 requests; the API, PostgreSQL and k6 shared one laptop, and listings came from in-memory stubs
+- **Latest result:** the TC-10 run on staging on 7 December 2026 failed all three thresholds at 500 sessions (p95 2.76 s, p99 3.05 s, max 6.66 s on `GET /events`) with no errors; the API served about 152 requests a second and the rest queued. At 100 sessions it passed (p95 181 ms)
 - **Source:** PERF-001
 
 ### Security

@@ -196,7 +196,7 @@ How testing will grow, the current coverage and what is not covered yet are in t
 
 The fault-injection tests in [`tests/reliability/`](tests/reliability/) start the API against a fake Postgres that accepts the connection and stops answering, and check that requests end with `503` within their time limit ([reliability report](docs/reliability/reliability-report.md)).
 
-The k6 load test [`tests/perf/listings.k6.js`](tests/perf/listings.k6.js) checks PERF-001 on `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`. All its requests come from one address with one token, so start the API under test with `TOKEN_RATE_LIMIT_PER_MINUTE` and `IP_RATE_LIMIT_PER_MINUTE` raised above 30000; the test measures response times, not the limits.
+The k6 load test [`tests/perf/catalog.k6.js`](tests/perf/catalog.k6.js) checks PERF-001 on `GET /api/v1/events` and `GET /api/v1/listings` at 500 concurrent sessions for 10 minutes: `npm run test:perf` runs it in Docker against the running API, with the access token of a signed-in account in `PERF_TOKEN`; `BASE_URL=https://api.nearbystaging.app` runs it against staging. All its requests come from one address with one token, so start the API under test with `TOKEN_RATE_LIMIT_PER_MINUTE` and `IP_RATE_LIMIT_PER_MINUTE` raised above 30000; the test measures response times, not the limits.
 
 ### Test Documentation
 
