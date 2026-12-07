@@ -3,6 +3,7 @@
 // so the picture follows DOM pointer and wheel events instead: drag to move, the wheel or a trackpad pinch to zoom,
 // two fingers on a touch screen to pinch, and a double click to zoom in and out, as the double tap on a phone.
 import { useEffect, useState, type RefObject } from 'react';
+import { Platform } from 'react-native';
 
 // How much one pixel of wheel turns the zoom: a mouse wheel moves about 100 px a notch, a trackpad pinch (a wheel
 // event with ctrlKey in Chrome, Edge and Firefox) a few pixels at a time.
@@ -94,5 +95,6 @@ export function useWebCropGestures(handlers: RefObject<Handlers>) {
     };
   }, [element, handlers]);
 
-  return (node: unknown) => setElement(node instanceof HTMLElement ? node : null);
+  // React Native has a global HTMLElement of its own, without `style`, so `instanceof` alone passes on a phone too.
+  return (node: unknown) => setElement(Platform.OS === 'web' && node instanceof HTMLElement ? node : null);
 }
