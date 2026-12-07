@@ -42,7 +42,7 @@ On 5 December 2026 the unit level had 1998 API tests and 466 app tests, and the 
 | Dates are counted in UTC, not Kyiv time | Listings vanish or stay a day too long around midnight; ages are off by a day | TC-01, TC-02, TC-08 |
 | An inactive category is offered to users | New listings land in a category the admins have retired | TC-05, TC-06 |
 | The interest score is wrong | Poor matches | TC-09 |
-| Listings are slow under load | Browsing is what most sessions do | TC-10 |
+| The catalog and listings are slow under load | Browsing is what most sessions do | TC-10 |
 | A dependency with a known vulnerability ships | An attack we could have prevented | TC-11 |
 | A round ignores the interest score | Users are paired with someone they share little with, although a better candidate was in the pool | TC-09, TC-13 |
 | A user is paired twice in one round, or a pairing is one-sided | Two people expect the same partner; one of them is left without a match | TC-14 |
@@ -62,7 +62,7 @@ On 5 December 2026 the unit level had 1998 API tests and 466 app tests, and the 
 Testing under this plan is complete when all of the following hold:
 
 - Every row for a feature that is built is **done** and passes in CI: the `CI passed`, `E2E tests` and `Reliability tests` jobs are green on `main`.
-- TC-10 is due now that staging exists; so far it has been run only locally.
+- TC-10 passes on staging; on 7 December 2026 it failed at 500 sessions ([run](#executable-non-functional-test-tc-10-on-staging)).
 - The coverage gate passes: at least 90% of lines and 80% of branches over all tests (`npm run test:coverage`, set in `mcr.config.mjs`).
 - No critical defect is open.
 
@@ -79,7 +79,7 @@ Testing under this plan is complete when all of the following hold:
 | TC-07 | `POST /admin/categories` | Integration | Positive | An admin adds a category; it is saved as active and answered with `201` | Viktoriia Baran | FR-029 | done |
 | TC-08 | `ageOn` | Unit | Positive | The birthday counts as a full year, and a 29 February birthday counts from 1 March | Viktoriia Baran | FR-002, SAFE-001 | done |
 | TC-09 | `interestOverlap` | Unit | Positive | The score is shared interests over all distinct interests; identical lists score 1, disjoint lists 0 | Daryna Halytska | FR-017 | done |
-| TC-10 | Listings under load (k6) | System | Positive | 500 concurrent sessions for 10 minutes on `GET /listings`: p95 ≤ 1000 ms, p99 ≤ 2000 ms, max ≤ 5000 ms | Daryna Halytska | FR-022, PERF-001 | planned |
+| TC-10 | Catalog and listings under load (k6) | System | Positive | 500 concurrent sessions for 10 minutes on `GET /events` and `GET /listings`: p95 ≤ 1000 ms, p99 ≤ 2000 ms, max ≤ 5000 ms | Daryna Halytska | FR-006, FR-022, PERF-001 | failed |
 | TC-11 | Dependency audit in CI | System | Negative | `npm audit --audit-level=high` finds zero High and zero Critical advisories in the API, `src/mcp/` and `tools/mcp-generator/` | Daryna Halytska | SEC-006 | done |
 | TC-12 | `POST /me/profile` | Integration | Positive | A new profile is answered with `201` and `Location: /api/v1/me/profile`, with no interests and `isComplete: false` | Oleh Moshenskyi | FR-002 | done |
 | TC-13 | Matching round over one event session | Integration | Positive | A new session gets its rounds at T-7d, T-3d, T-24h and T-6h; two applicants who score 0.7, too little for an instant match, wait in the pool, and the first round, run early, proposes them to each other | Viktoriia Baran | FR-017 | done |
@@ -195,9 +195,37 @@ Testing under this plan is complete when all of the following hold:
 
 ## Bonuses
 
+### Executable Non-Functional Test: TC-10 on Staging
+
+TC-10 is an executable k6 script, [`tests/perf/catalog.k6.js`](../../tests/perf/catalog.k6.js). 500 virtual users (`constant-vus`) run for 10 minutes; each iteration calls `GET /api/v1/events`, waits 1 s, calls `GET /api/v1/listings` and waits 1 s, and checks both for `200`. The requests accept gzip, as the app does. `setup()` checks the access token from `PERF_TOKEN`, the token of a Google sign-in, and shares it, since k6 cannot sign in with Google. The PERF-001 thresholds apply to each endpoint, and k6 exits non-zero when one fails. It is not part of CI.
+
+```bash
+BASE_URL=https://api.nearbystaging.app PERF_TOKEN=<access token> npm run test:perf
+```
+
+Staging ran release 1.2.0 (`4f20a8c`), which has no per-token or per-IP limit on these endpoints; on a later release, raise both limits above 30000 for the run (see the README). k6 ran on a laptop outside the server, on a 37 MB/s connection; the run downloaded 1.5 MB/s.
+
+Result of the run on 7 December 2026, 08:40–08:50 UTC: **failed**, k6 exited with code 99.
+
+| Metric | PERF-001 threshold | `GET /events` | `GET /listings` | Result |
+|---|---|---|---|---|
+| p95 | ≤ 1000 ms | 2.76 s | 2.69 s | fail |
+| p99 | ≤ 2000 ms | 3.05 s | 2.95 s | fail |
+| max | ≤ 5000 ms | 6.66 s | 4.01 s | fail |
+| Error rate | 0 | 0 of 46,092 | 0 of 46,092 | pass |
+
+The run made 92,186 requests, 152 a second, while the 500 sessions asked for about 250 a second. The same script at 100 sessions for 12 minutes, run the same day for PERF-002, passed: p95 181 ms on events and 119 ms on listings, max 1.58 s, no errors in 66,072 requests, 91 a second.
+
+**Finding:** at 500 sessions the API on staging serves about 152 requests a second and the rest queue, so the median request takes 2.2 s. The queue is not in the database queries: `GET /listings` read an empty table and was as slow as `GET /events`. The likely cause is the CPU: one Node.js process on a CX23 with 2 vCPUs, shared with PostgreSQL, Caddy and the import. The server's CPU was not recorded during the run, so this is not confirmed. It is the scale-out trigger of [ADR-001](../architecture/decisions/ADR-001.md): a second API instance (FLEX-002) or a larger server.
+
+**What this result does not show:**
+
+- Staging had no listings, so `GET /listings` measured the request path, token check and session lookup, not listing rows.
+- It ran release 1.2.0, not the current `main`.
+
 ### Executable Non-Functional Test: TC-10, Local Run
 
-TC-10 is an executable k6 script, [`tests/perf/listings.k6.js`](../../tests/perf/listings.k6.js). 500 virtual users (`constant-vus`) run for 10 minutes; each iteration calls `GET /api/v1/listings`, checks for `200` and waits 1 s. `setup()` checks the access token from `PERF_TOKEN`, the token of a Google sign-in, and shares it, since k6 cannot sign in with Google. The PERF-001 thresholds apply to the listings requests only, and k6 exits non-zero when one fails. It is not part of CI.
+TC-10 was then the k6 script `tests/perf/listings.k6.js`. 500 virtual users (`constant-vus`) run for 10 minutes; each iteration calls `GET /api/v1/listings`, checks for `200` and waits 1 s. `setup()` checks the access token from `PERF_TOKEN`, the token of a Google sign-in, and shares it, since k6 cannot sign in with Google. The PERF-001 thresholds apply to the listings requests only, and k6 exits non-zero when one fails. It is not part of CI.
 
 ```bash
 npx prisma migrate deploy                 # local database
@@ -220,7 +248,7 @@ The run made 215,260 requests, 357 a second. The slowest request, 30.01 s, was o
 
 **What this result does not show:**
 
-- It is a local run, not the staging run PERF-001 asks for. k6 shared the CPU with the API, which adds to the measured times. TC-10 on staging stays planned.
+- It is a local run, not the staging run PERF-001 asks for. k6 shared the CPU with the API, which adds to the measured times.
 - At the time of the run, listings were served from the in-memory stub repository; only the session check of each request reached PostgreSQL. The result covers the HTTP layer, token validation and the session lookup, not database queries for listings.
 
 ### State Transition Table: Sign-In Lockout

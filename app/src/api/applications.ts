@@ -18,12 +18,12 @@ export type ApplicationAnswers = Omit<components['schemas']['CreateApplicationBo
 
 let request: { session: number; done: Promise<void> } | undefined;
 
-// One request at a time per session, however many screens ask.
+// One request at a time per session, however many screens ask. A loaded list stays while it is read again.
 export function loadMyApplications() {
   const from = applicationsSession();
   if (request?.session === from) return request.done;
   const done = (async () => {
-    setApplicationsState({ status: 'loading' }, from);
+    if (applicationsState().status !== 'loaded') setApplicationsState({ status: 'loading' }, from);
     const result = await call(() => apiClient.GET('/api/v1/me/applications'));
     setApplicationsState(result.ok ? { status: 'loaded', applications: result.data } : { status: 'error' }, from);
   })().finally(() => {

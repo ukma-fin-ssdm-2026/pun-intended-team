@@ -25,6 +25,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - An outdated app build or an unsupported browser shows a notice to update.
 - A layout for desktop browsers, with the onboarding as a landing page.
 - Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
+- The app checks for new notifications every 45 seconds while it is open.
 
 ### Fixed
 
