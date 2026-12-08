@@ -5,6 +5,7 @@ import { BlurTargetView } from 'expo-blur';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -12,17 +13,21 @@ import { applyToEvent, changeAnswers, type ApplicationAnswers } from '@/api/appl
 import { freshMatchOf } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
 import { GuestDialog } from '@/components/guest-dialog';
+import { PointPickerMap } from '@/components/map/point-picker-map';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { CompanyRequestSheet } from '@/components/matching/company-request-sheet';
 import { DayPickerSheet } from '@/components/matching/day-picker-sheet';
 import { MatchCheckOverlay, type MatchCheck } from '@/components/matching/match-check-overlay';
 import { actionBarReach, MatchActionBar } from '@/components/matching/match-action-bar';
 import { ProfileIncompleteDialog } from '@/components/matching/profile-incomplete-dialog';
+import { CometBlur } from '@/components/pictures/comet-blur';
 import { Button } from '@/components/ui/button';
 import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Glass } from '@/components/ui/glass';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { PriceBadge } from '@/components/ui/overlay-badge';
 import { Snackbar, useSnackbar, type SnackbarContent } from '@/components/ui/snackbar';
+import { StickyAside } from '@/components/ui/sticky-aside';
 import { eventSessions, formatEventDay, formatShortDay, formatTimeRange, kyivDay, pickableSessions } from '@/dates';
 import { useEventApplication } from '@/hooks/use-applications';
 import { useApplicationMatch } from '@/hooks/use-matches';
@@ -36,9 +41,10 @@ import { plural } from '@/plural';
 import { priceLabel } from '@/price';
 import { openSessions } from '@/state/applications';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
+import { COVER_BLUR, useStretchyCover } from '@/hooks/use-stretchy-cover';
 import { matchHref } from '@/state/matches';
 import { useSession } from '@/state/session';
-import { colors, desktop, shadows } from '@/styles/tokens';
+import { colors, shadows } from '@/styles/tokens';
 import { textPreview } from '@/text-preview';
 
 // "01.1 Верхні дії" sits at y=56 in the iPhone 14 frame, 9 px below its 47 px status bar. A taller status bar keeps that
@@ -47,6 +53,8 @@ const TOP_ACTIONS_Y = 56;
 const GAP_BELOW_STATUS_BAR = 9;
 // "02 Деталі" starts at y=312, overlapping the 340 px cover by 28 px.
 const COVER_HEIGHT = 340;
+// The place pins' shadow (listing-place.tsx).
+const MAP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 const SHEET_OVERLAP = 28;
 const GLASS_BUTTON_SIZE = 40;
 // Scrolled up, the sheet stops this far below the buttons, so they always stand on the cover.
@@ -56,6 +64,12 @@ const GAP_ABOVE_ACTION = 28;
 // Longer descriptions are cut at the last word within 105 characters and end with "… Читати далі", which gives the
 // Figma text for the jazz evening.
 const DESCRIPTION_PREVIEW = 105;
+// The desktop page: the cover at the phone's 390:200 in the main column, a longer preview of the description, 32 px
+// above the columns and 48 px under them.
+const DESKTOP_COVER_RATIO = 390 / 200;
+const DESKTOP_DESCRIPTION_PREVIEW = 600;
+const DESKTOP_TOP = 32;
+const DESKTOP_BOTTOM = 48;
 
 // How long the instant-match check searches at least, before its ending plays.
 const CHECK_MIN_MS = 1800;
@@ -217,6 +231,7 @@ export default function EventScreen() {
     if (request) router.setParams({ request: undefined });
   };
   const coverRef = useRef<View>(null);
+  const stretch = useStretchyCover(COVER_HEIGHT, 'top');
   const isDesktop = useIsDesktop();
   useStatusBarStyle('light');
 
@@ -271,7 +286,7 @@ export default function EventScreen() {
   // Organization events have no provider page.
   const sourceUrl = event.sourceUrl;
   const price = priceLabel(event.priceMin, event.priceMax);
-  const cut = textPreview(event.description, DESCRIPTION_PREVIEW);
+  const cut = textPreview(event.description, isDesktop ? DESKTOP_DESCRIPTION_PREVIEW : DESCRIPTION_PREVIEW);
   const short = expanded ? undefined : cut;
   const actionsTop = Math.max(TOP_ACTIONS_Y, insets.top + GAP_BELOW_STATUS_BAR);
   const sheetStop = actionsTop + GLASS_BUTTON_SIZE + SHEET_GAP_BELOW_ACTIONS;
@@ -391,7 +406,7 @@ export default function EventScreen() {
     <>
       <View className="gap-2">
         <Text className="font-inter-semibold text-title text-text-primary">Про подію</Text>
-        <Text className="font-inter text-caption leading-5 text-text-secondary">
+        <Text className={`font-inter text-text-secondary ${isDesktop ? 'text-body' : 'text-caption leading-5'}`}>
           {short ? `${short}… ` : event.description}
           {short && (
             <Text accessibilityRole="button" className="text-brand-coral" onPress={() => setExpanded(true)}>
@@ -444,10 +459,17 @@ export default function EventScreen() {
           accessibilityRole="button"
           accessibilityLabel="Показати на мапі"
           onPress={showOnMap}
-          className={`items-center justify-center rounded-[18px] bg-[#ECECE7] active:opacity-90 ${isDesktop ? 'h-[280px]' : 'h-[140px]'}`}
+          className={`items-center justify-center overflow-hidden rounded-[18px] bg-[#ECECE7] active:opacity-90 ${isDesktop ? 'h-[280px]' : 'h-[140px]'}`}
         >
-          <View className="size-10 items-center justify-center rounded-full bg-brand-coral">
-            <Icon name="pin" size={20} color={colors.text['on-dark']} />
+          {/* The press opens the Мапа tab, so the map itself takes no touches. */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <PointPickerMap initial={event.venue.location} readOnly />
+          </View>
+          <View
+            className="size-10 items-center justify-center rounded-full border-[3px] border-surface-card bg-brand-coral"
+            style={{ boxShadow: MAP_PIN_SHADOW }}
+          >
+            <Icon name="pin" size={18} color={colors.text['on-dark']} />
           </View>
         </Pressable>
       </View>
@@ -506,42 +528,47 @@ export default function EventScreen() {
     </>
   );
 
-  // D02, with D02.1 (already searching) and D02.2 (guest) through the same button and dialogs.
+  // D02, with D02.1 (already searching) and D02.2 (guest) through the same button and dialogs: the event in the main
+  // column, its place, day and the main button in the aside, which stays in view.
   if (isDesktop) {
     return (
       <View className="flex-1 bg-surface-background">
         <ScrollView>
-          <View
-            className="w-full gap-6 self-center px-[120px] pb-24 pt-7"
-            style={{ maxWidth: desktop.contentWidth + 240 }}
-          >
-            <View className="h-[420px] overflow-hidden rounded-[28px]">
-              <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
-                <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
-              </BlurTargetView>
-              <View className="absolute right-4 top-4 flex-row items-center gap-2">
-                {price ? <PriceBadge price={price} blurTarget={coverRef} /> : null}
-                <GlassButton
-                  icon="heart"
-                  label="В обране"
-                  active={favorites.isFavorite(id)}
-                  onPress={() => void favorites.toggle(event)}
-                  blurTarget={coverRef}
-                />
-              </View>
-            </View>
-            <View className="flex-row items-start gap-10">
-              <View className="flex-1 gap-6">
-                {titleBlock}
-                {aboutBlock}
-                {mapBlock}
-              </View>
-              <View className="w-[420px] gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
-                {detailsBlock}
-                <Button label={actionLabel} variant="dark" onPress={onAction} />
-              </View>
-            </View>
-          </View>
+          <DesktopContainer style={{ paddingTop: DESKTOP_TOP, paddingBottom: DESKTOP_BOTTOM }}>
+            <DesktopSplit
+              align="stretch"
+              main={
+                <View className="gap-6">
+                  <View className="overflow-hidden rounded-[28px]" style={{ aspectRatio: DESKTOP_COVER_RATIO }}>
+                    <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
+                      <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+                    </BlurTargetView>
+                    <View className="absolute right-4 top-4 flex-row items-center gap-2">
+                      {price ? <PriceBadge price={price} blurTarget={coverRef} /> : null}
+                      <GlassButton
+                        icon="heart"
+                        label="В обране"
+                        active={favorites.isFavorite(id)}
+                        onPress={() => void favorites.toggle(event)}
+                        blurTarget={coverRef}
+                      />
+                    </View>
+                  </View>
+                  {titleBlock}
+                  {aboutBlock}
+                  {mapBlock}
+                </View>
+              }
+              aside={
+                <StickyAside>
+                  <View className="gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
+                    {detailsBlock}
+                    {!matchingOff && <Button label={actionLabel} variant="dark" onPress={onAction} />}
+                  </View>
+                </StickyAside>
+              }
+            />
+          </DesktopContainer>
         </ScrollView>
         {overlays}
       </View>
@@ -550,20 +577,30 @@ export default function EventScreen() {
 
   return (
     <View className="flex-1 bg-surface-background">
-      <View className="absolute left-0 right-0 top-0 overflow-hidden" style={{ height: COVER_HEIGHT }}>
+      <Animated.View
+        style={[
+          { position: 'absolute', left: 0, right: 0, top: 0, height: COVER_HEIGHT, overflow: 'hidden' },
+          stretch.style,
+        ]}
+      >
         {/* What the glass buttons blur on Android; the buttons themselves stay outside. */}
         <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
           {/* An imported event links its provider's image, an organization's event has its uploaded cover. */}
           <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+          {stretch.blurs && (event.photo || event.imageUrl) && (
+            <CometBlur pull={stretch.pull}>
+              <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} blur={COVER_BLUR} />
+            </CometBlur>
+          )}
           <TopShade />
         </BlurTargetView>
-      </View>
+      </Animated.View>
 
       {/* The sheet scrolls over the fixed cover up to `sheetStop`, then this frame's rounded top clips it and only its
           content scrolls, so nothing passes under the status bar or the buttons. Above the sheet the scroll view is
           clear and shows the cover. */}
       <View className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[28px]" style={{ top: sheetStop }}>
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <Animated.ScrollView showsVerticalScrollIndicator={false} onScroll={stretch.onScroll} scrollEventThrottle={16}>
           <View style={{ height: COVER_HEIGHT - SHEET_OVERLAP - sheetStop }} />
           <View
             className="gap-5 rounded-t-[28px] bg-surface-card px-5 pt-3"
@@ -581,7 +618,7 @@ export default function EventScreen() {
 
             {mapBlock}
           </View>
-        </ScrollView>
+        </Animated.ScrollView>
       </View>
 
       <View className="absolute left-5 right-5 flex-row items-center justify-between" style={{ top: actionsTop }}>

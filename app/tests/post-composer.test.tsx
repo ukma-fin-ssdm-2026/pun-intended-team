@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe('PostComposer', () => {
   test('has no controls without behaviour: no "Люди поруч" chip and no bare toolbar icons', async () => {
-    await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} />);
+    await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={() => {}} />);
 
     expect(screen.queryByText('Люди поруч · Київ')).toBeNull();
     expect(screen.getByRole('button', { name: 'Додати фото' })).toBeOnTheScreen();
@@ -53,7 +53,7 @@ describe('PostComposer', () => {
 
     test('picks a later day in the calendar, shows it on the chip and sends it', async () => {
       const onPublished = jest.fn();
-      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} />);
+      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} onCancel={() => {}} />);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Інша дата' }));
       await fireEvent.press(screen.getByRole('button', { name: 'Наступний місяць' }));
@@ -72,7 +72,7 @@ describe('PostComposer', () => {
 
     // The API takes today or later, Kyiv time, with no last day.
     test('cannot go back before this month or pick a past day', async () => {
-      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} />);
+      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={() => {}} />);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Інша дата' }));
 
@@ -85,7 +85,7 @@ describe('PostComposer', () => {
 
   describe('photo', () => {
     test('is added, replaced and removed in the editor', async () => {
-      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} />);
+      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={() => {}} />);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Додати фото' }));
 
@@ -102,7 +102,7 @@ describe('PostComposer', () => {
       const withPhoto = { ...listing, photo: { id: 'p1', width: 1200, height: 600 } } as Listing;
       jest.mocked(uploadListingPhoto).mockResolvedValue({ ok: true, data: withPhoto });
       const onPublished = jest.fn();
-      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} />);
+      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} onCancel={() => {}} />);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Додати фото' }));
       await writePost();
@@ -117,7 +117,7 @@ describe('PostComposer', () => {
       const failure = { ok: false as const, status: 413, code: 'PAYLOAD_TOO_LARGE' };
       jest.mocked(uploadListingPhoto).mockResolvedValue(failure);
       const onPublished = jest.fn();
-      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} />);
+      await render(<PostComposer onPublished={onPublished} onAddPlace={() => {}} onCancel={() => {}} />);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Додати фото' }));
       await writePost();
@@ -125,5 +125,43 @@ describe('PostComposer', () => {
 
       await waitFor(() => expect(onPublished).toHaveBeenCalledWith(listing, failure));
     });
+  });
+
+  describe('"Скасувати"', () => {
+    test('closes an empty editor at once', async () => {
+      const onCancel = jest.fn();
+      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={onCancel} />);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Скасувати' }));
+
+      expect(onCancel).toHaveBeenCalled();
+    });
+
+    test('asks before dropping what was written, and "Писати далі" keeps it', async () => {
+      const onCancel = jest.fn();
+      await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={onCancel} />);
+      await writePost();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Скасувати' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Писати далі' }));
+
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Текст допису').props.value).toBe('Хто на джаз?');
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Скасувати' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Скасувати допис' }));
+
+      expect(onCancel).toHaveBeenCalled();
+    });
+  });
+
+  test('as a dialog, closes from its "×" like "Скасувати"', async () => {
+    const onCancel = jest.fn();
+    await render(<PostComposer onPublished={() => {}} onAddPlace={() => {}} onCancel={onCancel} dialog />);
+
+    expect(screen.getByRole('header', { name: 'Нове оголошення' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Закрити' }));
+
+    expect(onCancel).toHaveBeenCalled();
   });
 });

@@ -87,6 +87,8 @@ export function VenueMap({ pins, selectedId, user, focused, onPinPress }: VenueM
       style={StyleSheet.absoluteFill}
       initialRegion={regionAround(KYIV_CENTER, CITY_DELTA)}
       minZoomLevel={10}
+      // The app is always light (app.json); the map would follow the phone's dark mode by default.
+      userInterfaceStyle="light"
       mapPadding={{ top: 0, right: 0, left: 0, bottom: selectedId ? VENUE_CARD_HEIGHT : 0 }}
       showsUserLocation={!!user}
       showsMyLocationButton={false}
