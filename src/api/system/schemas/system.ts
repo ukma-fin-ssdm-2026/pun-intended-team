@@ -33,7 +33,7 @@ const AppVersionResponseFields = z.object({
 export const AppVersionResponse = AppVersionResponseFields.meta({
   id: 'AppVersionResponse',
   description: 'Which builds of the phone app may still be used (FR-033)',
-  example: { minimumVersion: '1.2.0' } satisfies AppVersionResponse,
+  example: { minimumVersion: '1.3.0' } satisfies AppVersionResponse,
 });
 
 export type AppVersionResponse = z.infer<typeof AppVersionResponseFields>;

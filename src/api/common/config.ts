@@ -46,7 +46,7 @@ export const serveSwaggerUi = process.env.SWAGGER_UI === 'true' || !isProduction
 
 // The oldest phone app build the API still serves (FR-033); an older one shows "Час оновитися". While the app is in
 // development, the default is the latest release: raise it with each one.
-export const minimumAppVersion = readVersion('MIN_APP_VERSION', '1.2.0');
+export const minimumAppVersion = readVersion('MIN_APP_VERSION', '1.3.0');
 
 // Requests per minute per IP to each public sign-in and code endpoint (SEC-007, TM-08).
 export const authRateLimitPerMinute = readInteger('AUTH_RATE_LIMIT_PER_MINUTE', 20, 1);

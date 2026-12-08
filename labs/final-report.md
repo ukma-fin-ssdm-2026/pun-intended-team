@@ -1,6 +1,6 @@
 # Nearby — Final Report
 
-Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of the code on 5 December 2026: release [1.2.0](../CHANGELOG.md) and the changes after it.
+Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of the code: release [1.3.0](../CHANGELOG.md) of 8 December 2026; the statistics are of 5 December 2026.
 
 ## 1. Overview
 
@@ -94,7 +94,7 @@ All 33 FRs are built and tested; the [RTM](../docs/requirements/rtm.md) gives th
 
 - **Staging:** the web app at [nearbystaging.app](https://nearbystaging.app) and the API at [api.nearbystaging.app](https://api.nearbystaging.app/health), built from the `staging` branch by CI. Services, deploys, nightly backups and the restore steps are in [staging](../docs/operations/staging.md).
 - **Locally:** the API with Docker PostgreSQL, as in the [README](../README.md) ("Running the API" and [Local database](../README.md#local-database)); the client as in the [app README](../app/README.md#getting-started), on the web, in Expo Go or as a development build on a phone.
-- **Releases:** versions 1.0.0, 1.1.0, 1.1.1 and 1.2.0 are tagged `v1.0.0` to `v1.2.0`, and the [Releases page](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/releases) carries their notes from [`CHANGELOG.md`](../CHANGELOG.md), with v1.2.0 as the latest. The changes since 1.2.0 are under Unreleased in the changelog.
+- **Releases:** versions 1.0.0, 1.1.0, 1.1.1, 1.2.0 and 1.3.0 are tagged `v1.0.0` to `v1.3.0`, and the [Releases page](https://github.com/ukma-fin-ssdm-2026/pun-intended-team/releases) carries their notes from [`CHANGELOG.md`](../CHANGELOG.md), with v1.3.0 as the latest.
 
 ## 6. Project Statistics
 
