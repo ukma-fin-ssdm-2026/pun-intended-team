@@ -14,12 +14,12 @@ import { call, type ApiResult } from './public-client';
 
 let request: { session: number; done: Promise<void> } | undefined;
 
-// One request at a time per session, however many screens ask.
+// One request at a time per session, however many screens ask. A loaded list stays while it is read again.
 export function loadMyMatches() {
   const from = matchesSession();
   if (request?.session === from) return request.done;
   const done = (async () => {
-    setMatchesState({ status: 'loading' }, from);
+    if (matchesState().status !== 'loaded') setMatchesState({ status: 'loading' }, from);
     const result = await call(() => apiClient.GET('/api/v1/me/matches'));
     setMatchesState(result.ok ? { status: 'loaded', matches: result.data } : { status: 'error' }, from);
   })().finally(() => {
@@ -27,6 +27,12 @@ export function loadMyMatches() {
   });
   request = { session: from, done };
   return done;
+}
+
+// Read again first: an apply or a round may have proposed the match after the list was loaded.
+export async function freshMatchOf(applicationId: string): Promise<Match | undefined> {
+  await loadMyMatches();
+  return matchesState().matches?.find((match) => match.applicationId === applicationId);
 }
 
 // An answer also moves the applications: a decline returns both to the pool.

@@ -18,7 +18,7 @@ This section and the next describe the target design. The **Status** column says
 
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
-| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 seconds |
+| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | built |
 | CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, checked with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance; checked with 2 instances on 4 December 2026 |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
@@ -89,7 +89,7 @@ REST over HTTPS (TLS 1.2+), described by an **OpenAPI** spec generated from the 
 | `/listings` | user | FR-021, FR-022 | built |
 | `/images` | user; guest for event covers and logos | pictures by id (§2.3) | built |
 | `/reports` | user | FR-025 | built |
-| `/notifications` | user | inbox, polled on app open and every 30–60 seconds while open | built, as `/me/notifications`; the app does not poll (see CMP-01) |
+| `/notifications` | user | inbox, polled on app open and every 30–60 seconds while open | built, as `/me/notifications`; the app reads it every 45 seconds while it is in the foreground |
 | `/admin/*` | administrator | FR-003 (organization verification), FR-026–FR-030 | built |
 
 Catalog reads require a guest or user token (`/auth/guest`); responses are paginated at ≤ 20 items and cover the coming weeks only — see [catalog access](mechanisms/catalog-access.md). Every endpoint but `/health` is rate-limited per guest or account and per IP; each auth endpoint has a stricter per-IP limit, and the place search and lookup a per-account limit of their own.

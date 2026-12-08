@@ -3,17 +3,27 @@
 // Daryna Halytska.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dismissApplication, resumeApplication, withdrawApplication } from '@/api/applications';
+import { freshMatchOf } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
 import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { RoundPanel } from '@/components/matching/round-panel';
 import { RoundsSheet } from '@/components/matching/rounds-sheet';
 import { LeavePoolDialog, SearchMenuSheet } from '@/components/matching/search-menu';
-import { SearchRadar } from '@/components/matching/search-radar';
+import { SearchStars, StarSky, useStarClock } from '@/components/matching/star-orbit';
 import { ACTION_FADE_TOP, actionFadeBottom, BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
 import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
@@ -24,9 +34,11 @@ import { useEventApplication } from '@/hooks/use-applications';
 import { useEvent } from '@/hooks/use-event';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useMyMatches } from '@/hooks/use-matches';
+import { useProfile } from '@/hooks/use-profile';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
 import { openSessions, type Application } from '@/state/applications';
+import { matchHref } from '@/state/matches';
 import { colors, shadows } from '@/styles/tokens';
 
 // The desktop page: 24 px between the title row and the columns, 48 px below them.
@@ -35,6 +47,15 @@ const DESKTOP_BOTTOM = 48;
 
 // The large button's height (button.tsx).
 const BUTTON_HEIGHT = 52;
+
+// "00 Фон / Градієнт". Coming from the instant-match check, which ends full screen with the radar in place, the
+// gradient lifts to this height and the rest of the screen rises in behind it.
+const GRADIENT_HEIGHT = 472;
+const LIFT_DELAY_MS = 200;
+const LIFT_MS = 750;
+const RISE_DELAY_MS = 450;
+const RISE_STEP_MS = 90;
+const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
 
 // What the screen says instead of the search: the cutoff passed without a match (FR-018), or a proposal went
 // unanswered and the search waits for the user's "yes" (matching.md, rule 6).
@@ -77,7 +98,7 @@ function WaitingItem({
 }
 
 export default function CompanySearchScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, entry } = useLocalSearchParams<{ id: string; entry?: string }>();
   const router = useRouter();
   const isDesktop = useIsDesktop();
   // "Ще" opens the 04.1 menu, whose "Вийти з підбору" opens the 04.2 dialog.
@@ -88,6 +109,27 @@ export default function CompanySearchScreen() {
   const { snackbar, show } = useSnackbar();
   const insets = useSafeAreaInsets();
   useStatusBarStyle('light');
+  const reduceMotion = useReducedMotion();
+  const { height: windowHeight } = useWindowDimensions();
+  const lifting = entry === 'pool' && !isDesktop && !reduceMotion;
+  const gradientHeight = useSharedValue(lifting ? windowHeight : GRADIENT_HEIGHT);
+  useEffect(() => {
+    if (lifting)
+      gradientHeight.set(
+        withDelay(LIFT_DELAY_MS, withTiming(GRADIENT_HEIGHT, { duration: LIFT_MS, easing: EASE_OUT })),
+      );
+    // Only the first render decides; the screen keeps its gradient after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const gradientStyle = useAnimatedStyle(() => ({ height: gradientHeight.value }));
+  const rise = (step: number) =>
+    lifting
+      ? FadeInDown.delay(RISE_DELAY_MS + step * RISE_STEP_MS)
+          .duration(500)
+          .easing(EASE_OUT)
+      : undefined;
+  const profile = useProfile().data;
+  const time = useStarClock();
 
   const { application, loaded, reload } = useEventApplication(id);
   const hero = application && stopped[application.status];
@@ -109,6 +151,19 @@ export default function CompanySearchScreen() {
   useEffect(() => {
     if (loaded && !application && !leaving && !dismissing) router.replace({ pathname: '/events/[id]', params: { id } });
   }, [loaded, application, leaving, dismissing, router, id]);
+
+  // A paired application has a proposal or a mutual match to show instead, e.g. after an instant match or a round.
+  const pairedId = application?.status === 'paired' ? application.id : undefined;
+  useEffect(() => {
+    if (!pairedId) return;
+    let left = false;
+    void freshMatchOf(pairedId).then((match) => {
+      if (match && !left) router.replace(matchHref(match));
+    });
+    return () => {
+      left = true;
+    };
+  }, [pairedId, router]);
 
   const leave = async () => {
     if (!application) return;
@@ -161,7 +216,7 @@ export default function CompanySearchScreen() {
           <Icon name={hero.icon} size={48} color={colors.text['on-dark']} />
         </View>
       ) : (
-        <SearchRadar />
+        <SearchStars time={time} interests={profile?.interests ?? []} chipsInPlace={entry === 'pool'} />
       )}
       <View className="items-center gap-2">
         <Text
@@ -250,6 +305,7 @@ export default function CompanySearchScreen() {
         <Stack.Screen options={{ headerShown: false }} />
         <View className="absolute inset-0">
           <CoralGradient preset="screen" />
+          <StarSky time={time} sparse />
         </View>
         <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: DESKTOP_BOTTOM }}>
           <DesktopContainer style={{ gap: DESKTOP_GAP }}>
@@ -281,9 +337,23 @@ export default function CompanySearchScreen() {
     <View className="flex-1 bg-surface-card">
       <ScrollView className="flex-1">
         <Stack.Screen options={{ headerShown: false }} />
-        <View className="absolute left-0 right-0 top-0 h-[472px] overflow-hidden rounded-b-[28px]">
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              overflow: 'hidden',
+              borderBottomLeftRadius: 28,
+              borderBottomRightRadius: 28,
+            },
+            gradientStyle,
+          ]}
+        >
           <CoralGradient preset="search" />
-        </View>
+          <StarSky time={time} sparse />
+        </Animated.View>
         {/* Outside the gradient, whose rounded corners clip. */}
         <View className="absolute left-0 right-0 top-0 h-[472px]">
           <CoralOverscroll preset="search" />
@@ -291,16 +361,22 @@ export default function CompanySearchScreen() {
         {nav}
         <View className="px-5 pb-2 pt-9">{status}</View>
 
-        {roundPanel && <View className="px-5 pt-14">{roundPanel}</View>}
+        {roundPanel && (
+          <Animated.View entering={rise(0)}>
+            <View className="px-5 pt-14">{roundPanel}</View>
+          </Animated.View>
+        )}
 
-        <View
-          className="gap-3 px-5 pt-6"
-          style={{
-            paddingBottom: hero ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32,
-          }}
-        >
-          {waiting}
-        </View>
+        <Animated.View entering={rise(1)}>
+          <View
+            className="gap-3 px-5 pt-6"
+            style={{
+              paddingBottom: hero ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32,
+            }}
+          >
+            {waiting}
+          </View>
+        </Animated.View>
       </ScrollView>
 
       {action && (

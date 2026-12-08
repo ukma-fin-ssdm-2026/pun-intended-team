@@ -1,13 +1,11 @@
 // Written with the help of Claude
 // AI Usage: Метчі tab from the Figma "Т2 Метчі" and "Т2.1 · порожньо" frames, on the user's applications and matches;
 // reviewed by Daryna Halytska.
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, type ReactNode } from 'react';
+import { useRouter } from 'expo-router';
+import { type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { loadMyApplications } from '@/api/applications';
-import { loadMyMatches } from '@/api/matches';
 import { Button } from '@/components/ui/button';
 import { CardGrid } from '@/components/desktop/card-grid';
 import { DesktopContainer } from '@/components/desktop/page-layout';
@@ -19,13 +17,13 @@ import { BAR_HEIGHT, tabBarSafeArea } from '@/components/ui/tab-bar-shape';
 import { formatEventDate, formatShortDay } from '@/dates';
 import { useMyApplications } from '@/hooks/use-applications';
 import { useEvent } from '@/hooks/use-event';
+import { useMatchingRefresh } from '@/hooks/use-matching-refresh';
 import { useMyMatches } from '@/hooks/use-matches';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
 import { matchingPhase, openSessions, type Application } from '@/state/applications';
 import { matchHref, type Match } from '@/state/matches';
-import { useSession } from '@/state/session';
 import { colors, shadows } from '@/styles/tokens';
 
 // "01 Шапка": top padding 64 in the iPhone 14 frame (17 px below its status bar), 52 at the bottom, of which the list
@@ -224,18 +222,9 @@ export default function MatchesScreen() {
   const insets = useSafeAreaInsets();
   const { applications, loading, error, reload } = useMyApplications();
   const { matches } = useMyMatches();
-  const { signedIn, isGuest } = useSession();
   const isDesktop = useIsDesktop();
-  const enabled = signedIn && !isGuest;
   useStatusBarStyle('light');
-  // A round may have proposed a match since the tab was last open; the loads share a request already in flight.
-  useFocusEffect(
-    useCallback(() => {
-      if (!enabled) return;
-      void loadMyApplications();
-      void loadMyMatches();
-    }, [enabled]),
-  );
+  useMatchingRefresh();
 
   // The desktop header replaces the tab bar, so nothing needs to clear it.
   const tabBarSpace = isDesktop ? 0 : BAR_HEIGHT + tabBarSafeArea(insets.bottom);

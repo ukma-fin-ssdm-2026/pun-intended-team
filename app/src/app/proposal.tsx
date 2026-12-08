@@ -10,6 +10,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,6 +57,11 @@ const MESSAGE_DELAY_MS = 50;
 const MESSAGE_MS = 300;
 const STATUS_MS = 1800;
 const SLIDE_PAST_EDGE = 40;
+// On opening, the card rises into place and the controls follow it.
+const CARD_RISE = 160;
+const CARD_DELAY_MS = 120;
+const CONTROLS_DELAY_MS = 380;
+const RISE_SPRING = { damping: 16, stiffness: 130, mass: 0.9 };
 
 type Answer = 'accepted' | 'declined';
 
@@ -99,6 +105,8 @@ export default function ProposalScreen() {
   const profileX = useSharedValue(0);
   const controlsOpacity = useSharedValue(1);
   const messageOpacity = useSharedValue(0);
+  const cardIn = useSharedValue(reduceMotion ? 1 : 0);
+  const controlsIn = useSharedValue(reduceMotion ? 1 : 0);
 
   const day = match?.days[0]?.startsAt;
   const title = event?.title;
@@ -115,6 +123,19 @@ export default function ProposalScreen() {
   useEffect(() => {
     if (loaded && !match) router.dismissTo('/matches');
   }, [loaded, match, router]);
+
+  // The other user accepted after this one, while the screen was open: the contacts are next, as after an answer here.
+  const mutualId = !answer && !sending && listed?.status === 'mutual' ? listed.id : undefined;
+  useEffect(() => {
+    if (mutualId) router.replace({ pathname: '/mutual', params: { id: mutualId } });
+  }, [mutualId, router]);
+
+  const shown = !!match;
+  useEffect(() => {
+    if (!shown || reduceMotion) return;
+    cardIn.set(withDelay(CARD_DELAY_MS, withSpring(1, RISE_SPRING)));
+    controlsIn.set(withDelay(CONTROLS_DELAY_MS, withSpring(1, RISE_SPRING)));
+  }, [shown, reduceMotion, cardIn, controlsIn]);
 
   useEffect(() => {
     if (!answer) return;
@@ -162,7 +183,14 @@ export default function ProposalScreen() {
   };
 
   const profileStyle = useAnimatedStyle(() => ({ transform: [{ translateX: profileX.value }] }));
-  const controlsStyle = useAnimatedStyle(() => ({ opacity: controlsOpacity.value }));
+  const cardInStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, cardIn.value * 2),
+    transform: [{ translateY: (1 - cardIn.value) * CARD_RISE }, { scale: 0.94 + 0.06 * cardIn.value }],
+  }));
+  const controlsStyle = useAnimatedStyle(() => ({
+    opacity: controlsOpacity.value * Math.min(1, controlsIn.value * 1.5),
+    transform: [{ translateY: (1 - controlsIn.value) * 32 }],
+  }));
   const messageStyle = useAnimatedStyle(() => ({ opacity: messageOpacity.value }));
 
   if (!match) {
@@ -219,7 +247,9 @@ export default function ProposalScreen() {
           className="flex-1 px-5 pt-2.5"
           style={{ paddingBottom: actionsBottom + ACTIONS_HEIGHT + NOTE_GAP + NOTE_HEIGHT + LIST_GAP }}
         >
-          <ProposalCard match={match} ownInterestIds={ownInterestIds} event={event} />
+          <Animated.View style={[{ flex: 1 }, cardInStyle]}>
+            <ProposalCard match={match} ownInterestIds={ownInterestIds} event={event} />
+          </Animated.View>
         </View>
       </Animated.View>
 

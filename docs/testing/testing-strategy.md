@@ -18,7 +18,7 @@ Counted on 5 December 2026: the `tests` total that `node --test` prints for each
 
 Unit tests cover the event catalog and its window (FR-006, FR-007, FR-009 to FR-011), registration with a phone code, sign-in with a password or Google and its lockout (FR-001, FR-005, SAFE-001, SEC-007, SEC-008), listings (FR-021), profiles (FR-002), reports and bans (FR-025, FR-027), notifications and their texts (FR-023), Kyiv dates and ages, the match score, the pairing of a matching round, and the auth adapters: key files, code hashes and access tokens (SEC-005). They take what HTTP cannot set up reliably: time limits, races and data errors. Integration tests send valid and invalid requests to the endpoints, including the token cases of SEC-005; most of the API is validation and permissions, visible only over HTTP. The `match` algorithm, which pairs one round of matching (FR-017, FR-020, FUNC-001, FUNC-002), is built and was written test-first ([test plan](../validation/test-plan.md#tests-as-a-specification-for-an-agent-match)); the matching rounds, proposals, answers, expiry and the contact reveal around it are built and tested too (TC-88 to TC-92, TC-95 to TC-98, TC-107 to TC-112).
 
-Tools: `node:test`, MCR (monocart-coverage-reports), fast-check, Docker PostgreSQL, Jest with jest-expo and React Native Testing Library for the app, k6 (TC-10, run locally so far, see the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-local-run)). Planned: Stryker, Maestro or Detox for the Expo client.
+Tools: `node:test`, MCR (monocart-coverage-reports), fast-check, Docker PostgreSQL, Jest with jest-expo and React Native Testing Library for the app, k6 (TC-10, run on staging, see the [test plan](../validation/test-plan.md#executable-non-functional-test-tc-10-on-staging)). Planned: Stryker, Maestro or Detox for the Expo client.
 
 ## Coverage
 
@@ -46,7 +46,7 @@ Not covered, and why:
 
 ## Performance, Security and Property-Based Testing
 
-- **Performance:** k6 for PERF-001 (500 sessions, p95 ≤ 1 s), run locally so far; the staging run and a matching scenario for PERF-003 are planned.
+- **Performance:** k6 for PERF-001 (500 sessions, p95 ≤ 1 s), run on staging; a matching scenario for PERF-003 is planned.
 - **Security:** `npm audit` runs in CI (SEC-006); gitleaks runs on every commit and GitHub secret scanning on every push (SEC-003); the integration tests check access in every match state (SEC-001).
 - **Property-based:** fast-check checks the sign-in lockout (see Bonuses), the crop of an uploaded picture, and `match(pool, exclusions, seed)`: no user is paired twice in a round, with themselves or with an excluded user (FUNC-002).
 

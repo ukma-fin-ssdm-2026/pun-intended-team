@@ -104,7 +104,7 @@ The SA-01 finding concerned the stub `sessions[accessToken]` lookup, which answe
 
 - **Notifications:** the sender of `event_reminder`.
 - **Expo client:** О4's notification switches, once the API stores them.
-- **Load test on staging:** the k6 scenario of PERF-001 at 500 concurrent sessions against staging.
+- **Load on staging:** the k6 scenario of PERF-001 fails at 500 concurrent sessions, since the API serves about 152 requests a second; it passes at 100.
 
 ## AI Usage Note
 
