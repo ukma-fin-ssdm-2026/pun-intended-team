@@ -13,6 +13,7 @@ import { applyToEvent, changeAnswers, type ApplicationAnswers } from '@/api/appl
 import { failureSnackbar } from '@/auth/messages';
 import { GuestDialog } from '@/components/guest-dialog';
 import { PointPickerMap } from '@/components/map/point-picker-map';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { CompanyRequestSheet } from '@/components/matching/company-request-sheet';
 import { DayPickerSheet } from '@/components/matching/day-picker-sheet';
 import { actionBarReach, MatchActionBar } from '@/components/matching/match-action-bar';
@@ -24,6 +25,7 @@ import { Glass } from '@/components/ui/glass';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { PriceBadge } from '@/components/ui/overlay-badge';
 import { Snackbar, useSnackbar, type SnackbarContent } from '@/components/ui/snackbar';
+import { StickyAside } from '@/components/ui/sticky-aside';
 import { eventSessions, formatEventDay, formatShortDay, formatTimeRange, kyivDay, pickableSessions } from '@/dates';
 import { useEventApplication } from '@/hooks/use-applications';
 import { useApplicationMatch } from '@/hooks/use-matches';
@@ -39,7 +41,7 @@ import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { COVER_BLUR, useStretchyCover } from '@/hooks/use-stretchy-cover';
 import { matchHref } from '@/state/matches';
 import { useSession } from '@/state/session';
-import { colors, desktop, shadows } from '@/styles/tokens';
+import { colors, shadows } from '@/styles/tokens';
 import { textPreview } from '@/text-preview';
 
 // "01.1 Верхні дії" sits at y=56 in the iPhone 14 frame, 9 px below its 47 px status bar. A taller status bar keeps that
@@ -59,6 +61,12 @@ const GAP_ABOVE_ACTION = 28;
 // Longer descriptions are cut at the last word within 105 characters and end with "… Читати далі", which gives the
 // Figma text for the jazz evening.
 const DESCRIPTION_PREVIEW = 105;
+// The desktop page: the cover at the phone's 390:200 in the main column, a longer preview of the description, 32 px
+// above the columns and 48 px under them.
+const DESKTOP_COVER_RATIO = 390 / 200;
+const DESKTOP_DESCRIPTION_PREVIEW = 600;
+const DESKTOP_TOP = 32;
+const DESKTOP_BOTTOM = 48;
 
 // Figma's first choice on 03: company for the evening, then a walk and coffee, with anyone of any age. The profile's
 // format replaces the first.
@@ -269,7 +277,7 @@ export default function EventScreen() {
   // Organization events have no provider page.
   const sourceUrl = event.sourceUrl;
   const price = priceLabel(event.priceMin, event.priceMax);
-  const cut = textPreview(event.description, DESCRIPTION_PREVIEW);
+  const cut = textPreview(event.description, isDesktop ? DESKTOP_DESCRIPTION_PREVIEW : DESCRIPTION_PREVIEW);
   const short = expanded ? undefined : cut;
   const actionsTop = Math.max(TOP_ACTIONS_Y, insets.top + GAP_BELOW_STATUS_BAR);
   const sheetStop = actionsTop + GLASS_BUTTON_SIZE + SHEET_GAP_BELOW_ACTIONS;
@@ -365,7 +373,7 @@ export default function EventScreen() {
     <>
       <View className="gap-2">
         <Text className="font-inter-semibold text-title text-text-primary">Про подію</Text>
-        <Text className="font-inter text-caption leading-5 text-text-secondary">
+        <Text className={`font-inter text-text-secondary ${isDesktop ? 'text-body' : 'text-caption leading-5'}`}>
           {short ? `${short}… ` : event.description}
           {short && (
             <Text accessibilityRole="button" className="text-brand-coral" onPress={() => setExpanded(true)}>
@@ -486,42 +494,47 @@ export default function EventScreen() {
     </>
   );
 
-  // D02, with D02.1 (already searching) and D02.2 (guest) through the same button and dialogs.
+  // D02, with D02.1 (already searching) and D02.2 (guest) through the same button and dialogs: the event in the main
+  // column, its place, day and the main button in the aside, which stays in view.
   if (isDesktop) {
     return (
       <View className="flex-1 bg-surface-background">
         <ScrollView>
-          <View
-            className="w-full gap-6 self-center px-[120px] pb-24 pt-7"
-            style={{ maxWidth: desktop.contentWidth + 240 }}
-          >
-            <View className="h-[420px] overflow-hidden rounded-[28px]">
-              <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
-                <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
-              </BlurTargetView>
-              <View className="absolute right-4 top-4 flex-row items-center gap-2">
-                {price ? <PriceBadge price={price} blurTarget={coverRef} /> : null}
-                <GlassButton
-                  icon="heart"
-                  label="В обране"
-                  active={favorites.isFavorite(id)}
-                  onPress={() => void favorites.toggle(event)}
-                  blurTarget={coverRef}
-                />
-              </View>
-            </View>
-            <View className="flex-row items-start gap-10">
-              <View className="flex-1 gap-6">
-                {titleBlock}
-                {aboutBlock}
-                {mapBlock}
-              </View>
-              <View className="w-[420px] gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
-                {detailsBlock}
-                <Button label={actionLabel} variant="dark" onPress={onAction} />
-              </View>
-            </View>
-          </View>
+          <DesktopContainer style={{ paddingTop: DESKTOP_TOP, paddingBottom: DESKTOP_BOTTOM }}>
+            <DesktopSplit
+              align="stretch"
+              main={
+                <View className="gap-6">
+                  <View className="overflow-hidden rounded-[28px]" style={{ aspectRatio: DESKTOP_COVER_RATIO }}>
+                    <BlurTargetView ref={coverRef} style={StyleSheet.absoluteFill}>
+                      <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+                    </BlurTargetView>
+                    <View className="absolute right-4 top-4 flex-row items-center gap-2">
+                      {price ? <PriceBadge price={price} blurTarget={coverRef} /> : null}
+                      <GlassButton
+                        icon="heart"
+                        label="В обране"
+                        active={favorites.isFavorite(id)}
+                        onPress={() => void favorites.toggle(event)}
+                        blurTarget={coverRef}
+                      />
+                    </View>
+                  </View>
+                  {titleBlock}
+                  {aboutBlock}
+                  {mapBlock}
+                </View>
+              }
+              aside={
+                <StickyAside>
+                  <View className="gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
+                    {detailsBlock}
+                    {!matchingOff && <Button label={actionLabel} variant="dark" onPress={onAction} />}
+                  </View>
+                </StickyAside>
+              }
+            />
+          </DesktopContainer>
         </ScrollView>
         {overlays}
       </View>
