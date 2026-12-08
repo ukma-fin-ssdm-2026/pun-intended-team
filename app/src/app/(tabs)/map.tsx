@@ -35,8 +35,16 @@ const CARD_GAP_ABOVE_BAR = 26;
 // Figma DROP_SHADOW values (radius as the CSS blur).
 const SEARCH_SHADOW = '0px 4px 14px rgba(0, 0, 0, 0.08)';
 const CARD_SHADOW = '0px -4px 20px rgba(0, 0, 0, 0.08)';
-// Figma shows two events; more scroll inside the card.
+// Figma shows two events; more scroll inside the card. The desktop column scrolls as a whole, so it shows them all.
 const EVENT_LIST_MAX_HEIGHT = 200;
+
+function VenueTile() {
+  return (
+    <View className="size-11 items-center justify-center rounded-[14px] bg-brand-coral">
+      <Icon name="pin" size={22} color={colors.text['on-dark']} />
+    </View>
+  );
+}
 
 // FR-012: the user's location centres the map; without permission the map shows the whole city.
 function useUserLocation(): MapPoint | undefined {
@@ -127,9 +135,7 @@ export default function MapScreen() {
   const venueBlock = selected && (
     <>
       <View className="flex-row items-center gap-3">
-        <View className="size-11 items-center justify-center rounded-[14px] bg-brand-coral">
-          <Icon name="pin" size={22} color={colors.text['on-dark']} />
-        </View>
+        <VenueTile />
         <View className="flex-1 gap-0.5">
           <Text className="font-inter-semibold text-title text-text-primary">{selected.venue.name}</Text>
           <Text className="font-inter text-caption text-text-secondary">{selected.venue.address}</Text>
@@ -146,7 +152,7 @@ export default function MapScreen() {
       </View>
       <ScrollView
         className="rounded-[20px] bg-surface-background px-3 py-1"
-        style={{ maxHeight: EVENT_LIST_MAX_HEIGHT }}
+        style={isDesktop ? undefined : { maxHeight: EVENT_LIST_MAX_HEIGHT }}
       >
         {cardEvents ? (
           cardEvents.map((event, index) => (
@@ -215,8 +221,36 @@ export default function MapScreen() {
     />
   );
 
-  // DТ1: the search, the filters and the chosen venue in a 440 px column on the left, the map beside it.
+  // DТ1: the search, the filters and the chosen venue in a 440 px column on the left, the map beside it. With no venue
+  // chosen the column lists the venues on the map; a row selects its pin and zooms in on it.
   if (isDesktop) {
+    const venueList = venues.length > 0 && (
+      <View className="gap-1">
+        <Text className="pb-2 font-inter-medium text-label text-text-secondary">Заклади</Text>
+        {venues.map(({ venue, events: atVenue }) => (
+          <Pressable
+            key={venue.id}
+            accessibilityRole="button"
+            onPress={() => {
+              setSelectedId(venue.id);
+              setFocusedId(venue.id);
+            }}
+            className="-mx-2 flex-row items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-background"
+          >
+            <VenueTile />
+            <View className="flex-1 gap-0.5">
+              <Text numberOfLines={1} className="font-inter-medium text-body text-text-primary">
+                {venue.name}
+              </Text>
+              <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
+                {venue.address}
+              </Text>
+            </View>
+            <Text className="font-inter-medium text-label text-brand-coral">{eventsLabel(atVenue.length)}</Text>
+          </Pressable>
+        ))}
+      </View>
+    );
     return (
       <View className="flex-1 flex-row bg-surface-card">
         <ScrollView className="w-[440px] grow-0" contentContainerClassName="gap-5 p-5">
@@ -231,7 +265,9 @@ export default function MapScreen() {
               <Text className="font-inter-medium text-label text-text-secondary">Обраний заклад</Text>
               {venueBlock}
             </View>
-          ) : null}
+          ) : (
+            venueList
+          )}
         </ScrollView>
         <View className="flex-1 bg-[#ECECE7]">
           <VenueMap
