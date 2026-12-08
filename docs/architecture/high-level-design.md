@@ -18,7 +18,7 @@ This section and the next describe the target design. The **Status** column says
 
 | ID | Component | Responsibility | Status |
 |---|---|---|---|
-| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | partial — map, profile draft and unsupported-version notice built; the inbox is read when the catalog or the inbox opens, not polled every 30–60 seconds |
+| CMP-01 | Client (Expo — iOS / Android / web) | UI, local draft state (FR-004), map (FR-012), inbox polling, unsupported-version notice (FR-033). Holds no business rules. | built |
 | CMP-02 | Main server (NestJS) | All user requests and all core background work: auth, profiles, catalog, matching, notifications, moderation, admin. Stateless: 1 instance at launch, scales horizontally (FLEX-002, checked with 2 instances behind a proxy). | partial — some modules and jobs are not complete, see 2.1 and I3; runs as 1 instance; checked with 2 instances on 4 December 2026 |
 | CMP-03 | Event import service (NestJS) | Periodic import from external providers (FR-008), normalization, skip-and-log (FR-015), staleness marking (FR-014, REL-003). One adapter per provider (FLEX-003). | built |
 | CMP-04 | PostgreSQL | Single source of truth, including the job queue (ADR-002). | built |
@@ -89,7 +89,7 @@ REST over HTTPS (TLS 1.2+), described by an **OpenAPI** spec generated from the 
 | `/listings` | user | FR-021, FR-022 | built |
 | `/images` | user; guest for event covers and logos | pictures by id (§2.3) | built |
 | `/reports` | user | FR-025 | built |
-| `/notifications` | user | inbox, polled on app open and every 30–60 seconds while open | built, as `/me/notifications`; the app does not poll (see CMP-01) |
+| `/notifications` | user | inbox, polled on app open and every 30–60 seconds while open | built, as `/me/notifications`; the app reads it every 45 seconds while it is in the foreground |
 | `/admin/*` | administrator | FR-003 (organization verification), FR-026–FR-030 | built |
 
 Catalog reads require a guest or user token (`/auth/guest`); responses are paginated at ≤ 20 items and cover the coming weeks only — see [catalog access](mechanisms/catalog-access.md). Every endpoint but `/health` is rate-limited per guest or account and per IP; each auth endpoint has a stricter per-IP limit, and the place search and lookup a per-account limit of their own.
@@ -102,6 +102,7 @@ Modules call each other only through their exported NestJS services and never re
 - `notifications.sendCode(contact, code)` — synchronous, the only direct send (SEC-008)
 - `moderation.exclusionsFor(userIds, tx)` — of a pool, the pairs where one reported the other, whatever came of the report, and the banned users, for FR-020: matching leaves them out of its pool, and listing-requests hides a request between them
 - `catalog.getByIds(sessionIds)` — start, cutoff and status of sessions, for rounds and proposals
+- `catalog.verifiedAmong(accountIds)` — the verified organizations among some accounts, for FR-003: matching refuses their applications and leaves them out of its pool
 
 ### I3 — Job Catalogue (pg-boss, in CMP-04)
 
@@ -121,7 +122,7 @@ A job is enqueued in the same transaction as the change that causes it. Every ha
 | `audit.record` | identity (sign-ins, passwords), catalog (categories), matching (contact reveal) | moderation | actor, action, target, result, IP address (sign-ins and passwords), `once` | immediate, after the action — moderation writes the AuditLog row, dated when the job was enqueued; with `once`, only if the log has none for this actor, action and target (SEC-004) | built |
 | `import.run` | schedule | CMP-03 | `providerId` | daily at 02:00 UTC, one schedule per provider; never retried, and no run within 20 hours of the provider's last ([ADR-006](decisions/ADR-006.md), decision 11) | built |
 | `moderation.retention` | schedule | moderation | — | daily at 03:30 UTC — deletes audit records older than 90 days (SEC-004, OQ-002) | built |
-| `identity.retention` | schedule | identity | — | daily — expired or revoked tokens, used or expired codes (SEC-005, SEC-008) | not built |
+| `identity.retention` | schedule | identity | — | daily at 03:45 UTC — deletes expired or revoked sessions with their device tokens, and codes sent over 24 hours ago, once no limit counts them (SEC-005, SEC-008) | built |
 
 `event.changed` is the only job crossing from CMP-03 to CMP-02: import publishes a fact, the main server decides what it means.
 

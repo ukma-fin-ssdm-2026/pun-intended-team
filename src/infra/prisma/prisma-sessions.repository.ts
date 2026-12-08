@@ -41,6 +41,13 @@ export class PrismaSessionsRepository implements SessionsRepository {
       data: { revokedAt },
     });
   }
+
+  async deleteEnded(now: Date): Promise<number> {
+    const { count } = await this.prisma.refreshToken.deleteMany({
+      where: { OR: [{ expiresAt: { lt: now } }, { revokedAt: { lt: now } }] },
+    });
+    return count;
+  }
 }
 
 function toSession({

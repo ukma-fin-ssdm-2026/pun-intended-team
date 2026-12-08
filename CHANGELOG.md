@@ -6,6 +6,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 
 ### Added
 
+- Organization accounts stay out of matching: a verified organization cannot ask for a match (`422 ORGANIZATION_CANNOT_APPLY`) and does not see «Знайти метч», and one verified after it applied is never proposed.
 - Rate limits on every endpoint but `/health`: 100 requests a minute per guest or account and 1000 per IP address, answered with `429 RATE_LIMITED` and `Retry-After`; the app says «Забагато запитів» and to try again in a minute.
 - Matching after the last round: a user who asks for a match close to the event, or comes back after a decline, gets a proposal at once if someone suitable is still waiting. A user still without a match at the cutoff is told so and can pick another event or post a listing.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
@@ -24,6 +25,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - An outdated app build or an unsupported browser shows a notice to update.
 - A layout for desktop browsers, with the onboarding as a landing page.
 - Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
+- The app checks for new notifications every 45 seconds while it is open.
 
 ### Fixed
 

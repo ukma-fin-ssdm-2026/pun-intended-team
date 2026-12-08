@@ -103,8 +103,10 @@ export function Button({ label, onPress, variant = 'primary', size = 'lg', disab
             className={`flex-row items-center justify-center overflow-hidden ${sizes.container} ${state}`}
             style={[{ boxShadow: shadow }, style]}
           >
+            {/* Not the click target: it is removed on press, and a browser sends no click when the element the press
+                started on is gone, so onPress would not fire. */}
             {hovered && !pressed && !inactive && (
-              <View className="absolute inset-0" style={{ backgroundColor: look.hoverOverlay }} />
+              <View pointerEvents="none" className="absolute inset-0" style={{ backgroundColor: look.hoverOverlay }} />
             )}
             {/* While loading, the label keeps the button's width and the spinner is drawn over it, as in Figma. */}
             {leading && <View className={`mr-3 ${loading ? 'opacity-0' : ''}`}>{leading}</View>}

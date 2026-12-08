@@ -39,6 +39,7 @@ Users apply to an **event session**. Matching runs in **scheduled rounds** ancho
     - The other user of a cancelled proposal gets `not_a_match`, as after a decline, and of a mutual match with a day ahead `match_cancelled` ([notifications](notifications.md)); neither names the ban. The dedupe key names the match and the user, so a repeated job tells no one twice.
     - The users returned to the pool are matched in open mode or end with no match, as after a decline (rule 3).
     - The ban itself, the end of the sessions, the listings marked `removed`, the organization's verification revoked and its events cancelled (rule 10) are moderation's part, not matching's.
+12. **Organizations** — organization accounts do not take part in matching (FR-003). A verified organization that applies gets `422 ORGANIZATION_CANNOT_APPLY`. An account verified after it applied keeps its application, but every pool read leaves it out as it leaves out a banned user, so it is never proposed; at the cutoff the application ends as `no_match` (rule 3). A pending or rejected request is not an organization yet, so that account applies as anyone else.
 
 ## Policy (Tunable, Not Architecture)
 
