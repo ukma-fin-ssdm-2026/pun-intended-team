@@ -1,6 +1,6 @@
 # Nearby — Final Report
 
-Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of the code: release [1.3.0](../CHANGELOG.md) of 8 December 2026; the statistics are of 5 December 2026.
+Team **Pun Intended**, Software Systems Design and Modeling, NaUKMA, autumn 2026. State of the code: release [1.3.0](../CHANGELOG.md) of 8 December 2026; the test and coverage numbers are of 5 December 2026.
 
 ## 1. Overview
 
@@ -81,11 +81,12 @@ Built end to end (API, app and tests); the FR status comes from the [RTM](../doc
 - **Profiles:** setup in steps, editing, photo and cover, interests and contacts, and a draft kept while the profile is in progress (FR-002, FR-004).
 - **Catalog:** events for guests and users, filters by several categories, date, distance and price, the event page, events saved to the account, and a map with a pin per venue (FR-006, FR-007, FR-012, FR-013).
 - **Event import:** ArtWizard and Karabas every night; records that cannot be mapped are skipped, and a failed run leaves the catalog as it was with «Оновлено …» (FR-008, FR-014, FR-015).
-- **Organizations:** a request with verification by an administrator, then events and venues of their own, with editing and cancelling; applicants are told of a change (FR-009 to FR-011).
+- **Organizations:** a request with verification by an administrator, then events and venues of their own, with editing and cancelling; applicants are told of a change. An organization is an account of its own and stays out of matching (FR-003, FR-009 to FR-011).
 - **Matching:** asking for company at an event, an instant match or scheduled rounds, proposals that both answer, contacts after two acceptances with a safety notice, withdrawing, matching after the last round, and proposals that expire unanswered, with a strike for whoever did not answer and a paused search they can resume (FR-016 to FR-020, FR-031, FR-032).
 - **Listings:** posting and browsing "looking for company" listings (FR-021, FR-022).
 - **Moderation and administration:** reports on users and listings grouped into cases; bans, which also end the user's applications and matches, take their listings out of the feed and cancel their organization's events; removed listings, categories, statistics, organization requests, a backups page and an audit log (FR-025 to FR-030, SEC-004).
-- **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a proposal that ended unanswered, a match cancelled by a ban, a received report, an event change, a request to join a listing and no match found (FR-023). Every text is kept in one server file.
+- **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a proposal that ended unanswered, a match cancelled by a ban, a received report, an event change, a request to join a listing, no match found and a reminder 3 hours before the event (FR-023, FR-024). The inbox refreshes while the app is open, and every text is kept in one server file.
+- **Web:** the same app in a browser, with a layout for desktop screens. Organizations and administrators work in panels of their own on the web.
 - **Compatibility:** a notice in browsers too old for the app and on outdated builds (FR-033).
 
 All 33 FRs are built and tested; the [RTM](../docs/requirements/rtm.md) gives the tests of each.
@@ -108,19 +109,19 @@ All 33 FRs are built and tested; the [RTM](../docs/requirements/rtm.md) gives th
 | SonarCloud, Lab 8 | Security rating C → A (6 → 0 security issues); Reliability issues 9 → 3; duplicated lines 1.3% → 0.5%; technical debt 180 → 60 min | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
 | SonarCloud, 3 Dec 2026 | Quality Gate passed; 0 bugs, 0 vulnerabilities and 0 hotspots (Reliability A, Security A); 14 code smells, 183 min of debt; 0.1% duplicated lines over 99,319 lines of code; 5 of the 14 open issues fixed since | [SonarCloud report](../docs/refactoring/sonarcloud-report.md) |
 | DORA, 20.10–09.11.2026 | 27 deployments a week; lead time median 5 h 23 min (mean 30 h 10 min); change fail rate 6.9%; recovery median 1 h 11 min | [DORA summary](../docs/ci-cd/dora-summary.md) |
-| Merged pull requests | 283 into `main` by 5 December 2026, and 7 more open: 266 by the four members, 16 from Dependabot, 1 more that added self-hosted runners | Pull requests on GitHub |
+| Merged pull requests | 307 into `main` by 8 December 2026, and 2 more open: 290 by the four members, 16 from Dependabot, 1 more that added self-hosted runners | Pull requests on GitHub |
 
 ## 7. Contributions
 
 Each member reviewed the others' pull requests. Their main areas:
 
-**Viktoriia Baran** — the backend core and its security. Built authentication with JWT tokens and the sign-in lockout, then SMS registration, the audit log and the unsupported-version notice. Built matching, from applications to rounds and latecomers, then match notifications, proposal expiry with strikes and what a ban does to matches, listings and events. Also built photo uploads, organization venues, profile drafts, and staging with its image publishing; checked the API with two instances. Ran the releases and wrote the unit test suite of Lab 6.
+**Viktoriia Baran** — the backend core and its security, and much of the web app. Built authentication with JWT tokens and the sign-in lockout, then SMS registration, the audit log and the unsupported-version notice. Built matching, from applications to rounds and latecomers, then match notifications, proposal expiry with strikes and what a ban does to matches, listings and events. Also built photo uploads, organization venues, profile drafts and the inbox refresh. On the web: the organization and admin panels, and a desktop layout for the whole app. Set up staging with its image publishing, checked the API with two instances, and ran the load test and the first-render measurement on staging. Ran the releases, up to 1.3.0, and wrote the unit test suite of Lab 6.
 
 **Daryna Halytska** — the Expo client and the event import. Started the client and its UI kit from the Figma design, imported real events from ArtWizard and Karabas, and made the web version. Built the catalog filters by several categories, distance and price, replaced the remaining mock data in the app, and handled event changes in matching. Wrote the testing strategy, the test plan table, the k6 test and the reliability report, fixed reliability findings, rate-limited the place search and ran the usability session. Kept the README and its links up to date.
 
-**Oleh Moshenskyi** — requirements, the API's first modules and quality checks. Owned the FRs and the requirements-to-components mapping, the profiles API and the first event import with its separate process. Built listing reports, organization verification and the real map, and the reliability tests and their CI jobs. Led the debugging challenge, the review log and the Lab 8 refactorings. In the final weeks: rate limits on every endpoint, the app's tests in CI, the inbox texts of event changes, the RTM status, the NFR verification table, the refreshed SonarCloud report and the first draft of this report.
+**Oleh Moshenskyi** — requirements, the API's first modules and quality checks. Owned the FRs and the requirements-to-components mapping, the profiles API and the first event import with its separate process. Built listing reports, organization verification and the real map, and the reliability tests and their CI jobs. Led the debugging challenge, the review log and the Lab 8 refactorings. Also added rate limits on every endpoint, kept organization accounts out of matching, ran the app's tests in CI and wrote the inbox texts of event changes. On the docs side: the status of every FR in the RTM, the NFR verification table, the refreshed SonarCloud report and the first draft of this report.
 
-**Vladyslav Redchuk** — the database and the pipeline. Set up PostgreSQL and the Prisma schema, the database constraints, roles and grants. Moved the stubs to PostgreSQL and built the catalog API, the job queue, notification delivery to the inbox and by push, and saved events on the account. In CI: the tests, the coverage gate, gitleaks, the app's pre-commit checks, and GitHub secret scanning with push protection. Ran SonarCloud and fixed its findings, reviewed an AI-generated pull request for Lab 7, organized the DORA summary and added the flaky-test search.
+**Vladyslav Redchuk** — the database and the pipeline. Set up PostgreSQL and the Prisma schema, the database constraints, roles and grants. Moved the stubs to PostgreSQL and built the catalog API, the job queue, notification delivery to the inbox and by push, saved events on the account and the reminder 3 hours before an event. Added a daily cleanup of ended sessions and old codes. In CI: the tests, the coverage gate, gitleaks, the app's pre-commit checks, and GitHub secret scanning with push protection. Ran SonarCloud and fixed its findings, reviewed an AI-generated pull request for Lab 7, organized the DORA summary and added the flaky-test search. Also wrote the ASVS Level 1 checklist and set up the uptime monitor on staging.
 
 ## 8. How the Team Used AI
 
@@ -134,9 +135,10 @@ The team used Claude Code for most of the code and documentation, under the rule
 
 ## 9. Next Steps
 
-- Measure what is not measured yet: the load test on staging, the catalog's first render, the other four participants of the usability session, a smoke pass on every supported device and browser, a restore drill and an uptime monitor.
-- Security: an ASVS Level 1 checklist, `npm audit` for the app in CI, and a cleanup of expired tokens and codes.
-- Notifications: pushes on iOS, which need a paid Apple Developer account, and an inbox that refreshes while it is open.
+- Speed up the catalog. On staging it passes the load test at 100 sessions but not at 500 (p95 2.76 s against 1 s), and its first render takes up to 3.7 s against 1 s, held back by a fixed skeleton delay and the fonts.
+- Measure what is not measured yet: the last two participants of the usability session, a smoke pass on every supported device and browser, a restore drill and a full month of uptime.
+- Security: agree on the five open ASVS Level 1 items, and add `npm audit` for the app to CI.
+- Notifications: pushes on iOS, which need a paid Apple Developer account.
 
 ## AI Usage Note
 
