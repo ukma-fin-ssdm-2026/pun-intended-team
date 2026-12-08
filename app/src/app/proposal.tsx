@@ -108,6 +108,8 @@ export default function ProposalScreen() {
   const toMatches = () => router.dismissTo('/matches');
   const waitingNote = match && !answer ? waitingNotes[match.status] : undefined;
   const canAnswer = match?.status === 'proposed' && !answer;
+  // The second acceptance: the contacts page says it is mutual, so the screen goes there as soon as the profile is gone.
+  const toMutual = next !== '/matches';
 
   // A match that is no longer listed, e.g. declined on another device, has nothing to show.
   useEffect(() => {
@@ -124,18 +126,19 @@ export default function ProposalScreen() {
       }),
     );
     controlsOpacity.set(withTiming(0, { duration: duration(SLIDE_MS), easing: EASE_IN_OUT }));
+    if (toMutual) {
+      const timer = setTimeout(() => router.replace(next), SLIDE_MS);
+      return () => clearTimeout(timer);
+    }
     messageOpacity.set(
       withDelay(
         duration(SLIDE_MS + MESSAGE_DELAY_MS),
         withTiming(1, { duration: duration(MESSAGE_MS), easing: EASE_IN_OUT }),
       ),
     );
-    const timer = setTimeout(
-      () => (next === '/matches' ? router.dismissTo('/matches') : router.replace(next)),
-      SLIDE_MS + MESSAGE_DELAY_MS + MESSAGE_MS + STATUS_MS,
-    );
+    const timer = setTimeout(() => router.dismissTo('/matches'), SLIDE_MS + MESSAGE_DELAY_MS + MESSAGE_MS + STATUS_MS);
     return () => clearTimeout(timer);
-  }, [answer, next, reduceMotion, width, router, profileX, controlsOpacity, messageOpacity]);
+  }, [answer, next, toMutual, reduceMotion, width, router, profileX, controlsOpacity, messageOpacity]);
 
   const respond = async (choice: Answer) => {
     if (!match || sending) return;
@@ -237,7 +240,7 @@ export default function ProposalScreen() {
         {controls}
       </Animated.View>
 
-      {answer && (
+      {answer && !toMutual && (
         <Animated.View
           pointerEvents="none"
           style={[{ position: 'absolute', left: 20, right: 20, top: navTop + MESSAGE_BELOW_NAV }, messageStyle]}
@@ -262,7 +265,7 @@ export default function ProposalScreen() {
               <Animated.View style={[{ flex: 1 }, profileStyle]}>
                 <ProposalCard match={match} ownInterestIds={ownInterestIds} event={event} wide />
               </Animated.View>
-              {answer && (
+              {answer && !toMutual && (
                 <Animated.View
                   pointerEvents="none"
                   style={[StyleSheet.absoluteFill, { justifyContent: 'center' }, messageStyle]}
@@ -273,7 +276,8 @@ export default function ProposalScreen() {
             </View>
           }
           aside={
-            <View className="flex-1 gap-5">
+            // The event goes with the buttons, so the answer is all that is left.
+            <Animated.View pointerEvents={answer ? 'none' : 'box-none'} style={[{ flex: 1, gap: 20 }, controlsStyle]}>
               {event && (
                 <Pressable
                   accessibilityRole="link"
@@ -298,11 +302,11 @@ export default function ProposalScreen() {
                   </View>
                 </Pressable>
               )}
-              <Animated.View pointerEvents={canAnswer ? 'auto' : 'none'} style={[{ gap: NOTE_GAP }, controlsStyle]}>
+              <View pointerEvents={canAnswer ? 'auto' : 'none'} style={{ gap: NOTE_GAP }}>
                 {contactsNote}
                 {controls}
-              </Animated.View>
-            </View>
+              </View>
+            </Animated.View>
           }
         />
       </DesktopContainer>

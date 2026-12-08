@@ -18,11 +18,14 @@ textarea:focus {
 }
 
 /*
- * Web only: no rubber-band bounce past the ends of the page. Not on every div: on one with overflow: hidden, such as a
- * gradient header, it stops the mouse wheel from scrolling the page. A scroll view still bounces, and its gradient
- * header goes on above it (CoralOverscroll).
+ * Web only: no rubber-band bounce past the ends of the page or of a vertical scroll view, where the bounce shows white
+ * above a coloured top. r-1rnoaur is react-native-web's class for `overflowY: auto`, r-overflowY-1rnoaur its name in
+ * development. Not on every div: on one with overflow: hidden, such as a gradient header or a horizontal list, it stops
+ * the mouse wheel from scrolling the page.
  */
 html,
-body {
+body,
+.r-1rnoaur,
+.r-overflowY-1rnoaur {
   overscroll-behavior-y: none;
 }
