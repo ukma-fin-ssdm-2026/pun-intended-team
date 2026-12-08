@@ -246,6 +246,7 @@ components:
         - PROFILE_EXISTS
         - PROFILE_INCOMPLETE
         - ALREADY_APPLIED
+        - ORGANIZATION_CANNOT_APPLY
         - ALREADY_REQUESTED
         - CANNOT_REQUEST_OWN_LISTING
         - SAFETY_NOTICE_REQUIRED
@@ -7797,6 +7798,8 @@ paths:
             `INVALID_SESSION_DAY`: the event does not run on one of `dates`, one
             of them is after the catalog window (today and the next 28 days), or
             the event runs on several days and `dates` is missing.
+            `ORGANIZATION_CANNOT_APPLY`: the caller is a verified organization;
+            organization accounts do not take part in matching.
           content:
             application/json:
               schema:

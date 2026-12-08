@@ -17,4 +17,7 @@ export abstract class SessionsRepository {
 
   /** Revokes every session of the account but `exceptId`. */
   abstract revokeAll(accountId: string, revokedAt: Date, exceptId?: string, tx?: Transaction): Promise<void>;
+
+  /** Deletes the sessions that expired or were revoked before `now`, with their device tokens; returns how many. */
+  abstract deleteEnded(now: Date): Promise<number>;
 }

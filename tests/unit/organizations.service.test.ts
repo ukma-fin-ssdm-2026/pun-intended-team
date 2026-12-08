@@ -31,6 +31,13 @@ function makeService({ stored }: { stored?: Organization } = {}) {
     create: mock.fn((): Promise<Organization | undefined> => Promise.resolve(PENDING)),
     resubmit: mock.fn((): Promise<Organization | undefined> => Promise.resolve(PENDING)),
     findPage: mock.fn(),
+    findByAccountIds: mock.fn((accountIds: string[]) =>
+      Promise.resolve(
+        (['pending', 'verified', 'rejected', 'revoked'] as const)
+          .map((verificationStatus, i) => anOrganization({ accountId: `0rg0000${i}`, verificationStatus }))
+          .filter(({ accountId }) => accountIds.includes(accountId)),
+      ),
+    ),
     decide: mock.fn(() => Promise.resolve(true)),
     revoke: mock.fn(() => Promise.resolve()),
     setLogo: mock.fn((accountId: string, logoId: string | null) =>
@@ -193,6 +200,33 @@ describe('OrganizationsService.request', () => {
 });
 
 // FR-003: the organization's logo, in any verification status.
+// FR-003: only a verified organization is kept out of matching
+describe('OrganizationsService.verifiedAmong', () => {
+  test('gives the verified organizations only: not pending, rejected or revoked ones, nor plain accounts', async () => {
+    const { service, organizationsRepository } = makeService();
+
+    const verified = await service.verifiedAmong(['0rg00000', '0rg00001', '0rg00002', '0rg00003', ACCOUNT_ID]);
+
+    assert.deepEqual([...verified], ['0rg00001']);
+    assert.equal(organizationsRepository.findByAccountIds.mock.callCount(), 1);
+  });
+
+  test('asks once for each account', async () => {
+    const { service, organizationsRepository } = makeService();
+
+    await service.verifiedAmong(['0rg00001', '0rg00001']);
+
+    assert.deepEqual(organizationsRepository.findByAccountIds.mock.calls[0]?.arguments, [['0rg00001']]);
+  });
+
+  test('does not ask for an empty list', async () => {
+    const { service, organizationsRepository } = makeService();
+
+    assert.equal((await service.verifiedAmong([])).size, 0);
+    assert.equal(organizationsRepository.findByAccountIds.mock.callCount(), 0);
+  });
+});
+
 describe('OrganizationsService.revoke', () => {
   test("revokes the banned account's organization", async () => {
     const { service, organizationsRepository } = makeService({ stored: anOrganization() });

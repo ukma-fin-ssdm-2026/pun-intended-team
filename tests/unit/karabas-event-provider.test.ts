@@ -719,6 +719,22 @@ describe('KarabasEventProvider.normalize', () => {
     assert.equal(normalized(provider, { ...record, event }).imageUrl, null);
   });
 
+  test('skips an event whose link is not http(s), naming the field', async () => {
+    const { provider, record } = await recordOf('lama-15');
+    const event = { ...record.event, url: 'javascript:alert(1)' };
+
+    const result = provider.normalize({ ...record, event });
+
+    assert.match((result as { skip: { reason: string } }).skip.reason, /url/);
+  });
+
+  test('keeps an event whose image link is not http(s), without the image', async () => {
+    const { provider, record } = await recordOf('lama-15');
+    const event = { ...record.event, image: { url: 'javascript:alert(1)' } };
+
+    assert.equal(normalized(provider, { ...record, event }).imageUrl, null);
+  });
+
   test('skips an event without a venue, naming the field', async () => {
     const { provider, record } = await recordOf('lama-15');
     const { location: _location, ...event } = record.event;

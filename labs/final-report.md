@@ -88,12 +88,7 @@ Built end to end (API, app and tests); the FR status comes from the [RTM](../doc
 - **Notifications:** an inbox and Android pushes for a new match, a mutual match, a reminder to respond, a proposal that ended unanswered, a match cancelled by a ban, a received report, an event change, a request to join a listing and no match found (FR-023). Every text is kept in one server file.
 - **Compatibility:** a notice in browsers too old for the app and on outdated builds (FR-033).
 
-Partial or deferred:
-
-| FR | Status | What is missing |
-|---|---|---|
-| FR-003 | Partial | A verified organization whose account also has a personal profile can still ask for a match |
-| FR-024 | Deferred | A reminder 3 hours before an event |
+All 33 FRs are built and tested; the [RTM](../docs/requirements/rtm.md) gives the tests of each.
 
 ## 5. Deployment and Access
 
@@ -105,7 +100,7 @@ Partial or deferred:
 
 | Measure | Value | Source |
 |---|---|---|
-| Functional requirements | 33: 31 done, 1 partial, 1 deferred | [RTM](../docs/requirements/rtm.md) |
+| Functional requirements | 33, all done | [RTM](../docs/requirements/rtm.md) |
 | NFRs met in full | See the table; the not measured ones say so | [NFR verification](../docs/requirements/nfr-verification.md) |
 | Tests | 1998 unit, 537 integration, 45 reliability, 466 app; all pass (5 December 2026) | [Testing strategy](../docs/testing/testing-strategy.md) |
 | Coverage, all tests | 98.81% of statements, 93.73% of branches; CI gate at 90% of lines and 80% of branches | [Coverage](../docs/testing/testing-strategy.md#coverage) |
@@ -139,7 +134,6 @@ The team used Claude Code for most of the code and documentation, under the rule
 
 ## 9. Next Steps
 
-- Finish the partial and deferred FRs: the reminder 3 hours before an event (FR-024), and keeping organization accounts out of matching (FR-003).
 - Measure what is not measured yet: the load test on staging, the catalog's first render, the other four participants of the usability session, a smoke pass on every supported device and browser, a restore drill and an uptime monitor.
 - Security: an ASVS Level 1 checklist, `npm audit` for the app in CI, and a cleanup of expired tokens and codes.
 - Notifications: pushes on iOS, which need a paid Apple Developer account, and an inbox that refreshes while it is open.
