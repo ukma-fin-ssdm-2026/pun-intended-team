@@ -26,9 +26,15 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - The safety notice shows on every match, and contacts appear only after it is acknowledged.
 - An unfinished profile is restored when the user comes back to it.
 - An outdated app build or an unsupported browser shows a notice to update.
-- A layout for desktop browsers, with the onboarding as a landing page.
 - Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
 - The app checks for new notifications every 45 seconds while it is open.
+- The event page shows its venue on a map. Maps stay light in dark mode.
+- A post being written can be cancelled. If it already has text, a photo or a place, the app asks «Скасувати допис?» first.
+
+### Changed
+
+- The app has a new look, built on the team's Figma design: a coral gradient behind the headers, dark-glass badges on event covers, and new onboarding, sign-up, profile, matching and listings screens.
+- On a desktop browser Nearby is now laid out as a website instead of a stretched phone screen. The onboarding is a landing page, and every page shares one layout with a header that stays at the top and an account menu. The catalog keeps its categories, search and filters in view while scrolling, event and profile pages have a side column, and dialogs open in the centre of the screen.
 
 ### Fixed
 
@@ -36,6 +42,8 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - A notification in the inbox now says the same as its push.
 - Saved imported events show their image.
 - A long event name is no longer cut on the event page.
+- Cropping a photo no longer crashes the app on iOS.
+- The filters dialog on desktop is no longer cut off at the bottom.
 
 ## [1.2.0] - 2026-11-16
 
