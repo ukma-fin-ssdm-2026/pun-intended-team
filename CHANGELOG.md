@@ -4,12 +4,15 @@ All notable changes to Nearby, the API and the app, are recorded here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
 ### Added
 
 - Organization accounts stay out of matching: a verified organization cannot ask for a match (`422 ORGANIZATION_CANNOT_APPLY`) and does not see «Знайти метч», and one verified after it applied is never proposed.
 - Rate limits on every endpoint but `/health`: 100 requests a minute per guest or account and 1000 per IP address, answered with `429 RATE_LIMITED` and `Retry-After`; the app says «Забагато запитів» and to try again in a minute.
 - Matching after the last round: a user who asks for a match close to the event, or comes back after a decline, gets a proposal at once if someone suitable is still waiting. A user still without a match at the cutoff is told so and can pick another event or post a listing.
 - Match notifications: both users are told of a new proposal and of a mutual match, and a user who has not answered is reminded before the proposal ends. After a decline, the other user is told it is not a match this time.
+- A reminder 3 hours before the event to everyone who asked for a match at it and has not withdrawn.
 - Proposals that end unanswered: whoever accepted is matched again, and a user who did not answer is asked whether to keep searching, or leaves the search after a second unanswered proposal and can apply again.
 - A push also shows while the app is open, and tapping one opens what it is about: the Метчі tab, the event or the request.
 - Sign-up by phone again: the code comes by SMS. Google stays as a way to sign in.
@@ -26,6 +29,7 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - A layout for desktop browsers, with the onboarding as a landing page.
 - Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
 - The app checks for new notifications every 45 seconds while it is open.
+- Terms of service.
 
 ### Fixed
 
@@ -110,7 +114,8 @@ The first release, deployed to staging: the API at <https://api.nearbystaging.ap
 - Only the auth service raises Google linking errors; the data layer reports what happened instead of repeating them. Technique: Extract Function and Change Function Declaration.
 - Registration and profiles share one age calculation. Technique: Move Function.
 
-[Unreleased]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/ukma-fin-ssdm-2026/pun-intended-team/compare/v1.0.0...v1.1.0

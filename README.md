@@ -27,7 +27,7 @@ The working staging version is at [nearbystaging.app](https://nearbystaging.app)
 - [Reliability](#reliability) — [`docs/reliability/`](docs/reliability/)
 - [CI/CD](#ci-cd) — [`docs/ci-cd/`](docs/ci-cd/)
 - [Operations](#operations) — [`docs/operations/`](docs/operations/)
-- [`CHANGELOG.md`](CHANGELOG.md) — what changed in each release, 1.0.0 to the current 1.2.0
+- [`CHANGELOG.md`](CHANGELOG.md) — what changed in each release, 1.0.0 to the current 1.3.0
 - [`labs/final-report.md`](labs/final-report.md) — the final report of the project
 
 ## ໑ Team

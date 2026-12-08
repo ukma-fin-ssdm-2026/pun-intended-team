@@ -4702,7 +4702,7 @@ export interface components {
         /**
          * @description Which builds of the phone app may still be used (FR-033)
          * @example {
-         *       "minimumVersion": "1.2.0"
+         *       "minimumVersion": "1.3.0"
          *     }
          */
         AppVersionResponse: {
