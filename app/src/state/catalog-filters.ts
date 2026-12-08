@@ -109,6 +109,16 @@ export function hasFilters(filters: CatalogFilters): boolean {
   );
 }
 
+// The sections of the filters sheet that narrow the list, for the count on the filters button.
+export function activeFilterCount(filters: CatalogFilters): number {
+  return [
+    filters.categoryIds.length > 0,
+    !!(filters.when || filters.dates),
+    !!filters.near,
+    filters.maxPrice !== null,
+  ].filter(Boolean).length;
+}
+
 export function daysOf(when: When, now = new Date()): KyivDay[] {
   const today = kyivDay(now);
   if (when === 'today') return [today];
