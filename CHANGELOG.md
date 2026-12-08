@@ -26,10 +26,14 @@ All notable changes to Nearby, the API and the app, are recorded here.
 - The safety notice shows on every match, and contacts appear only after it is acknowledged.
 - An unfinished profile is restored when the user comes back to it.
 - An outdated app build or an unsupported browser shows a notice to update.
-- A layout for desktop browsers, with the onboarding as a landing page.
 - Administrators get lists of accounts, events, venues and organizations, and sign-ins, password changes and moderation decisions are kept in an audit log for 90 days.
 - The app checks for new notifications every 45 seconds while it is open.
-- Terms of service.
+- The event page shows its venue on a map. Maps stay light in dark mode.
+- A post being written can be cancelled.
+
+### Changed
+
+- On a desktop browser Nearby is now laid out as a website instead of a stretched phone screen.
 
 ### Fixed
 
