@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dismissApplication, resumeApplication, withdrawApplication } from '@/api/applications';
 import { freshMatchOf } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { RoundPanel } from '@/components/matching/round-panel';
 import { RoundsSheet } from '@/components/matching/rounds-sheet';
@@ -25,7 +26,7 @@ import { LeavePoolDialog, SearchMenuSheet } from '@/components/matching/search-m
 import { SearchStars, StarSky, useStarClock } from '@/components/matching/star-orbit';
 import { ACTION_FADE_TOP, actionFadeBottom, BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatShortDay } from '@/dates';
@@ -38,15 +39,11 @@ import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import { plural } from '@/plural';
 import { openSessions, type Application } from '@/state/applications';
 import { matchHref } from '@/state/matches';
-import { colors, desktop } from '@/styles/tokens';
+import { colors, shadows } from '@/styles/tokens';
 
-// The 1200 px column of the desktop frames inside the 120 px margins.
-const desktopColumn = {
-  width: '100%',
-  maxWidth: desktop.contentWidth + 240,
-  alignSelf: 'center',
-  paddingHorizontal: 120,
-} as const;
+// The desktop page: 24 px between the title row and the columns, 48 px below them.
+const DESKTOP_GAP = 24;
+const DESKTOP_BOTTOM = 48;
 
 // The large button's height (button.tsx).
 const BUTTON_HEIGHT = 52;
@@ -203,127 +200,82 @@ export default function CompanySearchScreen() {
     if (!result.ok) show(failureSnackbar(result));
   };
 
-  // D04: the gradient is a rounded card of the 1200 px column, and the rest follows on the page under it.
-  const gradient = isDesktop ? (
-    <View className="absolute bottom-0 left-0 right-0 top-0 overflow-hidden rounded-[28px]">
-      <CoralGradient preset="search" />
-      <StarSky time={time} sparse />
-    </View>
-  ) : (
-    <Animated.View
-      style={[
-        {
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: 0,
-          overflow: 'hidden',
-          borderBottomLeftRadius: 28,
-          borderBottomRightRadius: 28,
-        },
-        gradientStyle,
-      ]}
-    >
-      <CoralGradient preset="search" />
-      <StarSky time={time} sparse />
-    </Animated.View>
+  const nav = (
+    <MatchingNav
+      title="Пошук компанії"
+      subtitle={subtitle}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/events/[id]', params: { id } }))}
+      onMore={noMatch ? undefined : () => setOverlay('menu')}
+    />
   );
 
-  return (
-    <View className={`flex-1 ${isDesktop ? 'bg-surface-background' : 'bg-surface-card'}`}>
-      <ScrollView className="flex-1" contentContainerStyle={isDesktop ? desktopColumn : undefined}>
-        <Stack.Screen options={{ headerShown: false }} />
-        {isDesktop ? null : gradient}
-        <View className={isDesktop ? 'mt-7 pb-12' : undefined}>
-          {isDesktop ? gradient : null}
-
-          <MatchingNav
-            title="Пошук компанії"
-            subtitle={subtitle}
-            onBack={() =>
-              router.canGoBack() ? router.back() : router.replace({ pathname: '/events/[id]', params: { id } })
-            }
-            onMore={noMatch ? undefined : () => setOverlay('menu')}
-          />
-
-          <View className="items-center gap-5 px-5 pb-2 pt-9">
-            {hero ? (
-              <View className="size-[120px] items-center justify-center rounded-full border border-white/[0.14] bg-white/10">
-                <Icon name={hero.icon} size={48} color={colors.text['on-dark']} />
-              </View>
-            ) : (
-              <SearchStars time={time} interests={profile?.interests ?? []} chipsInPlace={entry === 'pool'} />
-            )}
-            <View className="items-center gap-2">
-              <Text accessibilityRole="header" className="font-inter-bold text-h1 text-text-on-dark">
-                {hero?.title ?? 'Ти в грі!'}
-              </Text>
-              <Text className="text-center font-inter text-caption leading-5 text-text-on-dark-muted">
-                {hero?.text ?? 'Ми штурхнемо тебе, щойно знайдемо людину зі схожими інтересами.'}
-              </Text>
-            </View>
-          </View>
+  const status = (
+    <View className="items-center gap-5">
+      {hero ? (
+        <View className="size-[120px] items-center justify-center rounded-full border border-white/[0.14] bg-white/10">
+          <Icon name={hero.icon} size={48} color={colors.text['on-dark']} />
         </View>
+      ) : (
+        <SearchStars time={time} interests={profile?.interests ?? []} chipsInPlace={entry === 'pool'} />
+      )}
+      <View className="items-center gap-2">
+        <Text
+          accessibilityRole="header"
+          className={`font-inter-bold text-text-on-dark ${isDesktop ? 'text-desktop-h1' : 'text-h1'}`}
+        >
+          {hero?.title ?? 'Ти в грі!'}
+        </Text>
+        <Text
+          className={`max-w-[480px] text-center font-inter text-text-on-dark-muted ${isDesktop ? 'text-body' : 'text-caption leading-5'}`}
+        >
+          {hero?.text ?? 'Ми штурхнемо тебе, щойно знайдемо людину зі схожими інтересами.'}
+        </Text>
+      </View>
+    </View>
+  );
 
-        {application && !hero && (
-          <Animated.View entering={rise(0)}>
-            <View className="px-5 pt-14">
-              <RoundPanel application={application} onRoundDue={reload} />
-            </View>
-          </Animated.View>
+  const roundPanel = application && !hero && <RoundPanel application={application} onRoundDue={reload} />;
+
+  const waiting = (
+    <>
+      <Text className="font-inter-semibold text-title text-text-primary">{noMatch ? 'Що далі' : 'Поки чекаєш'}</Text>
+      <View className="rounded-[20px] bg-surface-background px-4 py-1">
+        {noMatch && pending > 0 && (
+          <>
+            <WaitingItem
+              icon="matches"
+              title="Переглянути свої інші метчі"
+              note={`${pending} ${plural(pending, ['пропозиція чекає', 'пропозиції чекають', 'пропозицій чекають'])} на відповідь`}
+              onPress={() => router.navigate('/matches')}
+            />
+            <View className="h-px bg-border-default" />
+          </>
         )}
+        <WaitingItem
+          icon="calendar"
+          title="Обрати іншу подію"
+          note="Ти точно ще багато де не був(-ла)"
+          onPress={() => router.dismissTo('/')}
+        />
+        <View className="h-px bg-border-default" />
+        <WaitingItem
+          icon="list"
+          title="Створити оголошення"
+          note="Запропонуй свою ідею для зустрічі"
+          onPress={() => router.navigate({ pathname: '/announcements', params: { compose: '1' } })}
+        />
+      </View>
+    </>
+  );
 
-        <Animated.View entering={rise(1)}>
-          <View
-            className="gap-3 px-5 pt-6"
-            style={{
-              paddingBottom: hero ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32,
-            }}
-          >
-            <Text className="font-inter-semibold text-title text-text-primary">
-              {noMatch ? 'Що далі' : 'Поки чекаєш'}
-            </Text>
-            <View className="rounded-[20px] bg-surface-background px-4 py-1">
-              {noMatch && pending > 0 && (
-                <>
-                  <WaitingItem
-                    icon="matches"
-                    title="Переглянути свої інші метчі"
-                    note={`${pending} ${plural(pending, ['пропозиція чекає', 'пропозиції чекають', 'пропозицій чекають'])} на відповідь`}
-                    onPress={() => router.navigate('/matches')}
-                  />
-                  <View className="h-px bg-border-default" />
-                </>
-              )}
-              <WaitingItem
-                icon="calendar"
-                title="Обрати іншу подію"
-                note="Ти точно ще багато де не був(-ла)"
-                onPress={() => router.dismissTo('/')}
-              />
-              <View className="h-px bg-border-default" />
-              <WaitingItem
-                icon="list"
-                title="Створити оголошення"
-                note="Запропонуй свою ідею для зустрічі"
-                onPress={() => router.navigate({ pathname: '/announcements', params: { compose: '1' } })}
-              />
-            </View>
-          </View>
-        </Animated.View>
-      </ScrollView>
+  const action = noMatch ? (
+    <Button label="Прибрати з метчів" variant="dark" loading={dismissing} onPress={() => void dismiss()} />
+  ) : paused ? (
+    <Button label="Продовжити пошук" variant="dark" loading={resuming} onPress={() => void resume()} />
+  ) : null;
 
-      {noMatch && (
-        <BottomActionFade id="dismiss-action-fade">
-          <Button label="Прибрати з метчів" variant="dark" loading={dismissing} onPress={() => void dismiss()} />
-        </BottomActionFade>
-      )}
-      {paused && (
-        <BottomActionFade id="resume-action-fade">
-          <Button label="Продовжити пошук" variant="dark" loading={resuming} onPress={() => void resume()} />
-        </BottomActionFade>
-      )}
-
+  const overlays = (
+    <>
       <SearchMenuSheet
         visible={overlay === 'menu'}
         onClose={() => setOverlay(null)}
@@ -343,6 +295,95 @@ export default function CompanySearchScreen() {
       />
 
       {snackbar && <Snackbar {...snackbar} />}
+    </>
+  );
+
+  // A desktop page: the search on the gradient on the left, the rounds and what to do meanwhile on the right.
+  if (isDesktop) {
+    return (
+      <View className="flex-1 bg-brand-ink">
+        <Stack.Screen options={{ headerShown: false }} />
+        <View className="absolute inset-0">
+          <CoralGradient preset="screen" />
+          <StarSky time={time} sparse />
+        </View>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: DESKTOP_BOTTOM }}>
+          <DesktopContainer style={{ gap: DESKTOP_GAP }}>
+            {nav}
+            <DesktopSplit
+              align="center"
+              main={status}
+              aside={
+                <View className="gap-5 rounded-[28px] bg-surface-card p-6" style={{ boxShadow: shadows.medium }}>
+                  {roundPanel && (
+                    <>
+                      {roundPanel}
+                      <View className="h-px bg-border-default" />
+                    </>
+                  )}
+                  <View className="gap-3">{waiting}</View>
+                  {action && <View className="items-center">{action}</View>}
+                </View>
+              }
+            />
+          </DesktopContainer>
+        </ScrollView>
+        {overlays}
+      </View>
+    );
+  }
+
+  return (
+    <View className="flex-1 bg-surface-card">
+      <ScrollView className="flex-1">
+        <Stack.Screen options={{ headerShown: false }} />
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              overflow: 'hidden',
+              borderBottomLeftRadius: 28,
+              borderBottomRightRadius: 28,
+            },
+            gradientStyle,
+          ]}
+        >
+          <CoralGradient preset="search" />
+          <StarSky time={time} sparse />
+        </Animated.View>
+        {/* Outside the gradient, whose rounded corners clip. */}
+        <View className="absolute left-0 right-0 top-0 h-[472px]">
+          <CoralOverscroll preset="search" />
+        </View>
+        {nav}
+        <View className="px-5 pb-2 pt-9">{status}</View>
+
+        {roundPanel && (
+          <Animated.View entering={rise(0)}>
+            <View className="px-5 pt-14">{roundPanel}</View>
+          </Animated.View>
+        )}
+
+        <Animated.View entering={rise(1)}>
+          <View
+            className="gap-3 px-5 pt-6"
+            style={{
+              paddingBottom: hero ? ACTION_FADE_TOP + BUTTON_HEIGHT + actionFadeBottom(insets.bottom) : 32,
+            }}
+          >
+            {waiting}
+          </View>
+        </Animated.View>
+      </ScrollView>
+
+      {action && (
+        <BottomActionFade id={noMatch ? 'dismiss-action-fade' : 'resume-action-fade'}>{action}</BottomActionFade>
+      )}
+
+      {overlays}
     </View>
   );
 }

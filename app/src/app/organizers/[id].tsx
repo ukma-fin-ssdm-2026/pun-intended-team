@@ -8,10 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiPicture } from '@/components/pictures/picture';
 import { Button } from '@/components/ui/button';
 import { CardGrid } from '@/components/desktop/card-grid';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { EventCard } from '@/components/ui/event-card';
 import { coverOf } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
+import { StickyAside } from '@/components/ui/sticky-aside';
 import { formatEventDate } from '@/dates';
 import { useFavorites } from '@/hooks/use-favorites';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
@@ -25,6 +27,11 @@ import { colors, shadows } from '@/styles/tokens';
 const NAV_TOP = 56;
 const GAP_BELOW_STATUS_BAR = 9;
 const CONTENT_BOTTOM = 40;
+// The desktop page: 32 px above the columns, 48 px under them, and the events two to a row, each as wide as a catalog
+// card.
+const DESKTOP_TOP = 32;
+const DESKTOP_BOTTOM = 48;
+const DESKTOP_GRID_COLUMNS = 2;
 
 function LinkChip({ label, url }: { label: string; url: string }) {
   return (
@@ -116,27 +123,41 @@ export default function OrganizerScreen() {
       </>
     );
     const count = `${events.length} ${plural(events.length, ['подія', 'події', 'подій'])}`;
-    // "Сторінка організатора": the organization in a card on the left, its events in the grid on the right.
+    // "Сторінка організатора" as the event page: its events in the main column, the organization in the aside.
     body = (
       <ScrollView>
-        <View className="w-full max-w-[1440px] flex-row items-start gap-6 self-center px-[120px] pb-24 pt-10">
-          <View className="w-[360px] gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
-            {info}
-          </View>
-          <View className="flex-1 gap-6">
-            <View className="flex-row items-center justify-between">
-              <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
-                Найближчі події
-              </Text>
-              <Text className="font-inter text-body text-text-secondary">{count}</Text>
-            </View>
-            {events.length === 0 ? (
-              <Text className="py-6 text-center font-inter text-body text-text-secondary">Поки немає подій</Text>
-            ) : (
-              <CardGrid items={events} keyOf={(event) => event.id} render={renderEvent} />
-            )}
-          </View>
-        </View>
+        <DesktopContainer style={{ paddingTop: DESKTOP_TOP, paddingBottom: DESKTOP_BOTTOM }}>
+          <DesktopSplit
+            align="stretch"
+            main={
+              <View className="gap-6">
+                <View className="flex-row items-center justify-between">
+                  <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
+                    Найближчі події
+                  </Text>
+                  <Text className="font-inter text-body text-text-secondary">{count}</Text>
+                </View>
+                {events.length === 0 ? (
+                  <Text className="py-6 text-center font-inter text-body text-text-secondary">Поки немає подій</Text>
+                ) : (
+                  <CardGrid
+                    items={events}
+                    keyOf={(event) => event.id}
+                    render={renderEvent}
+                    columns={DESKTOP_GRID_COLUMNS}
+                  />
+                )}
+              </View>
+            }
+            aside={
+              <StickyAside>
+                <View className="gap-5 rounded-[28px] bg-surface-card p-5" style={{ boxShadow: shadows.small }}>
+                  {info}
+                </View>
+              </StickyAside>
+            }
+          />
+        </DesktopContainer>
       </ScrollView>
     );
   } else {

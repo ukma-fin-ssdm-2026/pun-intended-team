@@ -3,7 +3,7 @@
 // the 05.2 / 05.3 states; reviewed by Daryna Halytska.
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -19,12 +19,13 @@ import { acceptMatch, declineMatch } from '@/api/matches';
 import { failureSnackbar } from '@/auth/messages';
 import { DeclineMatchDialog } from '@/components/matching/decline-match-dialog';
 import { MatchStatus } from '@/components/matching/match-status';
-import { useDesktopHeaderInset } from '@/components/desktop/desktop-shell';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { MatchingNav } from '@/components/matching/matching-nav';
 import { ProposalCard } from '@/components/matching/proposal-card';
 import { ReportFlow, reportedUser, type ReportStep } from '@/components/matching/report-flow';
 import { SwipeAccept } from '@/components/matching/swipe-accept';
 import { CoralGradient } from '@/components/ui/coral-gradient';
+import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { formatShortDay } from '@/dates';
@@ -34,7 +35,7 @@ import { useProfile } from '@/hooks/use-profile';
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useStatusBarStyle } from '@/hooks/use-status-bar-style';
 import type { Match } from '@/state/matches';
-import { colors } from '@/styles/tokens';
+import { colors, shadows } from '@/styles/tokens';
 
 // "04 Дії" sits 34 px above the bottom of the frame; a larger bottom inset replaces the 34 px. The contacts note is 12 px
 // above the 60 px buttons, and the card list keeps clear of both (Figma: the dots end at y=707).
@@ -64,11 +65,12 @@ const RISE_SPRING = { damping: 16, stiffness: 130, mass: 0.9 };
 
 type Answer = 'accepted' | 'declined';
 
+// The desktop page: 24 px between the title row and the columns, 48 px below them.
+const DESKTOP_GAP = 24;
+const DESKTOP_BOTTOM = 48;
+const DESKTOP_MIN_HEIGHT = 640;
+
 // What a proposal the caller already answered, or one past its time, shows in place of the buttons.
-// D05: the card and its controls are a 460 px column in the middle of the window; the nav sits 20 px under the header,
-// as MatchingNav does.
-const DESKTOP_COLUMN = 460;
-const DESKTOP_NAV_TOP = 20;
 
 const waitingNotes: Partial<Record<Match['status'], string>> = {
   accepted: 'Згоду надіслано, чекаємо на відповідь',
@@ -79,9 +81,8 @@ export default function ProposalScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isDesktop = useIsDesktop();
-  const headerInset = useDesktopHeaderInset();
   const reduceMotion = useReducedMotion();
   const [answer, setAnswer] = useState<Answer>();
   const [sending, setSending] = useState(false);
@@ -111,10 +112,12 @@ export default function ProposalScreen() {
   const title = event?.title;
   const subtitle = title && day ? `${title} · ${formatShortDay(day)}` : undefined;
   const actionsBottom = Math.max(ACTIONS_BOTTOM, insets.bottom);
-  const navTop = isDesktop ? headerInset + DESKTOP_NAV_TOP : Math.max(NAV_TOP, insets.top + GAP_BELOW_STATUS_BAR);
+  const navTop = Math.max(NAV_TOP, insets.top + GAP_BELOW_STATUS_BAR);
   const toMatches = () => router.dismissTo('/matches');
   const waitingNote = match && !answer ? waitingNotes[match.status] : undefined;
   const canAnswer = match?.status === 'proposed' && !answer;
+  // The second acceptance: the contacts page says it is mutual, so the screen goes there as soon as the profile is gone.
+  const toMutual = next !== '/matches';
 
   // A match that is no longer listed, e.g. declined on another device, has nothing to show.
   useEffect(() => {
@@ -144,18 +147,19 @@ export default function ProposalScreen() {
       }),
     );
     controlsOpacity.set(withTiming(0, { duration: duration(SLIDE_MS), easing: EASE_IN_OUT }));
+    if (toMutual) {
+      const timer = setTimeout(() => router.replace(next), SLIDE_MS);
+      return () => clearTimeout(timer);
+    }
     messageOpacity.set(
       withDelay(
         duration(SLIDE_MS + MESSAGE_DELAY_MS),
         withTiming(1, { duration: duration(MESSAGE_MS), easing: EASE_IN_OUT }),
       ),
     );
-    const timer = setTimeout(
-      () => (next === '/matches' ? router.dismissTo('/matches') : router.replace(next)),
-      SLIDE_MS + MESSAGE_DELAY_MS + MESSAGE_MS + STATUS_MS,
-    );
+    const timer = setTimeout(() => router.dismissTo('/matches'), SLIDE_MS + MESSAGE_DELAY_MS + MESSAGE_MS + STATUS_MS);
     return () => clearTimeout(timer);
-  }, [answer, next, reduceMotion, width, router, profileX, controlsOpacity, messageOpacity]);
+  }, [answer, next, toMutual, reduceMotion, width, router, profileX, controlsOpacity, messageOpacity]);
 
   const respond = async (choice: Answer) => {
     if (!match || sending) return;
@@ -198,6 +202,36 @@ export default function ProposalScreen() {
     );
   }
 
+  const contactsNote = (
+    <View className="flex-row items-center justify-center gap-1.5">
+      <Icon name="shield" size={14} color={colors.text['on-dark']} />
+      <Text className="font-inter text-[12px] leading-[18px] text-text-on-dark-muted opacity-85">
+        Контакти відкриються після згоди обох
+      </Text>
+    </View>
+  );
+
+  const controls = waitingNote ? (
+    <View className={`h-[60px] items-center justify-center ${isDesktop ? '' : 'px-5'}`}>
+      <Text className="text-center font-inter-medium text-body text-text-on-dark">{waitingNote}</Text>
+    </View>
+  ) : (
+    <View className={`flex-row items-center gap-2.5 ${isDesktop ? '' : 'px-5'}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Не цього разу"
+        accessibilityState={{ disabled: !canAnswer || sending }}
+        disabled={!canAnswer || sending}
+        onPress={() => setConfirmingDecline(true)}
+        className="size-[60px] items-center justify-center rounded-[30px] bg-brand-coral active:opacity-90"
+        style={{ boxShadow: '0px 8px 20px -6px rgba(223, 84, 74, 0.3)' }}
+      >
+        <Icon name="decline-close" size={24} color={colors.text['on-dark']} />
+      </Pressable>
+      <SwipeAccept key={attempt} onAccept={() => void respond('accepted')} disabled={!canAnswer || sending} />
+    </View>
+  );
+
   const content = (
     <>
       <MatchingNav
@@ -226,41 +260,17 @@ export default function ProposalScreen() {
           controlsStyle,
         ]}
       >
-        <View className="flex-row items-center justify-center gap-1.5">
-          <Icon name="shield" size={14} color={colors.text['on-dark']} />
-          <Text className="font-inter text-[12px] leading-[18px] text-text-on-dark-muted opacity-85">
-            Контакти відкриються після згоди обох
-          </Text>
-        </View>
+        {contactsNote}
       </Animated.View>
 
       <Animated.View
         pointerEvents={canAnswer ? 'auto' : 'none'}
         style={[{ position: 'absolute', left: 0, right: 0, bottom: actionsBottom }, controlsStyle]}
       >
-        {waitingNote ? (
-          <View className="h-[60px] items-center justify-center px-5">
-            <Text className="text-center font-inter-medium text-body text-text-on-dark">{waitingNote}</Text>
-          </View>
-        ) : (
-          <View className="flex-row items-center gap-2.5 px-5">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Не цього разу"
-              accessibilityState={{ disabled: !canAnswer || sending }}
-              disabled={!canAnswer || sending}
-              onPress={() => setConfirmingDecline(true)}
-              className="size-[60px] items-center justify-center rounded-[30px] bg-brand-coral active:opacity-90"
-              style={{ boxShadow: '0px 8px 20px -6px rgba(223, 84, 74, 0.3)' }}
-            >
-              <Icon name="decline-close" size={24} color={colors.text['on-dark']} />
-            </Pressable>
-            <SwipeAccept key={attempt} onAccept={() => void respond('accepted')} disabled={!canAnswer || sending} />
-          </View>
-        )}
+        {controls}
       </Animated.View>
 
-      {answer && (
+      {answer && !toMutual && (
         <Animated.View
           pointerEvents="none"
           style={[{ position: 'absolute', left: 20, right: 20, top: navTop + MESSAGE_BELOW_NAV }, messageStyle]}
@@ -271,6 +281,68 @@ export default function ProposalScreen() {
     </>
   );
 
+  // A desktop page: the partner's profile in full on the left, the event and the answer on the right.
+  const desktopPage = (
+    // As tall as the window, so the answer is always in sight; a window too low for even that scrolls.
+    <ScrollView contentContainerStyle={{ height: Math.max(height, DESKTOP_MIN_HEIGHT), paddingBottom: DESKTOP_BOTTOM }}>
+      <DesktopContainer style={{ gap: DESKTOP_GAP, flex: 1, minHeight: 0 }}>
+        <MatchingNav title="Новий метч" onBack={toMatches} onMore={answer ? undefined : () => setReport('form')} />
+        <DesktopSplit
+          align="stretch"
+          main={
+            // Clips the profile as it slides away, and keeps room for its shadow.
+            <View className="-m-6 flex-1 overflow-hidden p-6">
+              <Animated.View style={[{ flex: 1 }, profileStyle]}>
+                <ProposalCard match={match} ownInterestIds={ownInterestIds} event={event} wide />
+              </Animated.View>
+              {answer && !toMutual && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { justifyContent: 'center' }, messageStyle]}
+                >
+                  <MatchStatus answer={answer} name={match.partner.displayName} />
+                </Animated.View>
+              )}
+            </View>
+          }
+          aside={
+            // The event goes with the buttons, so the answer is all that is left.
+            <Animated.View pointerEvents={answer ? 'none' : 'box-none'} style={[{ flex: 1, gap: 20 }, controlsStyle]}>
+              {event && (
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={event.title}
+                  onPress={() => router.push({ pathname: '/events/[id]', params: { id: event.id } })}
+                  className="flex-1 rounded-[28px] bg-surface-card p-2.5 hover:opacity-95"
+                  style={{ boxShadow: shadows.medium }}
+                >
+                  <View
+                    className="overflow-hidden rounded-[20px]"
+                    style={{ flexGrow: 1, flexBasis: 0, minHeight: 120 }}
+                  >
+                    <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+                  </View>
+                  <View className="gap-1 px-2.5 pb-2 pt-3">
+                    <Text numberOfLines={2} className="font-inter-semibold text-title text-text-primary">
+                      {event.title}
+                    </Text>
+                    <Text numberOfLines={1} className="font-inter text-caption text-text-secondary">
+                      {[day && formatShortDay(day), event.venue.name].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+              <View pointerEvents={canAnswer ? 'auto' : 'none'} style={{ gap: NOTE_GAP }}>
+                {contactsNote}
+                {controls}
+              </View>
+            </Animated.View>
+          }
+        />
+      </DesktopContainer>
+    </ScrollView>
+  );
+
   return (
     <View className="flex-1 bg-brand-ink">
       <Stack.Screen options={{ headerShown: false }} />
@@ -278,7 +350,7 @@ export default function ProposalScreen() {
         <CoralGradient preset="screen" />
       </View>
 
-      {isDesktop ? <View style={{ flex: 1, width: DESKTOP_COLUMN, alignSelf: 'center' }}>{content}</View> : content}
+      {isDesktop ? desktopPage : content}
 
       <ReportFlow person={reportedUser(match.partner)} step={report} onStepChange={setReport} onDone={toMatches} />
       <DeclineMatchDialog

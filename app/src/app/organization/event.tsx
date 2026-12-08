@@ -9,16 +9,19 @@ import { createEvent, updateEvent, type Event, type EventBody } from '@/api/even
 import { deleteEventPhoto, uploadEventPhoto, type ApiEventPhoto } from '@/api/images';
 import type { ApiResult } from '@/api/public-client';
 import { failureMessage, pictureRefusalSnackbar } from '@/auth/messages';
+import { DesktopContainer, DesktopSplit } from '@/components/desktop/page-layout';
 import { eventFailure } from '@/components/organization/event-messages';
 import { NewVenueModal } from '@/components/organization/new-venue-modal';
 import { ApiPicture, Picture } from '@/components/pictures/picture';
 import { usePictureCropper } from '@/components/pictures/picture-cropper';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { StickyAside } from '@/components/ui/sticky-aside';
 import { TextField } from '@/components/ui/text-field';
 import { formatTime, kyivDay, kyivIso } from '@/dates';
 import { useCategories } from '@/hooks/use-categories';
 import { useEvent } from '@/hooks/use-event';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useMyVenues } from '@/hooks/use-my-venues';
 import type { PictureDraft } from '@/pictures/picked-picture';
 import { colors, shadows } from '@/styles/tokens';
@@ -172,6 +175,7 @@ export default function OrganizationEventEditorScreen() {
 
 function EventForm({ existing }: Readonly<{ existing?: Event }>) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const categories = useCategories();
   // An event takes place only at one of the organization's own venues.
   const venues = useMyVenues();
@@ -300,197 +304,211 @@ function EventForm({ existing }: Readonly<{ existing?: Event }>) {
     return { ok: true, data: undefined };
   };
 
+  const heading = (
+    <View className="h-10 justify-center">
+      <Text accessibilityRole="header" className="font-inter-bold text-[32px] text-text-primary">
+        {existing ? 'Редагувати подію' : 'Нова подія'}
+      </Text>
+    </View>
+  );
+
+  const formCard = (
+    <View className="gap-6 rounded-[28px] bg-surface-card p-8">
+      <TextField label="Назва" required value={title} onChangeText={setTitle} error={shown('title')} />
+      {/* Each list lies over the fields after it, so an earlier field has the higher z-index. */}
+      <View className="z-30">
+        <TextField
+          label="Категорія"
+          required
+          value={categoryItems.find((item) => item.id === categoryId)?.label ?? existing?.category.name ?? ''}
+          placeholder="Обери категорію"
+          error={shown('category')}
+          list={{ open: openList === 'category', onPress: () => toggleList('category') }}
+        />
+        {openList === 'category' && (
+          <ChoiceList
+            items={categoryItems}
+            selected={categoryId}
+            status={categories.loading ? 'loading' : categories.error ? 'error' : 'ready'}
+            emptyText="Категорій поки немає."
+            onSelect={(picked) => {
+              setCategoryId(picked);
+              setOpenList(undefined);
+            }}
+            onRetry={categories.reload}
+          />
+        )}
+      </View>
+      {/* DО2 shows the date and the start; the API also needs the end, as on О2. */}
+      <View className="flex-row gap-2.5">
+        <View className="flex-1">
+          <TextField
+            label="Дата"
+            required
+            value={date}
+            onChangeText={setDate}
+            placeholder="21.10.2026"
+            keyboardType="numbers-and-punctuation"
+            error={shown('date')}
+          />
+        </View>
+        <View className="flex-1">
+          <TextField
+            label="Початок"
+            required
+            value={start}
+            onChangeText={setStart}
+            placeholder="19:00"
+            keyboardType="numbers-and-punctuation"
+            error={shown('start')}
+          />
+        </View>
+        <View className="flex-1">
+          <TextField
+            label="Кінець"
+            required
+            value={end}
+            onChangeText={setEnd}
+            placeholder="21:00"
+            keyboardType="numbers-and-punctuation"
+            error={endError ?? shown('end')}
+          />
+        </View>
+      </View>
+      <View className="z-20">
+        <TextField
+          label="Місце"
+          required
+          value={venueItems.find((item) => item.id === venueId)?.label ?? ''}
+          placeholder="Обери місце"
+          error={shown('place')}
+          list={{ open: openList === 'venue', onPress: () => toggleList('venue') }}
+        />
+        {openList === 'venue' && (
+          <ChoiceList
+            items={venueItems}
+            selected={venueId}
+            status={venues.data ? 'ready' : venues.loading ? 'loading' : venues.error ? 'error' : 'ready'}
+            emptyText="Ще немає місць. Додай перше, щоб опублікувати подію."
+            action={{ label: '+ Додати місце', onPress: () => setAddingVenue(true) }}
+            onSelect={(picked) => {
+              setVenueId(picked);
+              setOpenList(undefined);
+            }}
+            onRetry={venues.reload}
+          />
+        )}
+      </View>
+      <View className="gap-1.5">
+        <Text className="font-inter text-caption text-text-secondary">
+          Опис <Text className="text-brand-coral">*</Text>
+        </Text>
+        <TextInput
+          accessibilityLabel="Опис"
+          multiline
+          value={description}
+          onChangeText={setDescription}
+          textAlignVertical="top"
+          className="min-h-[120px] rounded-2xl bg-surface-background px-4 py-3.5 font-inter text-body text-text-primary"
+        />
+        {shown('description') && (
+          <Text className="font-inter text-caption text-brand-coral">{shown('description')}</Text>
+        )}
+      </View>
+    </View>
+  );
+
+  const publishCard = (
+    <View className="gap-4 rounded-[28px] bg-surface-card p-6">
+      {/* The cover is cut to the catalog card's 2:1, which the preview shows. */}
+      {coverDraft || shownPhoto ? (
+        <View className="overflow-hidden rounded-[22px] bg-surface-background" style={{ aspectRatio: 2 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Змінити обкладинку"
+            onPress={() => void pickCover('eventPhoto')}
+            className="flex-1"
+          >
+            {coverDraft ? (
+              <Picture source={{ uri: coverDraft.picture.uri }} size={coverDraft.picture} crop={coverDraft.crop} />
+            ) : (
+              shownPhoto && <ApiPicture image={shownPhoto} />
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Прибрати обкладинку"
+            onPress={() => {
+              setCoverDraft(undefined);
+              setCoverRemoved(true);
+            }}
+            hitSlop={8}
+            className="absolute right-3 top-3 size-7 items-center justify-center rounded-full bg-[rgba(18,18,18,0.6)]"
+          >
+            <Icon name="close" size={14} color={colors.text['on-dark']} />
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Додати обкладинку"
+          onPress={() => void pickCover('eventPhoto')}
+          className="items-center justify-center gap-2 rounded-[22px] border-[1.5px] border-dashed border-border-default bg-surface-background py-3 hover:border-text-secondary"
+        >
+          <View className="size-12 items-center justify-center rounded-2xl bg-surface-card">
+            <Icon name="gallery-edit" size={24} color={colors.brand.coral} />
+          </View>
+          <Text className="font-inter-medium text-label text-text-primary">Додати обкладинку</Text>
+          <Text className="font-inter text-caption text-text-secondary">JPG або PNG, від 1200 px завширшки</Text>
+        </Pressable>
+      )}
+
+      {formError && (
+        <Text accessibilityRole="alert" className="text-center font-inter text-caption text-brand-coral">
+          {formError}
+        </Text>
+      )}
+      <Button
+        label={savedId ? 'Зберегти зміни' : 'Опублікувати подію'}
+        variant="dark"
+        loading={saving}
+        // The promise comes from `submit`, which shows its own failures.
+        onPress={() => void submit()}
+      />
+      {/* "Чернетка" returns to DО1: there are no drafts in the API. */}
+      <Pressable
+        accessibilityRole="button"
+        onPress={backToEvents}
+        className="h-12 items-center justify-center rounded-[26px] bg-[rgba(0,0,0,0.05)] hover:bg-[rgba(0,0,0,0.08)]"
+      >
+        <Text className="font-inter-medium text-label text-text-primary">{existing ? 'До подій' : 'Чернетка'}</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <View className="flex-1">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-10 pb-20 pt-12">
-        <View className="w-full max-w-[1200px] gap-6 self-center">
-          <View className="h-10 justify-center">
-            <Text accessibilityRole="header" className="font-inter-bold text-[32px] text-text-primary">
-              {existing ? 'Редагувати подію' : 'Нова подія'}
-            </Text>
-          </View>
+      {isDesktop ? (
+        // The "Деталі" page: the form, and the publishing card that stays in sight while the form scrolls.
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 48, paddingBottom: 80 }}>
+          <DesktopContainer style={{ gap: 24 }}>
+            {heading}
+            <DesktopSplit align="stretch" main={formCard} aside={<StickyAside>{publishCard}</StickyAside>} />
+          </DesktopContainer>
+        </ScrollView>
+      ) : (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-10 pb-20 pt-12">
+          <View className="w-full max-w-[1200px] gap-6 self-center">
+            {heading}
 
-          <View className="flex-row items-start gap-6">
-            <View className="gap-6 rounded-[28px] bg-surface-card p-8" style={{ flex: FORM_COLUMN }}>
-              <TextField label="Назва" required value={title} onChangeText={setTitle} error={shown('title')} />
-              {/* Each list lies over the fields after it, so an earlier field has the higher z-index. */}
-              <View className="z-30">
-                <TextField
-                  label="Категорія"
-                  required
-                  value={categoryItems.find((item) => item.id === categoryId)?.label ?? existing?.category.name ?? ''}
-                  placeholder="Обери категорію"
-                  error={shown('category')}
-                  list={{ open: openList === 'category', onPress: () => toggleList('category') }}
-                />
-                {openList === 'category' && (
-                  <ChoiceList
-                    items={categoryItems}
-                    selected={categoryId}
-                    status={categories.loading ? 'loading' : categories.error ? 'error' : 'ready'}
-                    emptyText="Категорій поки немає."
-                    onSelect={(picked) => {
-                      setCategoryId(picked);
-                      setOpenList(undefined);
-                    }}
-                    onRetry={categories.reload}
-                  />
-                )}
-              </View>
-              {/* DО2 shows the date and the start; the API also needs the end, as on О2. */}
-              <View className="flex-row gap-2.5">
-                <View className="flex-1">
-                  <TextField
-                    label="Дата"
-                    required
-                    value={date}
-                    onChangeText={setDate}
-                    placeholder="21.10.2026"
-                    keyboardType="numbers-and-punctuation"
-                    error={shown('date')}
-                  />
-                </View>
-                <View className="flex-1">
-                  <TextField
-                    label="Початок"
-                    required
-                    value={start}
-                    onChangeText={setStart}
-                    placeholder="19:00"
-                    keyboardType="numbers-and-punctuation"
-                    error={shown('start')}
-                  />
-                </View>
-                <View className="flex-1">
-                  <TextField
-                    label="Кінець"
-                    required
-                    value={end}
-                    onChangeText={setEnd}
-                    placeholder="21:00"
-                    keyboardType="numbers-and-punctuation"
-                    error={endError ?? shown('end')}
-                  />
-                </View>
-              </View>
-              <View className="z-20">
-                <TextField
-                  label="Місце"
-                  required
-                  value={venueItems.find((item) => item.id === venueId)?.label ?? ''}
-                  placeholder="Обери місце"
-                  error={shown('place')}
-                  list={{ open: openList === 'venue', onPress: () => toggleList('venue') }}
-                />
-                {openList === 'venue' && (
-                  <ChoiceList
-                    items={venueItems}
-                    selected={venueId}
-                    status={venues.data ? 'ready' : venues.loading ? 'loading' : venues.error ? 'error' : 'ready'}
-                    emptyText="Ще немає місць. Додай перше, щоб опублікувати подію."
-                    action={{ label: '+ Додати місце', onPress: () => setAddingVenue(true) }}
-                    onSelect={(picked) => {
-                      setVenueId(picked);
-                      setOpenList(undefined);
-                    }}
-                    onRetry={venues.reload}
-                  />
-                )}
-              </View>
-              <View className="gap-1.5">
-                <Text className="font-inter text-caption text-text-secondary">
-                  Опис <Text className="text-brand-coral">*</Text>
-                </Text>
-                <TextInput
-                  accessibilityLabel="Опис"
-                  multiline
-                  value={description}
-                  onChangeText={setDescription}
-                  textAlignVertical="top"
-                  className="min-h-[120px] rounded-2xl bg-surface-background px-4 py-3.5 font-inter text-body text-text-primary"
-                />
-                {shown('description') && (
-                  <Text className="font-inter text-caption text-brand-coral">{shown('description')}</Text>
-                )}
-              </View>
-            </View>
+            <View className="flex-row items-start gap-6">
+              <View style={{ flex: FORM_COLUMN }}>{formCard}</View>
 
-            <View className="gap-4 rounded-[28px] bg-surface-card p-6" style={{ flex: SIDE_COLUMN }}>
-              {/* The cover is cut to the catalog card's 2:1, which the preview shows. */}
-              {coverDraft || shownPhoto ? (
-                <View className="overflow-hidden rounded-[22px] bg-surface-background" style={{ aspectRatio: 2 }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Змінити обкладинку"
-                    onPress={() => void pickCover('eventPhoto')}
-                    className="flex-1"
-                  >
-                    {coverDraft ? (
-                      <Picture
-                        source={{ uri: coverDraft.picture.uri }}
-                        size={coverDraft.picture}
-                        crop={coverDraft.crop}
-                      />
-                    ) : (
-                      shownPhoto && <ApiPicture image={shownPhoto} />
-                    )}
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Прибрати обкладинку"
-                    onPress={() => {
-                      setCoverDraft(undefined);
-                      setCoverRemoved(true);
-                    }}
-                    hitSlop={8}
-                    className="absolute right-3 top-3 size-7 items-center justify-center rounded-full bg-[rgba(18,18,18,0.6)]"
-                  >
-                    <Icon name="close" size={14} color={colors.text['on-dark']} />
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Додати обкладинку"
-                  onPress={() => void pickCover('eventPhoto')}
-                  className="items-center justify-center gap-2 rounded-[22px] border-[1.5px] border-dashed border-border-default bg-surface-background py-3 hover:border-text-secondary"
-                >
-                  <View className="size-12 items-center justify-center rounded-2xl bg-surface-card">
-                    <Icon name="gallery-edit" size={24} color={colors.brand.coral} />
-                  </View>
-                  <Text className="font-inter-medium text-label text-text-primary">Додати обкладинку</Text>
-                  <Text className="font-inter text-caption text-text-secondary">
-                    JPG або PNG, від 1200 px завширшки
-                  </Text>
-                </Pressable>
-              )}
-
-              {formError && (
-                <Text accessibilityRole="alert" className="text-center font-inter text-caption text-brand-coral">
-                  {formError}
-                </Text>
-              )}
-              <Button
-                label={savedId ? 'Зберегти зміни' : 'Опублікувати подію'}
-                variant="dark"
-                loading={saving}
-                // The promise comes from `submit`, which shows its own failures.
-                onPress={() => void submit()}
-              />
-              {/* "Чернетка" returns to DО1: there are no drafts in the API. */}
-              <Pressable
-                accessibilityRole="button"
-                onPress={backToEvents}
-                className="h-12 items-center justify-center rounded-[26px] bg-[rgba(0,0,0,0.05)] hover:bg-[rgba(0,0,0,0.08)]"
-              >
-                <Text className="font-inter-medium text-label text-text-primary">
-                  {existing ? 'До подій' : 'Чернетка'}
-                </Text>
-              </Pressable>
+              <View style={{ flex: SIDE_COLUMN }}>{publishCard}</View>
             </View>
           </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
+      )}
 
       {cropper}
       <NewVenueModal

@@ -245,5 +245,5 @@ export function usePictureCropper(
       }}
     />
   );
-  return { start, cropper };
+  return { start, cropper, open: cropping !== undefined };
 }

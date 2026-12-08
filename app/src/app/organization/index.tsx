@@ -6,14 +6,18 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { cancelEvent, type Event } from '@/api/events';
+import { CardGrid } from '@/components/desktop/card-grid';
+import { DesktopContainer } from '@/components/desktop/page-layout';
 import { CancelEventDialog } from '@/components/organization/cancel-event-dialog';
 import { eventFailure } from '@/components/organization/event-messages';
 import { Button } from '@/components/ui/button';
 import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
 import { formatEventDate } from '@/dates';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useMyEvents } from '@/hooks/use-my-events';
 import { useOwnOrganization } from '@/hooks/use-own-organization';
+import { plural } from '@/plural';
 import { colors, shadows } from '@/styles/tokens';
 
 // "Сітка подій": three cards in the 1200 px column, 24 px apart; fewer in a narrower window.
@@ -41,9 +45,49 @@ function CardAction({ label, onPress }: { label: string; onPress: () => void }) 
   );
 }
 
-function EventCard({ event, onEdit, onCancel }: { event: Event; onEdit: () => void; onCancel: () => void }) {
-  const { status } = event;
+function StatusChip({ status }: { status: Event['status'] }) {
   const { label, dot } = statuses[status];
+  return (
+    <View className="flex-row items-center gap-1.5 rounded-xl bg-surface-background py-[5px] pl-2 pr-2.5">
+      <View className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
+      <Text className="font-inter-semibold text-tag text-text-primary">{label}</Text>
+    </View>
+  );
+}
+
+type CardProps = { event: Event; onEdit: () => void; onCancel: () => void };
+
+// The catalog's desktop card: the 2:1 cover on top, the status over it.
+function DesktopEventCard({ event, onEdit, onCancel }: CardProps) {
+  const { status } = event;
+  return (
+    <View className="flex-1 gap-3 rounded-[22px] bg-surface-card p-2 pb-3" style={{ boxShadow: shadows.small }}>
+      <View className="overflow-hidden rounded-2xl" style={{ aspectRatio: 2 }}>
+        <View className={`flex-1 ${status === 'cancelled' ? 'opacity-50' : ''}`}>
+          <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+        </View>
+        <View className="absolute left-2.5 top-2.5">
+          <StatusChip status={status} />
+        </View>
+      </View>
+      <View className="flex-1 gap-1 px-2">
+        <Text numberOfLines={2} className="font-inter-semibold text-title text-text-primary">
+          {event.title}
+        </Text>
+        <Text className="font-inter text-caption text-text-secondary">{formatEventDate(event.startsAt)}</Text>
+      </View>
+      {status === 'published' && (
+        <View className="flex-row gap-2 px-1">
+          <CardAction label="Редагувати" onPress={onEdit} />
+          <CardAction label="Скасувати" onPress={onCancel} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function EventCard({ event, onEdit, onCancel }: CardProps) {
+  const { status } = event;
 
   return (
     <View className="flex-1 gap-3 rounded-[24px] bg-surface-card p-3" style={{ boxShadow: shadows.small }}>
@@ -52,10 +96,7 @@ function EventCard({ event, onEdit, onCancel }: { event: Event; onEdit: () => vo
           <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} gradient="thumb" />
         </View>
         <View className="flex-1 items-start gap-1">
-          <View className="flex-row items-center gap-1.5 rounded-xl bg-surface-background py-[5px] pl-2 pr-2.5">
-            <View className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
-            <Text className="font-inter-semibold text-tag text-text-primary">{label}</Text>
-          </View>
+          <StatusChip status={status} />
           <Text className="font-inter-medium text-body text-text-primary">{event.title}</Text>
           <Text className="font-inter text-caption text-text-secondary">{formatEventDate(event.startsAt)}</Text>
         </View>
@@ -103,6 +144,7 @@ function rowsOf<T>(items: T[], columns: number): (T | undefined)[][] {
 
 export default function OrganizationEventsScreen() {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const { width } = useWindowDimensions();
   const events = useMyEvents();
   const organization = useOwnOrganization();
@@ -124,6 +166,12 @@ export default function OrganizationEventsScreen() {
 
   const openEditor = () => router.push('/organization/event');
   const editEvent = (event: Event) => router.push({ pathname: '/organization/event', params: { id: event.id } });
+  const askToCancel = (event: Event) => {
+    setCancelName(event.title);
+    setCancelId(event.id);
+    setCancelError(undefined);
+    setDialogOpen(true);
+  };
   const closeDialog = () => {
     setDialogOpen(false);
     setCancelError(undefined);
@@ -147,23 +195,70 @@ export default function OrganizationEventsScreen() {
   // An account that chose "Для організації" but has not sent its request yet.
   if (organization.none) return <Redirect href="/organization/settings" />;
 
+  const states = (
+    <>
+      {!events.data && events.loading && (
+        <View className="min-h-40 items-center justify-center">
+          <ActivityIndicator size="large" color={colors.brand.coral} />
+        </View>
+      )}
+      {!events.data && !events.loading && events.error && (
+        <View className="w-full max-w-[560px] items-center gap-3 self-center rounded-[22px] bg-surface-card px-6 py-8">
+          <Text className="text-center font-inter text-body text-text-secondary">Не вдалося завантажити події</Text>
+          <Button label="Спробувати ще раз" size="sm" onPress={events.reload} />
+        </View>
+      )}
+      {events.data && list.length === 0 && <EmptyEvents onCreate={openEditor} />}
+    </>
+  );
+
+  const dialog = (
+    <CancelEventDialog
+      visible={dialogOpen}
+      eventName={cancelName}
+      onClose={closeDialog}
+      // The promise comes from `confirmCancel`, which shows its own failures.
+      onConfirm={() => void confirmCancel()}
+      loading={cancelling}
+      error={cancelError}
+    />
+  );
+
+  // DО1 as the "Сітка" page: the title row, then three 2:1 cards in a row.
+  if (isDesktop) {
+    return (
+      <ScrollView className="flex-1 bg-surface-background">
+        <DesktopContainer style={{ paddingTop: 48, paddingBottom: 80, gap: GRID_GAP }}>
+          <View className="gap-1.5">
+            <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
+              Мої події
+            </Text>
+            {list.length > 0 && (
+              <Text className="font-inter text-body text-text-secondary">
+                {list.length} {plural(list.length, ['подія', 'події', 'подій'])}
+              </Text>
+            )}
+          </View>
+          {states}
+          <CardGrid
+            items={list}
+            keyOf={(event) => event.id}
+            render={(event) => (
+              <DesktopEventCard event={event} onEdit={() => editEvent(event)} onCancel={() => askToCancel(event)} />
+            )}
+          />
+        </DesktopContainer>
+        {dialog}
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView className="flex-1 bg-surface-background">
       {/* "Нова подія" is in the top bar, next to the logo. */}
       <View className="pb-20 pt-10" style={{ paddingHorizontal: SIDE_PADDING }}>
         <View className="w-full max-w-[1200px] self-center" style={{ gap: GRID_GAP }}>
-          {!events.data && events.loading && (
-            <View className="min-h-40 items-center justify-center">
-              <ActivityIndicator size="large" color={colors.brand.coral} />
-            </View>
-          )}
-          {!events.data && !events.loading && events.error && (
-            <View className="w-full max-w-[560px] items-center gap-3 self-center rounded-[22px] bg-surface-card px-6 py-8">
-              <Text className="text-center font-inter text-body text-text-secondary">Не вдалося завантажити події</Text>
-              <Button label="Спробувати ще раз" size="sm" onPress={events.reload} />
-            </View>
-          )}
-          {events.data && list.length === 0 && <EmptyEvents onCreate={openEditor} />}
+          {states}
           {rowsOf(list, columns).map((row) => (
             <View key={row.map((event) => event?.id).join()} className="flex-row" style={{ gap: GRID_GAP }}>
               {row.map((event, index) =>
@@ -172,12 +267,7 @@ export default function OrganizationEventsScreen() {
                     key={event.id}
                     event={event}
                     onEdit={() => editEvent(event)}
-                    onCancel={() => {
-                      setCancelName(event.title);
-                      setCancelId(event.id);
-                      setCancelError(undefined);
-                      setDialogOpen(true);
-                    }}
+                    onCancel={() => askToCancel(event)}
                   />
                 ) : (
                   <View key={`empty-${index}`} className="flex-1" />
@@ -188,15 +278,7 @@ export default function OrganizationEventsScreen() {
         </View>
       </View>
 
-      <CancelEventDialog
-        visible={dialogOpen}
-        eventName={cancelName}
-        onClose={closeDialog}
-        // The promise comes from `confirmCancel`, which shows its own failures.
-        onConfirm={() => void confirmCancel()}
-        loading={cancelling}
-        error={cancelError}
-      />
+      {dialog}
     </ScrollView>
   );
 }

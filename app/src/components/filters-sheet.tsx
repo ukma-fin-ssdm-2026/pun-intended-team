@@ -9,8 +9,9 @@ import { DatesSheet } from '@/components/dates-sheet';
 import { LocationDialog } from '@/components/location-dialog';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
-import { Overlay } from '@/components/ui/overlay';
+import { Overlay, useDialogMaxHeight } from '@/components/ui/overlay';
 import { SheetHandle, useSheetEntering, useSheetPadding } from '@/components/ui/sheet';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { locateUser } from '@/location';
 import {
   filterEvents,
@@ -70,6 +71,8 @@ type Props = {
 export function FiltersSheet({ visible, onClose, events, loading = false, categories }: Props) {
   const entering = useSheetEntering();
   const padding = useSheetPadding(20);
+  const isDesktop = useIsDesktop();
+  const dialogMaxHeight = useDialogMaxHeight();
   const filters = useCatalogFilters();
   const loadedCount = filterEvents(events, filters).length;
   const [lastCount, setLastCount] = useState(loadedCount);
@@ -114,7 +117,12 @@ export function FiltersSheet({ visible, onClose, events, loading = false, catego
     <>
       <Overlay visible={visible && view === 'filters'} onClose={onClose} placement="bottom">
         {/* NativeWind maps className only on React Native's own components, so the layout sits on a View inside. */}
-        <Animated.View entering={entering} accessibilityViewIsModal style={{ maxHeight: '90%' }}>
+        {/* The desktop dialog is as tall as its content, so 90% of it would leave an empty strip at the bottom. */}
+        <Animated.View
+          entering={entering}
+          accessibilityViewIsModal
+          style={{ maxHeight: isDesktop ? dialogMaxHeight : '90%' }}
+        >
           <View className="shrink gap-5 rounded-t-[28px] bg-surface-card px-5 pt-3" style={padding}>
             <SheetHandle />
             <View className="flex-row items-center justify-between">

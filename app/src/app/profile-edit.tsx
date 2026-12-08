@@ -10,6 +10,7 @@ import { failureSnackbar, pictureFailureSnackbar, pictureRefusalSnackbar } from 
 import { formatPhoneInput } from '@/auth/phone';
 import {
   FormatPicker,
+  FormCard,
   FormScreen,
   GenderField,
   genderFields,
@@ -37,6 +38,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { TextField } from '@/components/ui/text-field';
 import { Toggle } from '@/components/ui/toggle';
 import { useInterests } from '@/hooks/use-interests';
+import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { useProfile } from '@/hooks/use-profile';
 import { restoredDraftSnackbar, useProfileDraft, useStoredProfileDraft } from '@/state/profile-drafts';
 import { colors } from '@/styles/tokens';
@@ -87,6 +89,7 @@ function sameValues(a: EditDraft, b: EditDraft): boolean {
 export default function ProfileEditScreen() {
   const profile = useProfile();
   const stored = useStoredProfileDraft<EditDraft>('edit');
+  const isDesktop = useIsDesktop();
 
   if (profile.data && stored.loaded) {
     return <ProfileForm key={stored.version} profile={profile.data} draft={stored.draft} onReset={stored.drop} />;
@@ -94,7 +97,9 @@ export default function ProfileEditScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View className="flex-1 items-center justify-center gap-2 bg-surface-card px-5">
+      <View
+        className={`flex-1 items-center justify-center gap-2 px-5 ${isDesktop ? 'bg-surface-background' : 'bg-surface-card'}`}
+      >
         {profile.loading || profile.data ? (
           <Spinner size="lg" color={colors.brand.coral} />
         ) : (
@@ -117,6 +122,7 @@ function ProfileForm({
   onReset,
 }: Readonly<{ profile: Profile; draft?: Partial<EditDraft>; onReset: () => void }>) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const saved = savedValues(profile);
   const [initial] = useState(() => ({ ...saved, ...draft }));
   const [name, setName] = useState(initial.name);
@@ -200,102 +206,143 @@ function ProfileForm({
     else router.replace('/profile');
   };
 
+  const photo = (
+    <ProfilePhoto
+      pictures={pictures}
+      onChange={setPictures}
+      onRefused={(refusal) => show(pictureRefusalSnackbar(refusal))}
+    />
+  );
+
+  const identity = (
+    <>
+      <TextField label="Ім'я" required value={name} onChangeText={setName} maxLength={50} />
+      <GenderField value={gender} onChange={setGender} />
+      {/* Not in Figma: the API needs a username. */}
+      <TextField
+        label="Нікнейм"
+        required
+        value={username}
+        onChangeText={(value) => {
+          setUsername(value);
+          setUsernameTaken(false);
+        }}
+        autoCapitalize="none"
+        autoCorrect={false}
+        error={usernameError}
+      />
+      {/* Not in Figma: the number the account registered with, which cannot be changed here. */}
+      {profile.phone && <TextField label="Номер телефону" value={formatPhoneInput(profile.phone)} editable={false} />}
+      <TextField
+        label="Чим займаєшся?"
+        placeholder={occupationPlaceholder}
+        value={occupation}
+        onChangeText={setOccupation}
+        maxLength={100}
+      />
+      <TextField
+        label="Про себе"
+        placeholder="Що любиш, куди ходиш, з ким цікаво"
+        value={about}
+        onChangeText={setAbout}
+        maxLength={500}
+      />
+    </>
+  );
+
+  const preferences = (
+    <>
+      <FormatPicker value={format} onChange={setFormat} />
+      <InterestPicker
+        options={interestChipOptions}
+        selected={interestIds}
+        onToggle={(id) => setInterestIds((current) => toggleInList(current, id))}
+        note={`обрано ${interestIds.length} · мін. ${MIN_INTERESTS}`}
+        onMore={interests.data ? () => setSheetOpen(true) : undefined}
+        onRetry={interests.failed ? interests.reload : undefined}
+      />
+    </>
+  );
+
+  const contacts = (
+    <>
+      <Text className="font-inter-semibold text-title text-text-primary">Контакти для метчів</Text>
+      <NetworkFields
+        value={networks}
+        onChange={(value) => {
+          setNetworks(value);
+          setNetworkErrorsShown({});
+        }}
+        errors={networkErrorsShown}
+      />
+      {/* Not in Figma. Accounts registered with Google have no number to share. */}
+      {profile.phone && (
+        <View className="flex-row items-center gap-3 pt-1">
+          <View className="flex-1">
+            <Text className="font-inter-medium text-body text-text-primary">Показувати номер</Text>
+            <Text className="font-inter text-caption text-text-secondary">
+              Твої метчі зможуть бачити твій номер телефону
+            </Text>
+          </View>
+          <Toggle value={sharePhone} onValueChange={setSharePhone} accessibilityLabel="Показувати номер" />
+        </View>
+      )}
+    </>
+  );
+
+  // Not in Figma. Accounts registered with Google are already signed in with it.
+  const google = profile.phone ? (
+    <>
+      <Text className="font-inter-semibold text-title text-text-primary">Вхід через Google</Text>
+      {profile.googleLinked ? (
+        <Text className="font-inter text-body text-text-secondary">
+          Google-акаунт прив’язано: можна входити через нього
+        </Text>
+      ) : (
+        <LinkGoogle onResult={show} />
+      )}
+    </>
+  ) : null;
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <FormScreen
         title="Редагувати профіль"
+        backLabel="Профіль"
         backTo="/profile"
         action={{ label: 'Зберегти', onPress: () => void save(), disabled: !ready, loading: saving }}
       >
-        <ProfilePhoto
-          pictures={pictures}
-          onChange={setPictures}
-          onRefused={(refusal) => show(pictureRefusalSnackbar(refusal))}
-        />
-
-        <View className="gap-3 px-5 pt-4">
-          <TextField label="Ім'я" required value={name} onChangeText={setName} maxLength={50} />
-          <GenderField value={gender} onChange={setGender} />
-          {/* Not in Figma: the API needs a username. */}
-          <TextField
-            label="Нікнейм"
-            required
-            value={username}
-            onChangeText={(value) => {
-              setUsername(value);
-              setUsernameTaken(false);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            error={usernameError}
-          />
-          {/* Not in Figma: the number the account registered with, which cannot be changed here. */}
-          {profile.phone && (
-            <TextField label="Номер телефону" value={formatPhoneInput(profile.phone)} editable={false} />
-          )}
-          <TextField
-            label="Чим займаєшся?"
-            placeholder={occupationPlaceholder}
-            value={occupation}
-            onChangeText={setOccupation}
-            maxLength={100}
-          />
-          <TextField
-            label="Про себе"
-            placeholder="Що любиш, куди ходиш, з ким цікаво"
-            value={about}
-            onChangeText={setAbout}
-            maxLength={500}
-          />
-          <FormatPicker value={format} onChange={setFormat} />
-          <InterestPicker
-            options={interestChipOptions}
-            selected={interestIds}
-            onToggle={(id) => setInterestIds((current) => toggleInList(current, id))}
-            note={`обрано ${interestIds.length} · мін. ${MIN_INTERESTS}`}
-            onMore={interests.data ? () => setSheetOpen(true) : undefined}
-            onRetry={interests.failed ? interests.reload : undefined}
-          />
-
-          <View className="gap-3 pt-3">
-            <Text className="font-inter-semibold text-title text-text-primary">Контакти для метчів</Text>
-            <NetworkFields
-              value={networks}
-              onChange={(value) => {
-                setNetworks(value);
-                setNetworkErrorsShown({});
-              }}
-              errors={networkErrorsShown}
-            />
-            {/* Not in Figma. Accounts registered with Google have no number to share. */}
-            {profile.phone && (
-              <View className="flex-row items-center gap-3 pt-1">
-                <View className="flex-1">
-                  <Text className="font-inter-medium text-body text-text-primary">Показувати номер</Text>
-                  <Text className="font-inter text-caption text-text-secondary">
-                    Твої метчі зможуть бачити твій номер телефону
-                  </Text>
-                </View>
-                <Toggle value={sharePhone} onValueChange={setSharePhone} accessibilityLabel="Показувати номер" />
-              </View>
+        {/* On a desktop each part is a card of its own (DП1); on a phone they follow each other. */}
+        {isDesktop ? (
+          <>
+            <FormCard>
+              {photo}
+              <View className="gap-3 px-5 pt-4">{identity}</View>
+            </FormCard>
+            <FormCard>
+              <View className="gap-5 px-5">{preferences}</View>
+            </FormCard>
+            <FormCard>
+              <View className="gap-3 px-5">{contacts}</View>
+            </FormCard>
+            {google && (
+              <FormCard>
+                <View className="gap-3 px-5">{google}</View>
+              </FormCard>
             )}
-          </View>
-
-          {/* Not in Figma. Accounts registered with Google are already signed in with it. */}
-          {profile.phone && (
-            <View className="gap-3 pt-3">
-              <Text className="font-inter-semibold text-title text-text-primary">Вхід через Google</Text>
-              {profile.googleLinked ? (
-                <Text className="font-inter text-body text-text-secondary">
-                  Google-акаунт прив’язано: можна входити через нього
-                </Text>
-              ) : (
-                <LinkGoogle onResult={show} />
-              )}
+          </>
+        ) : (
+          <>
+            {photo}
+            <View className="gap-3 px-5 pt-4">
+              {identity}
+              {preferences}
+              <View className="gap-3 pt-3">{contacts}</View>
+              {google && <View className="gap-3 pt-3">{google}</View>}
             </View>
-          )}
-        </View>
+          </>
+        )}
       </FormScreen>
 
       {sheetOpen && (

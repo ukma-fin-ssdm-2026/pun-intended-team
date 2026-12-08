@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { components } from '@/api/schema';
 import { DesktopAuthFrame } from '@/components/desktop/auth-frame';
+import { DesktopContainer } from '@/components/desktop/page-layout';
 import { BottomActionFade } from '@/components/ui/bottom-action-fade';
 import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -24,6 +25,12 @@ const ACTION_TOP = 16;
 const ACTION_BOTTOM = 34;
 const BUTTON_HEIGHT = 52;
 const FORM_BOTTOM_GAP = 110 - (ACTION_TOP + BUTTON_HEIGHT + ACTION_BOTTOM) + 34;
+// Desktop: a sign-up step keeps 32 px inside its card, as the sign-in card does; DП1 is a 720 px column 40 px under the
+// header, with 48 px under it.
+const DESKTOP_CARD_TOP = 20;
+const DESKTOP_COLUMN = 720;
+const DESKTOP_TOP = 40;
+const DESKTOP_BOTTOM = 48;
 
 type Interest = components['schemas']['Interest'];
 type CommunicationFormat = components['schemas']['CommunicationFormat'];
@@ -37,10 +44,10 @@ export function isValidUsername(username: string) {
 }
 
 type NavProps =
-  // П1: a title between the back button and the spacer.
-  | { title: string; step?: never }
+  // П1: a title between the back button and the spacer. On a desktop the back link above the title names where it leads.
+  | { title: string; backLabel?: string; step?: never }
   // В7, В8: "Крок 1 з 2", the progress bar and "Чернетку збережено".
-  | { step: { current: number; total: number }; title?: never };
+  | { step: { current: number; total: number }; title?: never; backLabel?: never };
 
 type FormNavProps = NavProps & {
   // Where back leads when there is no history, e.g. after the page was reloaded on the web.
@@ -50,9 +57,13 @@ type FormNavProps = NavProps & {
 function FormNav({ title, step, backTo }: Readonly<FormNavProps>) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const isDesktop = useIsDesktop();
 
   return (
-    <View className="gap-2 px-5 pb-4" style={{ paddingTop: Math.max(NAV_TOP, insets.top + GAP_BELOW_STATUS_BAR) }}>
+    <View
+      className="gap-2 px-5 pb-4"
+      style={{ paddingTop: isDesktop ? DESKTOP_CARD_TOP : Math.max(NAV_TOP, insets.top + GAP_BELOW_STATUS_BAR) }}
+    >
       <View className="flex-row items-center justify-between">
         <Pressable
           accessibilityRole="button"
@@ -99,6 +110,7 @@ type FormScreenProps = FormNavProps & {
 
 // A white form under the navigation, with the screen's main button pinned to the bottom.
 export function FormScreen({ action, children, ...nav }: Readonly<FormScreenProps>) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDesktop = useIsDesktop();
   useStatusBarStyle('dark');
@@ -106,40 +118,50 @@ export function FormScreen({ action, children, ...nav }: Readonly<FormScreenProp
 
   if (isDesktop) {
     const button = (
-      <View className="px-5 pb-8 pt-6">
-        <Button
-          label={action.label}
-          variant="dark"
-          onPress={action.onPress}
-          disabled={action.disabled}
-          loading={action.loading}
-        />
-      </View>
+      <Button
+        label={action.label}
+        variant="dark"
+        onPress={action.onPress}
+        disabled={action.disabled}
+        loading={action.loading}
+      />
     );
     // DВ7, DВ8: a sign-up step is a card on the gradient, with its navigation inside.
     if (nav.step) {
       return (
         <DesktopAuthFrame>
-          <View className="pt-3">
+          <View className="px-3 pt-3">
             <FormNav {...(nav as FormNavProps)} />
             {children}
-            {button}
+            <View className="px-5 pb-8 pt-6">{button}</View>
           </View>
         </DesktopAuthFrame>
       );
     }
-    // DП1: the title above a white card, under the desktop header.
+    // DП1: a column under the desktop header: the title, the form's cards (FormCard), and the button that ends them.
     return (
       <ScrollView className="flex-1 bg-surface-background" keyboardShouldPersistTaps="handled">
-        <View className="w-[720px] max-w-full gap-6 self-center px-5 pb-24 pt-10">
-          <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
-            {nav.title}
-          </Text>
-          <View className="rounded-[28px] bg-surface-card px-3 pt-6" style={{ boxShadow: shadows.small }}>
+        <DesktopContainer style={{ paddingTop: DESKTOP_TOP, paddingBottom: DESKTOP_BOTTOM }}>
+          <View className="w-full gap-6 self-center" style={{ maxWidth: DESKTOP_COLUMN }}>
+            <View className="items-start gap-1.5">
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => (router.canGoBack() ? router.back() : router.replace(nav.backTo))}
+                className="group flex-row items-center gap-1.5"
+              >
+                <Icon name="arrow-left" size={16} color={colors.text.secondary} />
+                <Text className="font-inter-medium text-label text-text-secondary group-hover:text-text-primary">
+                  {nav.backLabel ?? 'Назад'}
+                </Text>
+              </Pressable>
+              <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
+                {nav.title}
+              </Text>
+            </View>
             {children}
-            {button}
+            <View className="flex-row justify-end">{button}</View>
           </View>
-        </View>
+        </DesktopContainer>
       </ScrollView>
     );
   }
@@ -165,6 +187,15 @@ export function FormScreen({ action, children, ...nav }: Readonly<FormScreenProp
           loading={action.loading}
         />
       </BottomActionFade>
+    </View>
+  );
+}
+
+// A section of the desktop П1 form: a white card in the column. Its content keeps its own 20 px sides.
+export function FormCard({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <View className="rounded-[28px] bg-surface-card px-3 py-6" style={{ boxShadow: shadows.small }}>
+      {children}
     </View>
   );
 }

@@ -12,7 +12,7 @@ import { useOwnOrganization } from '@/hooks/use-own-organization';
 import type { Application } from '@/state/applications';
 import type { Match } from '@/state/matches';
 
-import { anEvent } from './fixtures/events';
+import { anEvent, arsenal } from './fixtures/events';
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
@@ -54,6 +54,14 @@ jest.mock('react-native-reanimated', () => ({
 }));
 jest.mock('@/hooks/use-own-organization', () => ({
   useOwnOrganization: jest.fn(() => ({ data: undefined, reload: () => {} })),
+}));
+// The native map cannot render in Jest; the test reads the props it gets.
+const mockMap = jest.fn();
+jest.mock('@/components/map/point-picker-map', () => ({
+  PointPickerMap: (props: unknown) => {
+    mockMap(props);
+    return null;
+  },
 }));
 jest.mock('@/hooks/use-event', () => ({ useEvent: jest.fn() }));
 jest.mock('@/hooks/use-applications', () => ({ useEventApplication: jest.fn() }));
@@ -235,6 +243,12 @@ describe('EventScreen description', () => {
 });
 
 describe('EventScreen "На мапі"', () => {
+  test('shows the venue on a map that does not move', async () => {
+    await showEvent();
+
+    expect(mockMap).toHaveBeenLastCalledWith({ initial: arsenal.location, readOnly: true });
+  });
+
   test('opens the map on the venue of the event, from the map block and the venue row', async () => {
     await showEvent();
 

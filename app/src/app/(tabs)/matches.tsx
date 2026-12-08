@@ -8,7 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
 import { CardGrid } from '@/components/desktop/card-grid';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { DesktopContainer } from '@/components/desktop/page-layout';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import type { ApiEventPhoto } from '@/api/images';
 import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Icon } from '@/components/ui/icon';
@@ -31,6 +32,9 @@ const HEADER_TOP = 64;
 const GAP_BELOW_STATUS_BAR = 17;
 const LIST_OVERLAP = 28;
 const LIST_BOTTOM_GAP = 36;
+// The desktop grid: 24 px under the header, 48 px above the bottom.
+const DESKTOP_TOP = 24;
+const DESKTOP_BOTTOM = 48;
 
 function MatchCard({
   event,
@@ -42,25 +46,43 @@ function MatchCard({
   // Without a link (Т2.2's first card) the card is not pressable.
   onPress?: () => void;
 }) {
+  const isDesktop = useIsDesktop();
   const content = (
     <>
-      <View className="flex-row items-center gap-3">
-        <View className="size-10 overflow-hidden rounded-xl">
-          <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} gradient="thumb" />
+      {isDesktop ? (
+        // A grid card: the event's cover at 2:1 above its title, as the catalog's cards.
+        <>
+          <View className="overflow-hidden rounded-2xl" style={{ aspectRatio: 2 }}>
+            <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} />
+          </View>
+          <View className="gap-px px-1.5">
+            <Text numberOfLines={1} className="font-inter-semibold text-title text-text-primary">
+              {event.title}
+            </Text>
+            <Text className="font-inter text-caption text-text-secondary">{event.dateLabel}</Text>
+          </View>
+        </>
+      ) : (
+        <View className="flex-row items-center gap-3">
+          <View className="size-10 overflow-hidden rounded-xl">
+            <EventCover cover={coverOf(event.imageUrl)} photo={event.photo} gradient="thumb" />
+          </View>
+          <View className="flex-1 gap-px">
+            <Text numberOfLines={1} className="font-inter-medium text-label text-text-primary">
+              {event.title}
+            </Text>
+            <Text className="font-inter text-caption text-text-secondary">{event.dateLabel}</Text>
+          </View>
         </View>
-        <View className="flex-1 gap-px">
-          <Text numberOfLines={1} className="font-inter-medium text-label text-text-primary">
-            {event.title}
-          </Text>
-          <Text className="font-inter text-caption text-text-secondary">{event.dateLabel}</Text>
-        </View>
-      </View>
+      )}
       <View className="flex-row items-center gap-3 rounded-[18px] bg-surface-background py-2.5 pl-2.5 pr-3">
         {status}
       </View>
     </>
   );
-  const className = 'gap-3 rounded-[24px] bg-surface-card p-3.5';
+  const className = isDesktop
+    ? `gap-3 rounded-[22px] bg-surface-card p-2 ${onPress ? 'hover:opacity-95' : ''}`
+    : 'gap-3 rounded-[24px] bg-surface-card p-3.5';
   const style = { boxShadow: shadows.small };
   return onPress ? (
     <Pressable accessibilityRole="link" onPress={onPress} className={className} style={style}>
@@ -210,21 +232,17 @@ export default function MatchesScreen() {
   const subtitle =
     count > 0 ? `${count} ${plural(count, ['подія', 'події', 'подій'])}` : 'Тут з’являтимуться твої пропозиції';
 
-  // DТ2: the title on the page itself, above the grid.
+  // On a desktop the header's "Метчі" already names the page, so the grid starts right under it.
   const header = isDesktop ? (
-    <View className="w-full max-w-[1440px] gap-1.5 self-center px-[120px] pb-8 pt-10">
-      <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
-        Метчі
-      </Text>
-      <Text className="font-inter text-body text-text-secondary">{subtitle}</Text>
-    </View>
+    <View style={{ height: DESKTOP_TOP }} />
   ) : (
     <View
-      className="gap-1.5 overflow-hidden px-5 pb-[52px]"
+      className="gap-1.5 px-5 pb-[52px]"
       style={{ paddingTop: Math.max(HEADER_TOP, insets.top + GAP_BELOW_STATUS_BAR), marginBottom: -LIST_OVERLAP }}
     >
       <View className="absolute inset-0">
         <CoralGradient preset="tabHeader" />
+        <CoralOverscroll preset="tabHeader" />
       </View>
       <Text accessibilityRole="header" className="font-inter-bold text-display text-text-on-dark">
         Метчі
@@ -273,12 +291,12 @@ export default function MatchesScreen() {
 
   return (
     <View className="flex-1 bg-surface-background">
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace + LIST_BOTTOM_GAP }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: isDesktop ? DESKTOP_BOTTOM : tabBarSpace + LIST_BOTTOM_GAP }}>
         {header}
         {isDesktop ? (
-          <View className="w-full max-w-[1440px] self-center px-[120px] pb-24">
+          <DesktopContainer>
             <CardGrid items={applications} keyOf={(application) => application.id} render={renderCard} />
-          </View>
+          </DesktopContainer>
         ) : (
           <View className="gap-3.5 px-5">{applications.map(renderCard)}</View>
         )}

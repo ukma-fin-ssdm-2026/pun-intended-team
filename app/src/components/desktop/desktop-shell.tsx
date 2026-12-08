@@ -9,8 +9,9 @@ import { DesktopHeader, type DesktopSection } from '@/components/desktop/desktop
 import { useIsDesktop } from '@/hooks/use-is-desktop';
 import { desktop } from '@/styles/tokens';
 
-// header: the ink header above the screen. overlay: a header without fill over a screen that fills the window with its
-// gradient. own: the screen draws the header itself (the catalog, where it scrolls away with the hero). none: no header.
+// header: the filled header above the screen. overlay: a header without fill over a screen that fills the window with
+// its gradient. own: the screen draws the header itself (the catalog, where it scrolls away with the page). none: no
+// header.
 type HeaderMode = 'header' | 'overlay' | 'own' | 'none';
 
 type RouteLayout = { header: HeaderMode; active?: DesktopSection; column?: number };
@@ -29,10 +30,10 @@ const routes: Record<string, RouteLayout> = {
   '(tabs)/profile': { header: 'header', active: 'profile' },
   'events/[id]': { header: 'header', active: 'events' },
   'events/[id]/index': { header: 'header', active: 'events' },
-  'events/[id]/search': { header: 'header', active: 'matches' },
+  'events/[id]/search': { header: 'overlay', active: 'matches' },
   'organizers/[id]': { header: 'header', active: 'events' },
   proposal: { header: 'overlay', active: 'matches' },
-  mutual: { header: 'header', active: 'matches' },
+  mutual: { header: 'overlay', active: 'matches' },
   notifications: { header: 'header', active: 'none', column: NOTIFICATIONS_COLUMN },
   'profile-edit': { header: 'header', active: 'profile' },
   'post-place': { header: 'header', active: 'announcements' },
@@ -61,12 +62,14 @@ export function DesktopShell({ children }: { children: ReactNode }) {
 
   return (
     <ShellContext.Provider value={{ header: layout.header }}>
-      <View className="flex-1 bg-surface-background">
-        {layout.header === 'header' ? <DesktopHeader active={active} /> : null}
+      <View
+        className="flex-1 bg-surface-background"
+        style={{ paddingTop: layout.header === 'header' ? desktop.headerHeight : 0 }}
+      >
         <View style={{ flex: 1, width: '100%', maxWidth: layout.column, alignSelf: 'center' }}>{children}</View>
-        {layout.header === 'overlay' ? (
-          <View className="absolute left-0 right-0 top-0">
-            <DesktopHeader active={active} transparent />
+        {layout.header === 'header' || layout.header === 'overlay' ? (
+          <View className="absolute left-0 right-0 top-0 z-10">
+            <DesktopHeader active={active} filled={layout.header === 'header'} />
           </View>
         ) : null}
       </View>

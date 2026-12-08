@@ -26,6 +26,9 @@ const GAP_BELOW_STATUS_BAR = 9;
 const CARD_BOTTOM = 34;
 const DROP_PIN_SHADOW = '0px 6px 12px rgba(0, 0, 0, 0.25)';
 const PIN_SIZE = 48;
+// In the desktop dialog the back button and the card keep 20 px from its edges, as the dialog has no status bar or home
+// indicator.
+const DIALOG_PADDING = 20;
 
 function ListingPlaceScreenContent() {
   const isDesktop = useIsDesktop();
@@ -43,9 +46,10 @@ function ListingPlaceScreenContent() {
   // Opened straight from a link, the screen has no history; it goes to the feed, where the post card is.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/announcements'));
   const place = listing?.place;
+  const backTop = isDesktop ? DIALOG_PADDING : Math.max(BACK_TOP, insets.top + GAP_BELOW_STATUS_BAR);
 
   const back = (
-    <View className="px-5" style={{ paddingTop: Math.max(BACK_TOP, insets.top + GAP_BELOW_STATUS_BAR) }}>
+    <View className="px-5" style={{ paddingTop: backTop }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Назад"
@@ -123,8 +127,8 @@ function ListingPlaceScreenContent() {
       {back}
 
       <View
-        className="absolute bottom-0 left-0 right-0 items-center gap-4 rounded-t-[28px] bg-surface-card px-5 pt-3"
-        style={{ paddingBottom: Math.max(CARD_BOTTOM, insets.bottom) }}
+        className={`absolute bottom-0 left-0 right-0 items-center gap-4 rounded-t-[28px] bg-surface-card px-5 ${isDesktop ? 'pt-5' : 'pt-3'}`}
+        style={{ paddingBottom: isDesktop ? DIALOG_PADDING : Math.max(CARD_BOTTOM, insets.bottom) }}
       >
         {!isDesktop && <View className="h-1 w-10 rounded-sm bg-border-default" />}
         <View className="flex-row items-center gap-3.5 self-stretch">

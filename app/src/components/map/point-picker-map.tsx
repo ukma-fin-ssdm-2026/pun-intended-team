@@ -55,6 +55,8 @@ export function PointPickerMap({ initial = KYIV_CENTER, onMove, readOnly = false
         longitudeDelta: STREET_DELTA,
       }}
       minZoomLevel={10}
+      // The app is always light (app.json); the map would follow the phone's dark mode by default.
+      userInterfaceStyle="light"
       showsMyLocationButton={false}
       showsPointsOfInterests={false}
       toolbarEnabled={false}

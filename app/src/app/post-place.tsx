@@ -43,6 +43,9 @@ const SEARCH_HEIGHT = 50;
 const SUGGESTIONS_MAX_HEIGHT = 300;
 // A suggestion stays picked while the map rests within about 10 m of it; a drag further names the new point.
 const STILL_THERE = 0.0001;
+// In the desktop dialog the search and the card keep 20 px from its edges, as the dialog has no status bar or home
+// indicator.
+const DIALOG_PADDING = 20;
 
 // OpenStreetMap's names and addresses can be longer than the API takes; the picker keeps the start.
 function fit(text: string, max: number): string {
@@ -111,6 +114,7 @@ function PostPlaceScreenContent() {
   const name = found ? fit(found.name, NAME_MAX) : typedName.trim();
   const address = found ? fit(found.address, ADDRESS_MAX) : '';
   const canPick = !loading && name.length > 0;
+  const searchTop = isDesktop ? DIALOG_PADDING : Math.max(SEARCH_TOP, insets.top + GAP_BELOW_STATUS_BAR);
 
   const moveTo = (suggestion: PlaceSuggestion) => {
     Keyboard.dismiss();
@@ -151,10 +155,7 @@ function PostPlaceScreenContent() {
         <Icon name="pin" size={22} color={colors.text['on-dark']} />
       </View>
 
-      <View
-        className="flex-row items-start gap-2.5 px-5"
-        style={{ paddingTop: Math.max(SEARCH_TOP, insets.top + GAP_BELOW_STATUS_BAR) }}
-      >
+      <View className="flex-row items-start gap-2.5 px-5" style={{ paddingTop: searchTop }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Назад"
@@ -178,8 +179,8 @@ function PostPlaceScreenContent() {
       </View>
 
       <View
-        className="absolute bottom-0 left-0 right-0 items-center gap-4 rounded-t-[28px] bg-surface-card px-5 pt-3"
-        style={{ paddingBottom: Math.max(CARD_BOTTOM, insets.bottom) }}
+        className={`absolute bottom-0 left-0 right-0 items-center gap-4 rounded-t-[28px] bg-surface-card px-5 ${isDesktop ? 'pt-5' : 'pt-3'}`}
+        style={{ paddingBottom: isDesktop ? DIALOG_PADDING : Math.max(CARD_BOTTOM, insets.bottom) }}
       >
         {!isDesktop && <View className="h-1 w-10 rounded-sm bg-border-default" />}
         <View className="flex-row items-center gap-3.5 self-stretch">
@@ -231,7 +232,7 @@ function PostPlaceScreenContent() {
         <View
           className="absolute left-5 right-5 rounded-[20px] bg-surface-card px-4 py-1"
           style={{
-            top: Math.max(SEARCH_TOP, insets.top + GAP_BELOW_STATUS_BAR) + SEARCH_HEIGHT + 8,
+            top: searchTop + SEARCH_HEIGHT + 8,
             boxShadow: SEARCH_SHADOW,
           }}
         >

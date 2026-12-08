@@ -26,6 +26,9 @@ import { colors, shadows } from '@/styles/tokens';
 // "01 Навігація": top padding 56 in the iPhone 14 frame, 9 px below its status bar.
 const NAV_TOP = 56;
 const GAP_BELOW_STATUS_BAR = 9;
+// The desktop page: the title row 40 px under the header, 48 px below the last card.
+const DESKTOP_TOP = 40;
+const DESKTOP_BOTTOM = 48;
 
 type Tone = 'coral' | 'ink' | 'plain';
 
@@ -175,7 +178,17 @@ export default function NotificationsScreen() {
         ? 'Сповіщень поки немає'
         : undefined;
 
-  const markAll = (
+  // On a desktop the page's grey would hide the round button's fill, so it is a white pill with its label.
+  const markAll = isDesktop ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => void markAllNotificationsRead()}
+      className="h-10 flex-row items-center gap-2 rounded-[20px] bg-surface-card px-4 hover:bg-border-default"
+    >
+      <Icon name="check" size={18} />
+      <Text className="font-inter-medium text-label text-text-primary">Прочитати все</Text>
+    </Pressable>
+  ) : (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Прочитати все"
@@ -205,25 +218,46 @@ export default function NotificationsScreen() {
     </>
   );
 
-  // DТ5: the title on the page, the inbox in a white card; the desktop header leads back.
+  // A white card of each section, under its label.
+  const desktopSection = (label: string, items: Notification[]) =>
+    items.length > 0 && (
+      <View className="gap-3">
+        <Text className="px-1 font-inter-medium text-label text-text-secondary">{label}</Text>
+        <View className="rounded-[28px] bg-surface-card px-5 py-2" style={{ boxShadow: shadows.small }}>
+          {items.map((item) => (
+            <NotificationRow key={item.id} row={toRow(item)} onPress={open(item)} />
+          ))}
+        </View>
+      </View>
+    );
+
+  // DТ5: the 720 px column of the desktop shell (760 less its 20 px sides), the title row on the page; the desktop
+  // header leads back.
   if (isDesktop) {
     return (
       <View className="flex-1 bg-surface-background">
         <Stack.Screen options={{ headerShown: false }} />
-        <ScrollView contentContainerClassName="gap-6 px-5 pb-24 pt-10">
+        <ScrollView
+          contentContainerStyle={{
+            gap: 24,
+            paddingHorizontal: 20,
+            paddingTop: DESKTOP_TOP,
+            paddingBottom: DESKTOP_BOTTOM,
+          }}
+        >
           <View className="flex-row items-center justify-between">
             <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
               Сповіщення
             </Text>
-            {markAll}
+            {fresh.length > 0 && markAll}
           </View>
-          <View className="rounded-[28px] bg-surface-card pb-4" style={{ boxShadow: shadows.small }}>
-            {message && (
-              <Text className="px-5 pt-8 text-center font-inter text-body text-text-secondary">{message}</Text>
-            )}
-            {section('Нові', fresh)}
-            {section('Раніше', earlier)}
-          </View>
+          {message && (
+            <View className="rounded-[28px] bg-surface-card px-5 py-8" style={{ boxShadow: shadows.small }}>
+              <Text className="text-center font-inter text-body text-text-secondary">{message}</Text>
+            </View>
+          )}
+          {desktopSection('Нові', fresh)}
+          {desktopSection('Раніше', earlier)}
         </ScrollView>
         {overlays}
       </View>

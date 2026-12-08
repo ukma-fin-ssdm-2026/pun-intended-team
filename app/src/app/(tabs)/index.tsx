@@ -11,6 +11,7 @@ import {
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ViewStyle,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,12 +19,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadNotifications } from '@/api/notifications';
 import { CatalogHeader } from '@/components/catalog-header';
 import { CardGrid } from '@/components/desktop/card-grid';
+import { CatalogSearch } from '@/components/desktop/catalog-search';
 import { DesktopHeader } from '@/components/desktop/desktop-header';
+import { DesktopContainer } from '@/components/desktop/page-layout';
 import { FiltersSheet } from '@/components/filters-sheet';
 import { Button } from '@/components/ui/button';
 import { Snackbar, useSnackbar } from '@/components/ui/snackbar';
 import { Chip } from '@/components/ui/chip';
-import { CoralGradient } from '@/components/ui/coral-gradient';
+import { CoralGradient, CoralOverscroll } from '@/components/ui/coral-gradient';
 import { EventCard } from '@/components/ui/event-card';
 import { coverOf } from '@/components/ui/event-cover';
 import { EventCardSkeleton } from '@/components/ui/event-card-skeleton';
@@ -49,7 +52,7 @@ import {
 } from '@/state/catalog-filters';
 import { unreadCount, useNotificationsState } from '@/state/notifications';
 import { finishCatalogLoading, openGuestDialog, useSession } from '@/state/session';
-import { colors, desktop } from '@/styles/tokens';
+import { colors, shadows } from '@/styles/tokens';
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
@@ -62,9 +65,18 @@ const LIST_BOTTOM_GAP = 36;
 const LOADING_MS = 1500;
 const DISSOLVE_MS = 250;
 const SKELETON_COUNT = 2;
-// The desktop catalog shows the categories in one row under the search ("Категорії" of D01), and two rows of skeletons.
+// The desktop catalog shows the categories in one row above the grid, and two rows of skeletons.
 const DESKTOP_CATEGORIES = 8;
 const DESKTOP_SKELETON_COUNT = 6;
+// The page starts 32 px under the header, the list 8 px under the sticky bar, and the page ends 48 px above the window's
+// bottom.
+const DESKTOP_TOP = 32;
+const DESKTOP_LIST_TOP = 8;
+const DESKTOP_BOTTOM = 48;
+// position: sticky is web-only CSS, which React Native's types do not list.
+const stickyBar = { position: 'sticky', top: 0 } as unknown as ViewStyle;
+// The gradient goes down to a third of the first row of cards; this tall until they are measured.
+const DESKTOP_BACKDROP = 432;
 // The next page is requested this far (px) before the end of the list.
 const NEXT_PAGE_DISTANCE = 400;
 
@@ -101,6 +113,12 @@ export default function CatalogScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = useIsDesktop();
+  // Where the sticky bar, the list and its grid start, for the bar's fill and the gradient's height.
+  const [barTop, setBarTop] = useState(0);
+  const [barStuck, setBarStuck] = useState(false);
+  const [listTop, setListTop] = useState(0);
+  const [gridTop, setGridTop] = useState(0);
+  const [firstRowHeight, setFirstRowHeight] = useState(0);
   const { isGuest, catalogLoading } = useSession();
   const filters = useCatalogFilters();
   const { snackbar, show } = useSnackbar();
@@ -211,17 +229,19 @@ export default function CatalogScreen() {
     />
   );
 
+  const loadMoreButton = allEvents.hasMore && !allEvents.loadingMore && !allEvents.error && (
+    // Also for a list too short to scroll, e.g. when the search hides most of the loaded events.
+    <Button
+      label={allEvents.loadMoreFailed ? 'Не вдалося завантажити. Спробувати ще раз' : 'Показати ще'}
+      variant="light"
+      onPress={allEvents.loadMore}
+    />
+  );
   const loadMoreControls = (
     <>
       {allEvents.loadingMore && <ActivityIndicator color={colors.brand.coral} />}
-      {allEvents.hasMore && !allEvents.loadingMore && !allEvents.error && (
-        // Also for a list too short to scroll, e.g. when the search hides most of the loaded events.
-        <Button
-          label={allEvents.loadMoreFailed ? 'Не вдалося завантажити. Спробувати ще раз' : 'Показати ще'}
-          variant="light"
-          onPress={allEvents.loadMore}
-        />
-      )}
+      {/* On a desktop the button keeps its own width under the grid, not the grid's 1200 px. */}
+      {isDesktop ? loadMoreButton && <View className="items-center">{loadMoreButton}</View> : loadMoreButton}
     </>
   );
 
@@ -238,76 +258,97 @@ export default function CatalogScreen() {
         <ScrollView
           className="flex-1 bg-surface-background"
           keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={200}
-          onScroll={onScroll}
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            onScroll(event);
+            setBarStuck(barTop > 0 && event.nativeEvent.contentOffset.y > barTop);
+          }}
         >
-          <View className="overflow-hidden pb-14">
+          <View
+            className="absolute left-0 right-0 top-0"
+            style={{
+              height: listTop > 0 ? listTop + DESKTOP_LIST_TOP + gridTop + firstRowHeight / 3 : DESKTOP_BACKDROP,
+            }}
+          >
             <CoralGradient preset="desktopHero" />
-            <DesktopHeader active="events" transparent />
-            <View className="items-center gap-7 px-[120px] pt-12">
-              <Text
-                accessibilityRole="header"
-                className="w-[660px] max-w-full text-center font-inter-bold text-desktop-hero tracking-[-0.44px] text-text-on-dark"
-              >
-                Обери подію, а ми знайдемо тобі компанію
+          </View>
+          <View className="z-10">
+            <DesktopHeader active="events" filled={false} />
+          </View>
+          <DesktopContainer style={{ paddingTop: DESKTOP_TOP }}>
+            <View className="flex-row items-center justify-between">
+              <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-on-dark">
+                Найближчі події
               </Text>
-              <View className="w-[720px] max-w-full">
-                <SearchField value={filters.query} onChangeText={setQuery} returnKeyType="search" />
-              </View>
-              <View className="flex-row flex-wrap items-center justify-center gap-2">
-                {chips.map((chip) => (
-                  <Chip
-                    key={chip.id ?? 'all'}
-                    label={chip.name}
-                    selected={isChipSelected(chip.id)}
-                    onPress={() => selectCategory(chip.id)}
-                  />
-                ))}
-                <IconButton
-                  icon="arrow-right"
-                  variant="glass"
-                  accessibilityLabel="Усі категорії"
-                  onPress={() => setFiltersOpen(true)}
-                />
-              </View>
+              {lastUpdated && loadedEvents.length > 0 && (
+                // FR-014: an import failed, so the imported events are those of its last succeeded run.
+                <Text className="font-inter text-body text-text-on-dark-muted">{lastUpdated}</Text>
+              )}
             </View>
+          </DesktopContainer>
+
+          {/* Once the header has scrolled away, the categories and the search stay at the top with the header's fill. */}
+          <View
+            onLayout={({ nativeEvent }) => setBarTop(nativeEvent.layout.y)}
+            className={`z-[5] py-4 transition-[background-color,box-shadow] duration-200 ${barStuck ? 'bg-brand-ink' : ''}`}
+            style={[stickyBar, { boxShadow: barStuck ? shadows.medium : 'none' }]}
+          >
+            <DesktopContainer>
+              <View className="flex-row items-center gap-6">
+                {/* The categories that do not fit wrap to a second row, which is cut off; the filters have them. */}
+                <View className="h-[34px] min-w-0 flex-1 flex-row flex-wrap gap-2 overflow-hidden">
+                  {chips.map((chip) => (
+                    <Chip
+                      key={chip.id ?? 'all'}
+                      label={chip.name}
+                      selected={isChipSelected(chip.id)}
+                      onPress={() => selectCategory(chip.id)}
+                    />
+                  ))}
+                </View>
+                <View className="w-[380px]">
+                  <CatalogSearch onFiltersPress={() => setFiltersOpen(true)} />
+                </View>
+              </View>
+            </DesktopContainer>
           </View>
 
-          <View className="w-full self-center px-[120px] pb-24 pt-12" style={{ maxWidth: desktop.contentWidth + 240 }}>
-            <View className="gap-6">
-              <View className="flex-row items-center justify-between">
-                <Text accessibilityRole="header" className="font-inter-bold text-desktop-h1 text-text-primary">
-                  Найближчі події
-                </Text>
-                {lastUpdated && loadedEvents.length > 0 && (
-                  // FR-014: an import failed, so the imported events are those of its last succeeded run.
-                  <Text className="font-inter text-body text-text-secondary">{lastUpdated}</Text>
-                )}
-              </View>
-              {isGuest && (
-                <View className="flex-row items-center justify-between gap-4 rounded-2xl bg-surface-card px-4 py-3">
-                  <Text className="shrink font-inter text-caption text-text-primary">
-                    Каталог відкритий для всіх. Щоб знайти компанію на подію, зареєструйся.
-                  </Text>
-                  <Button label="Увійти" size="sm" onPress={openGuestDialog} />
-                </View>
-              )}
-              {loading ? (
-                <CardGrid
-                  items={Array.from({ length: DESKTOP_SKELETON_COUNT }, (_, index) => index)}
-                  keyOf={String}
-                  render={() => <EventCardSkeleton />}
-                />
-              ) : (
-                <Animated.View entering={FadeIn.duration(DISSOLVE_MS)}>
-                  <View className="gap-6">
-                    <CardGrid items={events} keyOf={(event) => event.id} render={renderCard} />
-                    {notice && <View className="w-[560px] max-w-full self-center">{notice}</View>}
-                    {loadMoreControls}
+          <View onLayout={({ nativeEvent }) => setListTop(nativeEvent.layout.y)}>
+            <DesktopContainer style={{ paddingTop: DESKTOP_LIST_TOP, paddingBottom: DESKTOP_BOTTOM }}>
+              <View className="gap-6">
+                {isGuest && (
+                  <View className="flex-row items-center justify-between gap-4 rounded-2xl bg-surface-card px-4 py-3">
+                    <Text className="shrink font-inter text-caption text-text-primary">
+                      Каталог відкритий для всіх. Щоб знайти компанію на подію, зареєструйся.
+                    </Text>
+                    <Button label="Увійти" size="sm" onPress={openGuestDialog} />
                   </View>
-                </Animated.View>
-              )}
-            </View>
+                )}
+                <View onLayout={({ nativeEvent }) => setGridTop(nativeEvent.layout.y)}>
+                  {loading ? (
+                    <CardGrid
+                      items={Array.from({ length: DESKTOP_SKELETON_COUNT }, (_, index) => index)}
+                      keyOf={String}
+                      render={() => <EventCardSkeleton />}
+                      onFirstRowHeight={setFirstRowHeight}
+                    />
+                  ) : (
+                    <Animated.View entering={FadeIn.duration(DISSOLVE_MS)}>
+                      <View className="gap-6">
+                        <CardGrid
+                          items={events}
+                          keyOf={(event) => event.id}
+                          render={renderCard}
+                          onFirstRowHeight={setFirstRowHeight}
+                        />
+                        {notice && <View className="w-[560px] max-w-full self-center">{notice}</View>}
+                        {loadMoreControls}
+                      </View>
+                    </Animated.View>
+                  )}
+                </View>
+              </View>
+            </DesktopContainer>
           </View>
         </ScrollView>
         {filtersSheet}
@@ -328,6 +369,7 @@ export default function CatalogScreen() {
         {/* Taller than the header, so the first card starts over the gradient, as in Figma. */}
         <View className="absolute left-0 right-0 top-0 h-[484px]">
           <CoralGradient preset="header" />
+          <CoralOverscroll preset="header" />
         </View>
 
         {isGuest ? (

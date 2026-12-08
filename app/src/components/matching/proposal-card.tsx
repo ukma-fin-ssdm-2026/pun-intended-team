@@ -1,7 +1,7 @@
 // Written with the help of Claude
 // AI Usage: participant card from the Figma "05 Запропонований метч" frame; reviewed by Daryna Halytska.
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import type { ApiEventPhoto } from '@/api/images';
@@ -10,6 +10,7 @@ import { coverOf, EventCover } from '@/components/ui/event-cover';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { formatEventDate } from '@/dates';
 import { plural } from '@/plural';
+import { textPreview } from '@/text-preview';
 import type { Match } from '@/state/matches';
 import { colors, shadows } from '@/styles/tokens';
 
@@ -34,6 +35,11 @@ const planLabels: Record<Partner['afterEventPlans'][number], string> = {
   dinner: 'вечеря',
 };
 
+// The smallest the cover of the desktop card gets before the profile under it scrolls.
+const WIDE_COVER_MIN = 140;
+// About four lines of the desktop card's column.
+const WIDE_DESCRIPTION_PREVIEW = 180;
+
 // Interest chips shown before "Ще".
 const SHOWN_INTERESTS = 5;
 // The chips come and go as the prototype's other transitions do: Smart Animate, 300 ms, ease in and out.
@@ -50,12 +56,15 @@ type Props = {
   // The event's cover, shown when the partner has no cover of their own: an imported event's image, or the one an
   // organization uploaded; the coral gradient without either.
   event?: { imageUrl: string | null; photo: ApiEventPhoto | null };
+  // The desktop layout: as tall as the profile, without a scroll of its own.
+  wide?: boolean;
 };
 
-export function ProposalCard({ match, ownInterestIds, event }: Props) {
+export function ProposalCard({ match, ownInterestIds, event, wide = false }: Props) {
   const { partner } = match;
   const own = new Set(ownInterestIds);
   const common = partner.interests.filter(({ id }) => own.has(id)).length;
+  const [expanded, setExpanded] = useState(false);
   const meetingRows: { icon: IconName; label: string; value: string }[] = [
     { icon: 'ticket', label: 'Шукає', value: lookingFor[partner.desiredCompany] },
     {
@@ -66,77 +75,146 @@ export function ProposalCard({ match, ownInterestIds, event }: Props) {
     { icon: 'clock', label: 'Пропозиція діє до', value: formatEventDate(match.validUntil) },
   ];
 
+  const cover = partner.cover ? (
+    <View className="absolute inset-0 bg-border-default">
+      <ApiPicture image={partner.cover} />
+    </View>
+  ) : (
+    <EventCover cover={coverOf(event?.imageUrl)} photo={event?.photo} />
+  );
+
+  const avatar = (
+    <View
+      className={`items-center justify-center overflow-hidden rounded-full border-4 border-surface-card bg-surface-background ${wide ? 'size-[144px]' : 'size-[88px]'}`}
+    >
+      {partner.photo ? (
+        <ApiPicture image={partner.photo} />
+      ) : (
+        <Text className="font-inter-bold text-display text-text-secondary">
+          {partner.displayName.charAt(0).toUpperCase()}
+        </Text>
+      )}
+    </View>
+  );
+
+  const name = (
+    <View className="gap-0.5">
+      <Text className="font-inter-bold text-h1 text-text-primary">
+        {partner.displayName}, {partner.age}
+      </Text>
+      <Text className="font-inter text-caption text-text-secondary">
+        {partner.occupation || placeholders.occupation}
+      </Text>
+    </View>
+  );
+
+  const rows = (
+    <View className="rounded-2xl bg-surface-background px-3.5 py-1">
+      {meetingRows.map((row, index) => (
+        <View key={row.label}>
+          {index > 0 && <View className="h-px bg-border-default" />}
+          <View className="flex-row items-center gap-2.5 py-2.5">
+            <Icon name={row.icon} size={18} color={colors.brand.coral} />
+            <Text className="font-inter text-caption text-text-secondary">{row.label}</Text>
+            <Text className="flex-1 text-right font-inter-medium text-label text-text-primary">{row.value}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+
+  const description = partner.description || placeholders.description;
+  // On the desktop card a long description is cut, so the interests under it stay in sight.
+  const cut = wide ? textPreview(description, WIDE_DESCRIPTION_PREVIEW) : undefined;
+  const short = expanded ? undefined : cut;
+
+  const about = (
+    <>
+      <Text className="font-inter text-caption leading-5 text-text-secondary">
+        {short ? `${short}… ` : description}
+        {short && (
+          <Text accessibilityRole="button" className="text-brand-coral" onPress={() => setExpanded(true)}>
+            Читати далі
+          </Text>
+        )}
+        {expanded && cut && (
+          <>
+            {' '}
+            <Text accessibilityRole="button" className="text-brand-coral" onPress={() => setExpanded(false)}>
+              Читати менше
+            </Text>
+          </>
+        )}
+      </Text>
+
+      <View className="flex-row items-center gap-1.5">
+        <Text className="font-inter-medium text-label text-text-primary">Інтереси</Text>
+        {common > 0 && (
+          <Text className="font-inter text-caption text-brand-coral">
+            · {common} {plural(common, ['спільний', 'спільних', 'спільних'])}
+          </Text>
+        )}
+      </View>
+
+      {partner.interests.length === 0 && (
+        <Text className="font-inter text-caption text-text-secondary">{placeholders.interests}</Text>
+      )}
+      <InterestChips interests={partner.interests} own={own} />
+    </>
+  );
+
+  // A desktop page has the room for the whole profile: the name beside the avatar, the facts beside the description.
+  // The card is as tall as its column: the cover takes the height the profile leaves, and a profile too long for the
+  // rest, with the cover at its smallest, scrolls under the name.
+  if (wide) {
+    return (
+      <View className="flex-1 rounded-[28px] bg-surface-card p-2.5" style={{ boxShadow: shadows.medium }}>
+        <View
+          className="overflow-hidden rounded-[20px]"
+          style={{ flexGrow: 1, flexBasis: 0, minHeight: WIDE_COVER_MIN }}
+        >
+          {cover}
+        </View>
+        <View className="flex-row items-end gap-5 px-6" style={{ marginTop: -56 }}>
+          {avatar}
+          <View className="flex-1 gap-1 pb-3">
+            <Text className="font-inter-bold text-desktop-h1 text-text-primary">
+              {partner.displayName}, {partner.age}
+            </Text>
+            <Text numberOfLines={1} className="font-inter text-body text-text-secondary">
+              @{partner.username} · {partner.occupation || placeholders.occupation}
+            </Text>
+          </View>
+        </View>
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerClassName="flex-row gap-6 px-6 pb-6 pt-6">
+          <View className="flex-1">{rows}</View>
+          <View className="flex-1 gap-3.5">{about}</View>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     // The card fills the space it is given, whatever the profile holds; a long profile scrolls inside it.
     <View className="flex-1 rounded-[28px] bg-surface-card" style={{ boxShadow: shadows.medium }}>
       <ScrollView
-        className="flex-1 overflow-hidden rounded-[28px]"
+        // On the web overflow: hidden would stop the scrolling; a scrolling div keeps to its rounded corners anyway.
+        className={`flex-1 rounded-[28px] ${Platform.OS === 'web' ? '' : 'overflow-hidden'}`}
         contentContainerClassName="grow px-2.5 pb-7 pt-2.5"
         showsVerticalScrollIndicator={false}
       >
         {/* The avatar overlaps the bottom 44 px of the cover. The cover takes the room a short profile leaves, so it is
             often taller than the area the partner picked, and shows more of their picture. */}
         <View className="min-h-[118px] grow overflow-hidden rounded-[20px]" style={{ marginBottom: -44 }}>
-          {partner.cover ? (
-            <View className="absolute inset-0 bg-border-default">
-              <ApiPicture image={partner.cover} />
-            </View>
-          ) : (
-            <EventCover cover={coverOf(event?.imageUrl)} photo={event?.photo} />
-          )}
+          {cover}
         </View>
 
         <View className="gap-3.5 px-2.5">
-          <View className="size-[88px] items-center justify-center overflow-hidden rounded-full border-4 border-surface-card bg-surface-background">
-            {partner.photo ? (
-              <ApiPicture image={partner.photo} />
-            ) : (
-              <Text className="font-inter-bold text-display text-text-secondary">
-                {partner.displayName.charAt(0).toUpperCase()}
-              </Text>
-            )}
-          </View>
-
-          <View className="gap-0.5">
-            <Text className="font-inter-bold text-h1 text-text-primary">
-              {partner.displayName}, {partner.age}
-            </Text>
-            <Text className="font-inter text-caption text-text-secondary">
-              {partner.occupation || placeholders.occupation}
-            </Text>
-          </View>
-
-          <View className="rounded-2xl bg-surface-background px-3.5 py-1">
-            {meetingRows.map((row, index) => (
-              <View key={row.label}>
-                {index > 0 && <View className="h-px bg-border-default" />}
-                <View className="flex-row items-center gap-2.5 py-2.5">
-                  <Icon name={row.icon} size={18} color={colors.brand.coral} />
-                  <Text className="font-inter text-caption text-text-secondary">{row.label}</Text>
-                  <Text className="flex-1 text-right font-inter-medium text-label text-text-primary">{row.value}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-
+          {avatar}
+          {name}
+          {rows}
           <View className="h-px bg-border-default" />
-          <Text className="font-inter text-caption leading-5 text-text-secondary">
-            {partner.description || placeholders.description}
-          </Text>
-
-          <View className="flex-row items-center gap-1.5">
-            <Text className="font-inter-medium text-label text-text-primary">Інтереси</Text>
-            {common > 0 && (
-              <Text className="font-inter text-caption text-brand-coral">
-                · {common} {plural(common, ['спільний', 'спільних', 'спільних'])}
-              </Text>
-            )}
-          </View>
-
-          {partner.interests.length === 0 && (
-            <Text className="font-inter text-caption text-text-secondary">{placeholders.interests}</Text>
-          )}
-          <InterestChips interests={partner.interests} own={own} />
+          {about}
         </View>
       </ScrollView>
     </View>
